@@ -36,6 +36,14 @@ func _init(theme: Dictionary, view: MediaLibraryView) -> void:
 	_show_screen(str(theme["entry"]))
 
 
+## Starts on another screen, as if the viewer had opened it from the entry screen.
+func start_on(id: String) -> void:
+	if id == screen:
+		return
+	event = library.first_event(work)
+	_open(id)
+
+
 ## Applies one remote key and returns the requests it made, oldest first.
 func press(input: String) -> Array[Dictionary]:
 	_requests = []
@@ -250,7 +258,13 @@ func _play() -> void:
 
 func _launch_event(action: String) -> void:
 	var source: Dictionary = library.event(event)
-	_launch(action, str(source["playWorkId"]), str(source.get("editionId", "")))
+	var target: String = source["playWorkId"]
+	var edition: String = source.get("editionId", "")
+	if edition.is_empty() or library.can_play(target, edition):
+		_launch(action, target, edition)
+	else:
+		# Never start another edition silently. The viewer chooses.
+		_request("open_sources", {"workId": target, "editionId": edition})
 
 
 func _launch(action: String, target: String, edition: String = "") -> void:

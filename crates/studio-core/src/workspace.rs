@@ -1,4 +1,5 @@
 use std::fs::{File, TryLockError};
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -10,11 +11,17 @@ use sqlx::{ConnectOptions, Connection, Row};
 use tokio::sync::{Mutex, watch};
 
 use crate::change::Change;
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
+
 use crate::diff::{Difference, changed_ids, diff};
 use crate::document::{Kind, digest, has_errors, normalize};
+use crate::preview::Previewer;
 use crate::{Asset, Problem, StudioError, assets};
 
+const MAX_ISSUES: usize = 256;
 const MAX_CHANGES: usize = 64;
+const MAX_INPUTS: usize = 128;
 const MAX_REVISION: u32 = i32::MAX as u32;
 const MAX_NOTICES: u32 = 256;
 /// Bumped when `journal.sql` changes shape.
@@ -120,8 +127,49 @@ struct Compare {
 struct Validate {
     project_id: String,
     revision: u32,
+    /// Checked, but every sample has the same rules.
     #[serde(rename = "fixture")]
     _fixture: theme_model::Fixture,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Preview {
+    project_id: String,
+    revision: u32,
+    fixture: theme_model::Fixture,
+    screen_id: String,
+    width: u32,
+    height: u32,
+    time_ms: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Simulate {
+    project_id: String,
+    revision: u32,
+    fixture: theme_model::Fixture,
+    screen_id: String,
+    inputs: Vec<Input>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Input {
+    Up,
+    Down,
+    Left,
+    Right,
+    Ok,
+    Back,
+    Home,
+    Play,
+    Menu,
+    Tag,
+    Backup,
+    Insert,
+    Remove,
 }
 
 /// Whether a revision could be exported, and what stands in the way.
@@ -154,6 +202,7 @@ pub struct Workspace {
     db: Mutex<SqliteConnection>,
     latest: watch::Sender<i64>,
     assets: PathBuf,
+    previewer: Previewer,
     _lock: File,
 }
 
@@ -228,6 +277,7 @@ impl Workspace {
             db: Mutex::new(db),
             latest: watch::Sender::new(latest),
             assets: directory.join("assets"),
+            previewer: Previewer::new(directory.join("preview")),
             _lock: lock,
         })
     }
@@ -235,7 +285,8 @@ impl Workspace {
     /// Runs one authoring tool. Every editor goes through here.
     pub async fn call(&self, caller: &Caller, tool: &str, arguments: Value) -> Result<Value> {
         let needed = match tool {
-            "studio_read" | "studio_diff" | "studio_validate" => Grant::Read,
+            "studio_read" | "studio_diff" | "studio_validate" | "studio_preview"
+            | "studio_simulate" => Grant::Read,
             "studio_create" | "studio_apply" | "studio_revert" => Grant::Edit,
             _ => {
                 let message = format!("The authoring service has no tool named {tool:?}.");
@@ -256,6 +307,8 @@ impl Workspace {
                 reply(json!({ "changes": changes }))
             }
             "studio_validate" => reply(self.validate(parse(arguments)?).await?),
+            "studio_preview" => self.preview(parse(arguments)?).await,
+            "studio_simulate" => self.simulate(parse(arguments)?).await,
             "studio_apply" => reply(self.apply(caller, &request, parse(arguments)?).await?),
             _ => reply(self.revert(caller, &request, parse(arguments)?).await?),
         }
@@ -397,18 +450,8 @@ impl Workspace {
         let (kind, _) = project(&mut db, &input.project_id).await?;
         let stored = load(&mut db, &input.project_id, input.revision).await?;
         drop(db);
-        let mut issues = if stored.document.is_null() {
-            vec![Problem::error(
-                "",
-                "This project has no document yet.",
-                "Send a complete document with set_document.",
-            )]
-        } else {
-            let mut issues = kind.problems(&stored.document);
-            issues.extend(assets::missing(&stored.document, &self.assets()?));
-            issues
-        };
-        issues.truncate(256);
+        let mut issues = self.issues(kind, &stored.document)?;
+        issues.truncate(MAX_ISSUES);
         Ok(Report {
             saved: Saved {
                 project_id: input.project_id,
@@ -418,6 +461,78 @@ impl Workspace {
             valid: issues.is_empty(),
             issues,
         })
+    }
+
+    /// Everything that would block an export.
+    fn issues(&self, kind: Kind, document: &Value) -> Result<Vec<Problem>> {
+        if document.is_null() {
+            return Ok(vec![Problem::error(
+                "",
+                "This project has no document yet.",
+                "Send a complete document with set_document.",
+            )]);
+        }
+        let mut issues = kind.problems(document);
+        issues.extend(assets::missing(document, &self.assets()?));
+        Ok(issues)
+    }
+
+    /// Draws one frame. `image` holds the PNG as Base64.
+    async fn preview(&self, input: Preview) -> Result<Value> {
+        check_range("width", input.width, 640..=3840)?;
+        check_range("height", input.height, 360..=2160)?;
+        check_range("timeMs", input.time_ms, 0..=60_000)?;
+        let (saved, document) = self
+            .theme(input.project_id, input.revision, &input.screen_id)
+            .await?;
+        let mut issues = self.issues(Kind::Theme, &document)?;
+        issues.truncate(MAX_ISSUES);
+        let job = json!({
+            "document": document, "fixture": input.fixture, "screenId": input.screen_id,
+            "width": input.width, "height": input.height, "timeMs": input.time_ms,
+        });
+        let (mut result, frame) = self.previewer.run(&job, true).await?;
+        result["issues"] = json!(issues);
+        result["image"] = BASE64_STANDARD.encode(frame).into();
+        about(&saved, result)
+    }
+
+    /// Steps through a theme with remote keys and records what it asks for.
+    async fn simulate(&self, input: Simulate) -> Result<Value> {
+        if input.inputs.len() > MAX_INPUTS {
+            let message = format!("A simulation takes up to {MAX_INPUTS} inputs.");
+            return Err(StudioError::new("INVALID_ARGUMENTS", message));
+        }
+        let (saved, document) = self
+            .theme(input.project_id, input.revision, &input.screen_id)
+            .await?;
+        let job = json!({
+            "document": document, "fixture": input.fixture, "screenId": input.screen_id,
+            "inputs": input.inputs,
+        });
+        let (result, _) = self.previewer.run(&job, false).await?;
+        about(&saved, result)
+    }
+
+    /// A theme revision that has the screen `screen`.
+    async fn theme(&self, id: String, revision: u32, screen: &str) -> Result<(Saved, Value)> {
+        let mut db = self.db.lock().await;
+        let (kind, _) = project(&mut db, &id).await?;
+        let stored = load(&mut db, &id, revision).await?;
+        let screens = stored.document["screens"].as_array();
+        let problem = if kind != Kind::Theme {
+            "Only themes can be shown."
+        } else if !screens.is_some_and(|all| all.iter().any(|item| item["id"] == screen)) {
+            "This revision has no such screen."
+        } else {
+            let saved = Saved {
+                project_id: id,
+                revision,
+                digest: stored.digest,
+            };
+            return Ok((saved, stored.document));
+        };
+        Err(StudioError::new("INVALID_ARGUMENTS", problem))
     }
 
     async fn apply(&self, caller: &str, request: &str, input: Apply) -> Result<Applied> {
@@ -454,7 +569,7 @@ impl Workspace {
         if has_errors(&issues) {
             return Err(StudioError::invalid_document(issues));
         }
-        issues.truncate(256);
+        issues.truncate(MAX_ISSUES);
         let applied = Applied {
             saved: Saved {
                 project_id: project_id.clone(),
@@ -548,6 +663,23 @@ fn reply(result: impl Serialize) -> Result<Value> {
         map.insert("ok".into(), true.into());
     }
     Ok(value)
+}
+
+/// A worker's result, with the revision that it is about.
+fn about(saved: &Saved, mut result: Value) -> Result<Value> {
+    let about = serde_json::to_value(saved).map_err(corrupt)?;
+    if let (Some(result), Value::Object(about)) = (result.as_object_mut(), about) {
+        result.extend(about);
+    }
+    reply(result)
+}
+
+fn check_range(name: &str, value: u32, range: RangeInclusive<u32>) -> Result<()> {
+    if range.contains(&value) {
+        return Ok(());
+    }
+    let message = format!("{name} goes from {} to {}.", range.start(), range.end());
+    Err(StudioError::new("INVALID_ARGUMENTS", message))
 }
 
 fn parse<T: DeserializeOwned>(arguments: Value) -> Result<T> {

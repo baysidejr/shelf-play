@@ -12,8 +12,8 @@ static CATALOG: LazyLock<Value> =
 static VOCABULARY: LazyLock<Value> =
     LazyLock::new(|| parse(include_str!("../../../catalog/vocabulary.json")));
 
-/// Tools that need a renderer or the packager. They are left out until those exist.
-const NOT_YET: [&str; 3] = ["studio_preview", "studio_simulate", "studio_export"];
+/// It needs the packager, which doesn't exist yet.
+const NOT_YET: &str = "studio_export";
 
 pub static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     let mut published = parse(include_str!("../../../schemas/mcp-tools.json"));
@@ -21,7 +21,7 @@ pub static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         .expect("the published tools match the protocol");
     tools
         .into_iter()
-        .filter(|tool| !NOT_YET.contains(&&*tool.name))
+        .filter(|tool| tool.name != NOT_YET)
         .collect()
 });
 

@@ -35,6 +35,8 @@ fn bridge(workspace: &Path, grant: &str) -> TokioChildProcess {
         .arg("--workspace")
         .arg(workspace)
         .args(["--grant", grant]);
+    // These tests run before Godot is installed. `preview.rs` uses the real one.
+    command.env("STUDIO_GODOT", "no-such-program");
     TokioChildProcess::new(command).unwrap()
 }
 
@@ -68,7 +70,7 @@ fn content(result: &CallToolResult) -> &Value {
     result.structured_content.as_ref().unwrap()
 }
 
-/// The kit's worked example, without the tools that don't exist yet.
+/// The kit's worked example, without the export that doesn't exist yet.
 #[tokio::test]
 async fn a_client_can_write_and_correct_a_theme() {
     let directory = workspace("theme");
@@ -84,6 +86,10 @@ async fn a_client_can_write_and_correct_a_theme() {
             continue;
         };
         let result = call(&session, name, step["arguments"].clone()).await;
+        if ["studio_preview", "studio_simulate"].contains(&name) {
+            assert_eq!(content(&result)["code"], "PREVIEW_UNAVAILABLE");
+            continue;
+        }
         assert_ne!(result.is_error, Some(true), "{result:?}");
         last = content(&result).clone();
         let schema = json!(tool.output_schema.as_ref().unwrap());

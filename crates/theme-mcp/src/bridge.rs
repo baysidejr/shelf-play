@@ -3,11 +3,11 @@ use std::process::Command;
 use std::sync::Arc;
 
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ErrorData, GetPromptRequestParams,
-    GetPromptResponse, GetPromptResult, Implementation, ListPromptsResult, ListResourcesResult,
-    ListToolsResult, PaginatedRequestParams, PromptMessage, ReadResourceRequestParams,
-    ReadResourceResponse, ReadResourceResult, ResourceContents, Role, ServerCapabilities,
-    ServerConfig,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData,
+    GetPromptRequestParams, GetPromptResponse, GetPromptResult, Implementation, ListPromptsResult,
+    ListResourcesResult, ListToolsResult, PaginatedRequestParams, PromptMessage,
+    ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, ResourceContents, Role,
+    ServerCapabilities, ServerConfig,
 };
 use rmcp::service::RequestContext;
 use rmcp::{RoleServer, ServerHandler};
@@ -164,7 +164,14 @@ impl ServerHandler for Bridge {
         let arguments = Value::Object(request.arguments.unwrap_or_default());
         let caller = caller_name(&context);
         let result = match self.run(&request.name, arguments, &caller).await {
-            Ok(result) => CallToolResult::structured(result),
+            Ok(mut result) => {
+                let image = result.as_object_mut().and_then(|map| map.remove("image"));
+                let mut reply = CallToolResult::structured(result);
+                if let Some(Value::String(png)) = image {
+                    reply.content.push(ContentBlock::image(png, "image/png"));
+                }
+                reply
+            }
             Err(error) => {
                 let mut result = json!(error);
                 result["ok"] = false.into();

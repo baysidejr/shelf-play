@@ -278,7 +278,8 @@ Studio and the MCP bridge both reach `studio-core` over HTTP on a random IPv4 lo
 3. `POST /v1/tools/{tool}` takes a tool's arguments and returns its result, with the same fields as MCP. A refused tool call is still HTTP 200, with `ok: false`.
 4. `GET /v1/changes?after=N` waits up to 20 seconds for commits by any client, then returns them or an empty list. An open editor asks again with the last sequence number it saw.
 5. `GET /v1/projects` lists the projects for Studio's project browser. AI clients name a project explicitly instead.
-6. `GET /v1/assets` lists the approved assets: PNG, JPEG and WebP files that the designer put in the workspace's `assets` folder. A file's name without its extension is its asset ID. No tool can add one.
+6. `studio_preview` and `studio_simulate` start a separate Godot process, one at a time. It receives the document and the name of a sample library, and nothing about this connection. A preview's `image` field holds the PNG, which `theme-mcp` turns into an MCP image.
+7. `GET /v1/assets` lists the approved assets: PNG, JPEG and WebP files that the designer put in the workspace's `assets` folder. A file's name without its extension is its asset ID. No tool can add one.
 
 The service refuses any request with an `Origin` header or the wrong `Host`, which keeps web pages out. The secret file is readable only by its owner on Linux and macOS. On Windows it has the workspace directory's permissions, so keep the workspace inside your user profile. Anyone who can read the workspace can already read the projects in it. The service exits ten seconds after its last client leaves, or after ten minutes without a request. The next client starts it again.
 

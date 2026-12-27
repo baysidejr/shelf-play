@@ -44,7 +44,8 @@ this project. To try it, follow [Build the Home screen](docs/build-home.md).
 
 Choose **Connect AI** in Theme Studio and run the command it shows for Claude Code or Codex. Then ask
 your AI to create or change a theme, and give it the project's name. Its edits appear in Studio as it
-makes them, and Undo reverts them. It can't install a theme or start a game.
+makes them, and Undo reverts them. It can walk through a theme with remote keys and look at pictures of
+it, always with a made-up library. It can't install a theme or start a game.
 
 To let it use your own pictures, put PNG, JPEG or WebP files in the workspace's `assets` folder. Name
 them like `box-art.png`, with lower-case letters, digits and hyphens. For an AI that may only look,
@@ -72,7 +73,7 @@ run `cargo run -p contract-gen` and commit everything it writes.
 | `catalog/theme-catalog.json` | `schemas/theme.schema.json`, `schemas/capabilities.json`, `schemas/mcp-tools.json`, the Rust types and the Godot catalog |
 | `catalog/mcp-tools.template.json` | `schemas/mcp-tools.json` |
 | `schemas/history.schema.json` | `schemas/mcp-tools.json` |
-| `fixtures/*.fixture.json` and `stories/` | `fixtures/projections/` |
+| `fixtures/*.fixture.json`, `stories/` or `crates/contract-gen/src/samples.rs` | `fixtures/projections/` |
 
 The theme rules are written twice, in `crates/theme-model/src/validate.rs` and
 `godot/addons/media_ui/theme_validator.gd`. A new rule needs a case in
@@ -92,5 +93,6 @@ cases in `fixtures/conformance/navigation-cases.json`.
 | `crates/toolchain-check` | Proof that the pinned SQLx and MCP SDK versions work |
 | `godot/addons/media_ui` | Draws a theme and moves focus. The TV app and Theme Studio share it |
 | `godot/addons/theme_studio` | Theme Studio |
+| `godot/preview` | Draws pictures and input traces for Theme Studio's AI clients |
 | `godot/tv` | The TV app |
 | `godot/tests` | Checks, the focus timer and a screenshot tool |

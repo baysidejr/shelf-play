@@ -12,3 +12,11 @@ godot="$(tools/install-godot.sh)"
 "$godot" --headless --path godot --script res://tests/run_contracts.gd
 "$godot" --headless --path godot --script res://tests/run_views.gd
 "$godot" --headless --path godot --script res://tests/run_studio.gd
+
+# Pictures need a renderer. The Linux runners have a virtual display, and Windows has none to rely on.
+preview=(cargo test --locked -p theme-mcp --test preview -- --ignored)
+if [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null; then
+  EXPECT_PICTURES=1 xvfb-run --auto-servernum "${preview[@]}"
+else
+  "${preview[@]}"
+fi

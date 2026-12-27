@@ -1,0 +1,413 @@
+{
+  "fixtureId": "reduced-motion",
+  "selection": "steel-sky",
+  "recent": [
+    "steel-sky",
+    "orbit",
+    "lantern"
+  ],
+  "cards": [
+    {
+      "id": "steel-sky",
+      "kind": "game",
+      "title": "Beneath a Steel Sky",
+      "providers": [
+        "gog",
+        "steam"
+      ],
+      "available": true,
+      "artId": null,
+      "historyId": "steel-story"
+    },
+    {
+      "id": "harbor",
+      "kind": "movie",
+      "title": "The Harbor • synthetic film",
+      "providers": [
+        "file"
+      ],
+      "available": true,
+      "artId": null,
+      "historyId": null
+    },
+    {
+      "id": "lantern",
+      "kind": "game",
+      "title": "Lantern • synthetic example",
+      "providers": [
+        "gog"
+      ],
+      "available": true,
+      "artId": null,
+      "historyId": null
+    },
+    {
+      "id": "orbit",
+      "kind": "game",
+      "title": "Orbit • synthetic example",
+      "providers": [
+        "steam"
+      ],
+      "available": true,
+      "artId": null,
+      "historyId": null
+    }
+  ],
+  "details": {
+    "harbor": {
+      "summary": "A made-up film saved as a local file.",
+      "nextId": "steel-sky",
+      "editions": [
+        {
+          "id": "harbor-feature",
+          "label": "Feature",
+          "available": true
+        }
+      ],
+      "sources": [
+        {
+          "id": "file-harbor",
+          "editionId": "harbor-feature",
+          "provider": "file",
+          "available": true
+        }
+      ]
+    },
+    "lantern": {
+      "summary": "A made-up puzzle game installed from GOG without a client.",
+      "nextId": "steel-sky",
+      "editions": [
+        {
+          "id": "lantern-standard",
+          "label": "Standard",
+          "available": true
+        }
+      ],
+      "sources": [
+        {
+          "id": "gog-lantern",
+          "editionId": "lantern-standard",
+          "provider": "gog",
+          "available": true
+        }
+      ]
+    },
+    "orbit": {
+      "summary": "A made-up station builder with one edition installed and one missing.",
+      "nextId": "steel-sky",
+      "editions": [
+        {
+          "id": "orbit-original",
+          "label": "Original",
+          "available": false
+        },
+        {
+          "id": "orbit-anniversary",
+          "label": "Anniversary",
+          "available": true
+        }
+      ],
+      "sources": [
+        {
+          "id": "steam-orbit-original",
+          "editionId": "orbit-original",
+          "provider": "steam",
+          "available": false
+        },
+        {
+          "id": "steam-orbit-anniversary",
+          "editionId": "orbit-anniversary",
+          "provider": "steam",
+          "available": true
+        }
+      ]
+    },
+    "steel-sky": {
+      "summary": "Robert Foster escapes his captors and returns to Union City with his robot friend Joey.",
+      "nextId": "orbit",
+      "editions": [
+        {
+          "id": "steel-classic",
+          "label": "Classic",
+          "available": true
+        }
+      ],
+      "sources": [
+        {
+          "id": "gog-steel",
+          "editionId": "steel-classic",
+          "provider": "gog",
+          "available": true
+        },
+        {
+          "id": "steam-steel",
+          "editionId": "steel-classic",
+          "provider": "steam",
+          "available": true
+        }
+      ]
+    }
+  },
+  "histories": {
+    "steel-story": {
+      "title": "Beneath a Steel Sky • The road back to Union City",
+      "introduction": "A stack of drawings, a fax and a broken save file each tell part of the story of how Robert Foster kept finding his way back to players.",
+      "eventCount": 9,
+      "highlights": [
+        {
+          "eventId": "paper-to-pixels",
+          "title": "Count the doors first",
+          "displayDate": "October 1993"
+        },
+        {
+          "eventId": "original-release",
+          "title": "Foster reaches Union City",
+          "displayDate": "1994"
+        },
+        {
+          "eventId": "freeware",
+          "title": "Two editions go free",
+          "displayDate": "August 2, 2003"
+        },
+        {
+          "eventId": "gog-arrival",
+          "title": "A double bill on GOG",
+          "displayDate": "December 18, 2008"
+        },
+        {
+          "eventId": "mobile-remaster",
+          "title": "Union City in a pocket",
+          "displayDate": "2009"
+        },
+        {
+          "eventId": "original-on-steam",
+          "title": "Eleven days later, the original",
+          "displayDate": "July 27, 2020"
+        }
+      ],
+      "chapters": [
+        {
+          "id": "drawing-the-city",
+          "title": "Drawing the city",
+          "events": [
+            {
+              "id": "paper-to-pixels",
+              "title": "Count the doors first",
+              "date": "1993-10",
+              "precision": "month",
+              "displayDate": "October 1993",
+              "approximate": false,
+              "category": "development",
+              "featured": false,
+              "summary": "An Amiga Power preview revealed how a comic artist built rooms for an adventure game.",
+              "body": "Revolution told Dave Gibbons how many windows and doors each location needed. Gibbons delivered roughly 75 drawings in black and white. The team made copies, painted them and scanned the results. Even a doorway in the finished picture had a job to do.",
+              "sources": [
+                {
+                  "label": "Amiga Power, issue 30, page 26 • Interview with Charles Cecil",
+                  "url": "https://worldofstuart.excellentcontent.com/ap27th/Amiga%20Power%20Issue%2030%20%28Oct%201993%29.pdf#page=26"
+                }
+              ],
+              "artifacts": []
+            },
+            {
+              "id": "original-release",
+              "title": "Foster reaches Union City",
+              "date": "1994",
+              "precision": "year",
+              "displayDate": "1994",
+              "approximate": false,
+              "category": "release",
+              "featured": false,
+              "summary": "Revolution released Beneath a Steel Sky. Its Amiga version filled 15 disks.",
+              "body": "After escaping his captors, Robert Foster has one familiar thing to hold on to. It is the circuit board that carries his robot friend Joey. On the Amiga, the artists had just 32 colors to make the city around them feel alive.",
+              "sources": [
+                {
+                  "label": "Revolution Software • Original game and release history",
+                  "url": "https://revolution.co.uk/games_catalog/beneath-a-steel-sky/"
+                },
+                {
+                  "label": "Revolution Software • Beneath a Steel Sky Hits Steam, July 27, 2020",
+                  "url": "https://steamcommunity.com/app/1146310/allnews/"
+                },
+                {
+                  "label": "GamesBeat • Dave Gibbons and Charles Cecil on the Amiga palette",
+                  "url": "https://gamesbeat.com/beyond-a-steel-skys-dave-gibbons-and-charles-cecil-explain-why-this-sequel-is-27-years-late/"
+                }
+              ],
+              "artifacts": [],
+              "playWorkId": "steel-sky"
+            },
+            {
+              "id": "sequel-by-fax",
+              "title": "A sequel arrives by fax",
+              "date": "1995",
+              "precision": "year",
+              "displayDate": "1995",
+              "approximate": false,
+              "category": "development",
+              "featured": false,
+              "summary": "Gibbons sent Charles Cecil ideas for a second adventure.",
+              "body": "Years later, Cecil recalled the fax during a joint interview with Gibbons. The pair were already imagining another visit to Union City a year after the first game came out. Players would wait a quarter of a century to make that trip.",
+              "sources": [
+                {
+                  "label": "GamesBeat • Cecil and Gibbons recall the 1995 fax",
+                  "url": "https://gamesbeat.com/beyond-a-steel-skys-dave-gibbons-and-charles-cecil-explain-why-this-sequel-is-27-years-late/"
+                }
+              ],
+              "artifacts": []
+            }
+          ]
+        },
+        {
+          "id": "keeping-it-playable",
+          "title": "Keeping it playable",
+          "events": [
+            {
+              "id": "freeware",
+              "title": "Two editions go free",
+              "date": "2003-08-02",
+              "precision": "day",
+              "displayDate": "August 2, 2003",
+              "approximate": false,
+              "category": "preservation",
+              "featured": true,
+              "summary": "With Revolution’s permission, ScummVM offered both the floppy and CD editions as freeware.",
+              "body": "Revolution gave the ScummVM team the original assembly code. Version 0.5.0 could now run the game. Players could choose the small floppy download or a much larger CD package that let them hear the characters speak.",
+              "sources": [
+                {
+                  "label": "ScummVM • Version 0.5.0 and the freeware announcement",
+                  "url": "https://www.scummvm.org/news/20030802/"
+                }
+              ],
+              "artifacts": [],
+              "playWorkId": "steel-sky"
+            },
+            {
+              "id": "frozen-saves",
+              "title": "What good is a save that freezes?",
+              "date": "2003-08",
+              "precision": "month",
+              "displayDate": "August 2003",
+              "approximate": false,
+              "category": "preservation",
+              "featured": false,
+              "summary": "ScummVM rewrote the way it saved the game within days of the freeware announcement.",
+              "body": "Some saves from version 0.5.0 left players stuck when they loaded them. The new code in 0.5.1 could still read older saves, though the team warned that players who kept hitting trouble might have to start over.",
+              "sources": [
+                {
+                  "label": "ScummVM • Version 0.5.1 announcement",
+                  "url": "https://www.scummvm.org/news/20030808/"
+                },
+                {
+                  "label": "ScummVM • Release notes for 0.5.1",
+                  "url": "https://docs.scummvm.org/en/v2026.3.0/help/release.html"
+                }
+              ],
+              "artifacts": []
+            }
+          ]
+        },
+        {
+          "id": "new-ways-in",
+          "title": "New ways in",
+          "events": [
+            {
+              "id": "gog-arrival",
+              "title": "A double bill on GOG",
+              "date": "2008-12-18",
+              "precision": "day",
+              "displayDate": "December 18, 2008",
+              "approximate": false,
+              "category": "platform_release",
+              "featured": true,
+              "summary": "GOG offered two Revolution adventures to its users for free.",
+              "body": "Beneath a Steel Sky shared the announcement with Lure of the Temptress. Anyone browsing the pair could trade the machinery of Union City for the sorcery of Revolution’s earlier adventure.",
+              "sources": [
+                {
+                  "label": "GOG.com • Free games announcement, first post on page 1",
+                  "url": "https://www.gog.com/forum/general_archive/free_games_beneath_a_steel_sky_and_lure_of_the_temptress/post11"
+                }
+              ],
+              "artifacts": []
+            },
+            {
+              "id": "mobile-remaster",
+              "title": "Union City in a pocket",
+              "date": "2009",
+              "precision": "year",
+              "displayDate": "2009",
+              "approximate": false,
+              "category": "remaster",
+              "featured": true,
+              "summary": "Revolution brought a remastered edition to the iPhone.",
+              "body": "Gibbons returned with new animated sequences. The mobile edition also refreshed the voices and music. A player stranded halfway through a puzzle could ask for a hint tailored to that point in the story.",
+              "sources": [
+                {
+                  "label": "Revolution Software • Mobile release year",
+                  "url": "https://revolution.co.uk/games_catalog/beneath-a-steel-sky/"
+                },
+                {
+                  "label": "Apple App Store • Revolution’s description and version history",
+                  "url": "https://apps.apple.com/us/app/beneath-a-steel-sky/id331733638"
+                }
+              ],
+              "artifacts": []
+            }
+          ]
+        },
+        {
+          "id": "return-to-union-city",
+          "title": "Return to Union City",
+          "events": [
+            {
+              "id": "sequel-on-steam",
+              "title": "The sequel gets to Steam first",
+              "date": "2020-07-16",
+              "precision": "day",
+              "displayDate": "July 16, 2020",
+              "approximate": false,
+              "category": "other",
+              "featured": false,
+              "summary": "Beyond a Steel Sky arrived on Steam with a three-dimensional Union City.",
+              "body": "This time Foster follows the trail of a missing child. Cecil and Gibbons bring him back to a city that looks almost idyllic. The question for the player is what it takes to keep it that way.",
+              "sources": [
+                {
+                  "label": "Revolution Software on Steam • Beyond a Steel Sky",
+                  "url": "https://store.steampowered.com/app/1146310/Beyond_a_Steel_Sky"
+                }
+              ],
+              "artifacts": []
+            },
+            {
+              "id": "original-on-steam",
+              "title": "Eleven days later, the original",
+              "date": "2020-07-27",
+              "precision": "day",
+              "displayDate": "July 27, 2020",
+              "approximate": false,
+              "category": "platform_release",
+              "featured": false,
+              "summary": "Revolution announced the first appearance of Beneath a Steel Sky on Steam.",
+              "body": "The studio credited the response to the sequel. Someone who met Foster in 3D could now go back to the hand-painted rooms and see which details of the city survived the jump.",
+              "sources": [
+                {
+                  "label": "Revolution Software • Beneath a Steel Sky Hits Steam, July 27, 2020",
+                  "url": "https://steamcommunity.com/app/1146310/allnews/"
+                },
+                {
+                  "label": "Steam • Original game listing",
+                  "url": "https://store.steampowered.com/app/1368340/"
+                }
+              ],
+              "artifacts": []
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "devices": {
+    "disc": "empty",
+    "cartridge": "empty"
+  }
+}

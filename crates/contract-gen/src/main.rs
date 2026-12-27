@@ -4,13 +4,14 @@
 
 mod godot;
 mod rust;
+mod samples;
 mod schema;
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use contracts::{Fixture, Projection};
+use contracts::Fixture;
 use domain::Story;
 use serde_json::Value;
 
@@ -67,16 +68,20 @@ fn outputs(root: &Path) -> Result<Vec<(PathBuf, String)>> {
             godot::catalog(&catalog)?,
         ),
     ];
-    for name in ["empty", "mixed"] {
+    let samples: Vec<String> = serde_json::from_value(catalog["enums"]["fixture"].clone())?;
+    for name in samples {
+        let base = if name == "empty" { "empty" } else { "mixed" };
+        let (fixture, stories) = fixture(root, base)?;
+        let projection = samples::projection(&name, fixture, stories)?;
         files.push((
             format!("fixtures/projections/{name}.json").into(),
-            pretty(&serde_json::to_value(projection(root, name)?)?)?,
+            pretty(&serde_json::to_value(projection)?)?,
         ));
     }
     Ok(files)
 }
 
-fn projection(root: &Path, name: &str) -> Result<Projection> {
+fn fixture(root: &Path, name: &str) -> Result<(Fixture, Vec<Story>)> {
     let fixture: Fixture =
         serde_json::from_value(read(root, &format!("fixtures/{name}.fixture.json"))?)?;
     let stories = fixture
@@ -89,7 +94,7 @@ fn projection(root: &Path, name: &str) -> Result<Projection> {
             )?)?)
         })
         .collect::<Result<Vec<Story>>>()?;
-    Ok(Projection::new(&fixture, &stories)?)
+    Ok((fixture, stories))
 }
 
 fn read(root: &Path, path: &str) -> Result<Value> {

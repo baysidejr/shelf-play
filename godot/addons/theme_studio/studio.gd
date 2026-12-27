@@ -4,7 +4,13 @@ extends VBoxContainer
 ## Theme Studio: a page to design on, with a palette, layers, properties and focus links.
 ## It runs as an editor main screen or as its own window.
 
-const FIXTURES: Dictionary[String, String] = {"mixed": "Sample library", "empty": "Empty library"}
+## Samples that look different on screen, with what to call them.
+const FIXTURES: Dictionary[String, String] = {
+	"mixed": "Sample library", "empty": "Empty library", "no-story": "No history",
+	"long-title": "Long title", "large-text": "Large text", "reduced-motion": "Reduced motion",
+	"changed-cartridge": "Changed cartridge", "no-edition": "Missing edition",
+	"missing-artifact": "Missing image",
+}
 const NUDGES: Dictionary[Key, Vector2i] = {
 	KEY_UP: Vector2i.UP, KEY_DOWN: Vector2i.DOWN,
 	KEY_LEFT: Vector2i.LEFT, KEY_RIGHT: Vector2i.RIGHT,
@@ -203,7 +209,7 @@ func try_it() -> void:
 	canvas.hide()
 	_try.text = "Stop"
 	_trial.requested.connect(_say_request)
-	_trial.open(project.document, _projection())
+	_trial.open_sample(project.document, _fixture)
 	_say("Arrows move, Enter is OK and Escape is Back. Nothing is started for real.")
 	_fit_trial()
 
@@ -331,12 +337,6 @@ func _node(id: String) -> Dictionary:
 	return found if found is Dictionary else {}
 
 
-func _projection() -> Dictionary:
-	var root: String = ProjectSettings.globalize_path("res://").path_join("..")
-	var file: String = root.path_join("fixtures/projections/%s.json" % _fixture)
-	return JSON.parse_string(FileAccess.get_file_as_string(file))
-
-
 func _refresh() -> void:
 	var document: Dictionary = project.document
 	var screens: Array[String] = StudioMerge.ids(document["screens"])
@@ -353,7 +353,7 @@ func _refresh() -> void:
 	front_first.reverse()
 	_fill(_layers, front_first, selected)
 	var stranded: Array[String] = _show_problems(document)
-	canvas.show_screen(document, screen, selected, stranded, _projection())
+	canvas.show_screen(document, screen, selected, stranded, MediaThemeView.sample(_fixture))
 	if selected.is_empty():
 		inspector.show_theme(document)
 	else:
