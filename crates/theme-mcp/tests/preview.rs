@@ -155,16 +155,14 @@ async fn a_client_can_walk_through_and_see_a_theme() {
     client.session.cancel().await.unwrap();
 }
 
-/// The first milestone's demonstration: Home, Details and the event screen, from an empty project,
-/// one control at a time. `godot/tests/run_studio.gd` builds the same three screens by hand and
-/// compares them with the same example.
+/// All six Stadia screens, from an empty project, one control at a time.
+/// `godot/tests/run_studio.gd` builds them with Studio's pointer and fields, and compares them with
+/// the same example.
 #[tokio::test]
 #[ignore = "needs Godot and an imported project"]
-async fn a_client_can_build_the_playable_path_from_nothing() {
+async fn a_client_can_build_stadia_from_nothing() {
     let client = Client::start("build").await;
-    let mut example = sample("themes/stadia.theme.json");
-    let screens = example["screens"].as_array_mut().unwrap();
-    screens.retain(|screen| ["home", "details", "event"].contains(&screen["id"].as_str().unwrap()));
+    let example = sample("themes/stadia.theme.json");
     client.create("example").await;
     client
         .apply(
@@ -246,7 +244,8 @@ async fn a_client_can_build_the_playable_path_from_nothing() {
         .await;
     assert_eq!(walked["trace"], expected["trace"], "the focus matches");
 
-    for screen in ["home", "details", "event"] {
+    for screen in example["screens"].as_array().unwrap() {
+        let screen = &screen["id"];
         let view = json!({"screenId": screen, "width": 1280, "height": 720, "timeMs": 500});
         let (built, seen) = client.call("studio_preview", with(&built_at, &view)).await;
         if !has_pictures(&seen) {

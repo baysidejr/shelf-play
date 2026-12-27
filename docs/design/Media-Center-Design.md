@@ -205,7 +205,7 @@ Editor chrome, selection rectangles and transient drag positions are local. A co
 
 Theme Studio also runs in its own window with `tools/studio.sh`, using the same code as the editor plug-in. Edits save themselves as soon as the document is valid. A blank page has nothing that can take focus, so its first edits wait in the editor, and Undo steps through them there. When two writers change different properties, Studio merges them. When they change the same one, it asks the designer.
 
-MC-05 leaves out aligning and distributing several controls at once, renaming a screen, duplicating a project and the motion scrubber. M2 finishes them.
+Shift adds a control to the selection. Several controls move together, line up with the last one picked, or take equal gaps. When one control is selected, the **Focus motion** slider holds its focus animation at any moment.
 
 ### The portable project
 
@@ -869,7 +869,7 @@ Then the trace meets native frame, query and switch targets and identifies all d
 
 ### Suggested first engineering tickets
 
-MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. Each ticket is one reviewable change.
+MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through MC-16 complete M2. Each ticket is one reviewable change.
 
 | Ticket | Depends on | Deliverable |
 |---|---|---|
@@ -883,6 +883,13 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. Each ticket is
 | MC-07 | MC-03, MC-06 | Produce fixed-clock rendered previews and semantic input traces using a fake launcher. Check that previews cannot reach the live core. |
 | MC-08 | MC-05, MC-07 | Recreate the same Home through MCP from an empty document. Compare content, focus and render. File reusable SDK gaps before expanding the theme. |
 | MC-09 | MC-08 | Build the Details and event screens in Studio and again through MCP. Open one event, intercept Play and use Back to return to the same card. This completes the M1 demonstration. |
+| MC-10 | MC-09 | Select, move, align and space several controls at once in Studio. Rename screens, copy a theme and scrub focus motion. Build all six Stadia screens by hand and through MCP. |
+| MC-11 | MC-10 | Draw approved artwork in themes, histories and previews, with samples that have some. Cancel late images, so that focus and artwork always agree (AC-18). |
+| MC-12 | MC-11 | Define the package manifest with an explicit version. Export a theme or history from Studio and `studio_export`, with identical bytes for identical input (AC-17). |
+| MC-13 | MC-12 | Install packages through staging with every limit under "Safe package loading". Keep a known-good copy, quarantine a package that fails twice, and rotate themes per profile (AC-11, AC-12). |
+| MC-14 | MC-10 | Add the story workspace to Studio: chapters, events, sources, artifacts, import, TV preview and comparing revisions (AC-20). |
+| MC-15 | MC-13, MC-14 | Publish histories as immutable revisions and keep each profile's place when one changes (AC-19, AC-23). |
+| MC-16 | MC-15 | Walk every route on every sample at both sizes, check contrast, run the second theme, and repeat the designer and AI round trip (AC-8 to AC-10, AC-13 to AC-16). |
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 

@@ -1,5 +1,5 @@
 extends SceneTree
-## Builds Stadia's Home, Details and event screens in Theme Studio from a blank page, using its
+## Builds Stadia's six screens in Theme Studio from a blank page, using its
 ## pointer and fields, and checks that they match the example. A second client edits the same theme,
 ## and the finished theme runs from Home to an event and back.
 ## Run: godot --headless --path godot --script res://tests/run_studio.gd
@@ -34,11 +34,16 @@ func _initialize() -> void:
 	await _settle()
 	await _check_undo()
 	await _check_second_writer(workspace)
-	for id: String in ["details", "event"]:
-		_studio.add_screen(id)
+	var screens: Array = _example()["screens"]
+	for screen: Dictionary in screens.slice(1):
+		_studio.add_screen(str(screen["id"]))
 		await _settle()
-		await _build(id)
+		await _build(str(screen["id"]))
 	await _check_trial()
+	await _check_group()
+	await _check_motion()
+	await _check_screen_names()
+	await _check_copy()
 	await _other.close()
 	await _studio.client.close()
 	if _failures == 0:
@@ -111,7 +116,7 @@ func _fill_in(wanted: Dictionary) -> void:
 				if inspector.editor(key) is Button:
 					_button(key).pressed.emit()
 				_spin(key).value = value
-			"updateSelection":
+			"updateSelection", "filterHeader":
 				_check(key).button_pressed = value
 			"fill":
 				var picker: ColorPickerButton = inspector.editor(key)
@@ -207,6 +212,88 @@ func _check_trial() -> void:
 	_studio.stop_trying()
 
 
+func _check_group() -> void:
+	_studio.show_screen("home")
+	# The trial leaves at the end of the frame.
+	await process_frame
+	var before: Dictionary = _studio.project.document
+	var canvas: StudioCanvas = _studio.canvas
+	_studio.select("next")
+	await _shift_click("story")
+	await _shift_click("disc")
+	_expect(_studio.selection() == ["next", "story", "disc"], "shift picks several")
+	_expect(_studio.selected == "disc", "the last one picked leads")
+	var from: Vector2 = canvas.to_screen(Vector2(1600.0, 260.0))
+	await _drag(from, from + canvas.to_screen(Vector2(-160.0, 0.0)) - canvas.to_screen(Vector2.ZERO))
+	for id: String in ["next", "story", "disc"]:
+		_expect(_node(id)["rect"][0] == 1248, "%s moves along: %s" % [id, _node(id)["rect"]])
+	await _studio.project.undo()
+	_expect(_studio.project.document == before, "one undo brings the group back")
+
+	_studio.edit(func(document: Dictionary) -> void:
+		var nodes: Array = document["screens"][0]["nodes"]
+		StudioMerge.find(nodes, "next")["rect"] = [1300, 152, 400, 208]
+		StudioMerge.find(nodes, "story")["rect"] = [1408, 390, 432, 192])
+	await _settle()
+	_button("arrange/right").pressed.emit()
+	await _settle()
+	_expect(_node("next")["rect"] == [1440, 152, 400, 208], "right edges meet")
+	_button("arrange/down").pressed.emit()
+	await _settle()
+	_expect(_node("story")["rect"][1] == 384, "gaps are equal: %s" % [_node("story")["rect"]])
+	await _picture("group")
+	for step: int in 3:
+		await _studio.project.undo()
+	_expect(_studio.project.document == before, "arranging can be undone")
+	await _shift_click("story")
+	_expect(_studio.selection() == ["next", "disc"], "shift takes one out again")
+	_click(canvas.global_position + canvas.to_screen(Vector2(1600.0, 260.0)), true)
+	_click(canvas.global_position + canvas.to_screen(Vector2(1600.0, 260.0)), false)
+	_expect(_studio.selection() == ["next"], "a plain click picks one")
+
+
+func _check_motion() -> void:
+	_studio.select("play")
+	_expect(_studio._motion.editable, "a control that takes focus has a motion slider")
+	_studio._motion.value = 60.0
+	await process_frame
+	await process_frame
+	var amount: float = _studio.canvas._views["play"].focus_amount
+	_expect(amount > 0.0 and amount < 1.0, "the slider stops partway: %f" % amount)
+	await _picture("motion")
+	_studio.select("title")
+	_expect(not _studio._motion.editable, "text has no focus motion")
+
+
+func _check_screen_names() -> void:
+	_studio.rename_screen("games")
+	_expect(_studio.screen == "home", "a taken name is refused")
+	_studio.rename_screen("lobby")
+	await _settle()
+	_expect(_studio.project.is_saved(), "the renamed screen is saved")
+	_expect(_studio.project.document["entry"] == "lobby", "the theme still starts there")
+	await _studio.project.undo()
+	_expect(_studio.project.document["entry"] == "home", "undo restores the name")
+
+
+func _check_copy() -> void:
+	var original: Dictionary = _studio.project.document
+	await _studio.copy_project("stadia-two")
+	var copied: Dictionary = _studio.project.document
+	_expect(_studio.project.id == "stadia-two", "the copy opens")
+	_expect(copied["screens"] == original["screens"], "the copy has the same screens")
+	_expect(copied["id"] == "stadia-two", "the copy has its own ID")
+
+
+func _shift_click(id: String) -> void:
+	var rect: Array = _node(id)["rect"]
+	var center: Vector2 = Vector2(rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0)
+	var point: Vector2 = _studio.canvas.global_position + _studio.canvas.to_screen(center)
+	_click(point, true, true)
+	_click(point, false, true)
+	await process_frame
+
+
 func _other_put(node: Dictionary) -> Dictionary:
 	return await _other.run("studio_apply", {
 		"projectId": "stadia",
@@ -242,11 +329,12 @@ func _drag(from: Vector2, to: Vector2) -> void:
 	await _settle()
 
 
-func _click(point: Vector2, pressed: bool) -> void:
+func _click(point: Vector2, pressed: bool, shift: bool = false) -> void:
 	var click: InputEventMouseButton = InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.position = point
 	click.pressed = pressed
+	click.shift_pressed = shift
 	root.push_input(click, true)
 
 
