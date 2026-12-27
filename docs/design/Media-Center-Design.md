@@ -78,7 +78,7 @@ The TV player, preview and Studio canvas share one component registry and render
 
 ### Dependency rules
 
-Organize a Cargo workspace around `domain`, `contracts`, `application`, `storage-sqlite`, `adapters/*`, `media-core`, `theme-model`, `packaging`, `studio-core` and `theme-mcp`. Keep one Godot project under `godot/`, with `tv`, `studio` and `preview` folders and a shared `addons/media_ui` package. Godot cannot share an add-on between projects without copies or symbolic links, and links are unreliable on Windows. Keep `schemas/`, `fixtures/`, `themes/`, `stories/` and `docs/` alongside them.
+Organize a Cargo workspace around `domain`, `contracts`, `application`, `storage-sqlite`, `adapters/*`, `media-core`, `theme-model`, `packaging`, `installer`, `studio-core` and `theme-mcp`. Keep one Godot project under `godot/`, with `tv`, `studio` and `preview` folders and a shared `addons/media_ui` package. Godot cannot share an add-on between projects without copies or symbolic links, and links are unreliable on Windows. Keep `schemas/`, `fixtures/`, `themes/`, `stories/` and `docs/` alongside them.
 
 Domain types depend on no provider, database, web server or Godot class. Application ports include `CatalogReader`, `InstallProbe`, `Launcher`, `Player`, `DeviceMonitor`, `HistoryStore`, `JobRunner` and `AssetStore`. OS and vendor adapters implement those ports. The binary binds them. Keep provider authentication and process arguments inside the adapter. Enforce dependency direction with CI checks on Cargo metadata and Godot imports.
 
@@ -235,6 +235,8 @@ Bindings resolve only catalog entries such as `selection.title`, `library.games`
 6. Pin the runtime contract and record which SDK version exported the package. On a document migration, save the original, migrate a copy, show a diff, validate and let the owner activate it. A newer unsupported major gets an explicit error. Identical input and exporter version produce a deterministic manifest and asset ordering.
 
 Manifest fields are `kind`, `packageId`, `packageVersion`, `schemaVersion`, `exporter`, `minRuntime`, `requiredCapabilities[]`, `document` and sorted `files[{path,bytes,sha256}]` covering the document and assets. `packageId` is the Studio project's ID and `packageVersion` is the exported revision, so a newer export always has a higher version. A capability is named by its list in `schemas/capabilities.json`, such as `actions.open_history`. Omit the manifest itself from this inventory. The archive is a ZIP file without compression, with the manifest first. Pictures are compressed already, and this way the bytes don't depend on a compression library. Exclude timestamps and absolute paths from deterministic content. The installer verifies the archive again even if Studio created it.
+
+`crates/packaging` writes and unpacks packages. A package can only hold the manifest, its document and pictures with an ID for a name, which rules out every path that leads elsewhere. `crates/installer` keeps the installed themes. Each start counts as failed until the TV reports a usable screen, and that count is saved before the theme runs, so a crash counts too. A quarantined package is known by its digest, so a corrected one with the same version can be installed. The caller supplies the offscreen health check. `domain::Rotation` chooses the theme. In M3, `media-core` connects these to the library database, the TV and Appearance. Until then `--package=<directory>` shows an unpacked theme, and the TV has the built-in recovery screen.
 
 ## AI authoring
 

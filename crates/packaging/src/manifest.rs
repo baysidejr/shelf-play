@@ -56,6 +56,11 @@ impl Kind {
         }
     }
 
+    /// Leaves room for the manifest and for the ZIP file's own records.
+    pub fn max_package_bytes(self) -> u64 {
+        self.max_total_bytes() + MIB + self.max_files() as u64 * 1024
+    }
+
     pub fn max_total_bytes(self) -> u64 {
         match self {
             Self::Theme => 64 * MIB,

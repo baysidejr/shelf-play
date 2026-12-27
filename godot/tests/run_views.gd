@@ -21,6 +21,7 @@ func _initialize() -> void:
 	await _check_paging()
 	_check_late_pictures()
 	await _check_unreadable_pictures()
+	await _check_packages()
 	_check_issues()
 	_check_contrast()
 	if _failures == 0:
@@ -138,6 +139,55 @@ func _check_unreadable_pictures() -> void:
 	_expect(texture != null and texture.get_size() == Vector2(32, 16), "a good one is cropped")
 	for name: String in ["broken.png", "good.png"]:
 		DirAccess.remove_absolute(directory.path_join(name))
+	DirAccess.remove_absolute(directory)
+
+
+## An unpacked theme with its own picture, and then the same directory without a theme.
+func _check_packages() -> void:
+	var directory: String = OS.get_user_data_dir().path_join("package")
+	DirAccess.make_dir_recursive_absolute(directory.path_join("assets"))
+	var theme: Dictionary = _read("themes/stadia.theme.json")
+	for node: Dictionary in theme["screens"][0]["nodes"]:
+		if node["id"] == "art":
+			node.erase("bind")
+			node["assetId"] = "box"
+	var file: FileAccess = FileAccess.open(directory.path_join("theme.json"), FileAccess.WRITE)
+	file.store_string(JSON.stringify(theme))
+	file.close()
+	var picture: Image = Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	picture.save_png(directory.path_join("assets/box.png"))
+
+	var scene: PackedScene = load("res://tv/main.tscn")
+	var tv: Control = scene.instantiate()
+	root.add_child(tv)
+	tv.call("show_theme", {"package": directory} as Dictionary[String, String])
+	var view: MediaThemeView = tv.get_node("ThemeView")
+	var art: MediaLayerView = view.get_node("art")
+	art.current_picture()
+	while view.art.is_busy():
+		await process_frame
+	_expect(art.shown_picture() == "theme/box", "a package brings its own pictures")
+
+	var file_path: String = directory.path_join("theme.json")
+	DirAccess.rename_absolute(file_path, file_path + ".gone")
+	tv.call("show_theme", {"package": directory} as Dictionary[String, String])
+	_expect(not view.visible, "a broken theme is not shown")
+	var recovery: RecoveryScreen = tv.get_child(-1)
+	await process_frame
+	var again: Button = root.gui_get_focus_owner()
+	_expect(again != null and recovery.is_ancestor_of(again), "recovery works with a remote")
+	again.pressed.emit()
+	await process_frame
+	recovery = tv.get_child(-1)
+	_expect(recovery != null and not view.visible, "it stays while the theme is broken")
+	DirAccess.rename_absolute(file_path + ".gone", file_path)
+	(recovery.find_children("*", "Button", true, false)[0] as Button).pressed.emit()
+	await process_frame
+	_expect(view.visible and tv.get_child(-1) is not RecoveryScreen, "trying again can succeed")
+	tv.free()
+	DirAccess.remove_absolute(file_path)
+	DirAccess.remove_absolute(directory.path_join("assets/box.png"))
+	DirAccess.remove_absolute(directory.path_join("assets"))
 	DirAccess.remove_absolute(directory)
 
 
