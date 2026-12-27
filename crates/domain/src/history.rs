@@ -113,6 +113,24 @@ impl Story {
         self.chapters.iter().flat_map(|chapter| &chapter.events)
     }
 
+    pub fn has_event(&self, id: &Id) -> bool {
+        self.events().any(|event| event.id == *id)
+    }
+
+    /// Where someone who last read `id` goes on. `old` is a revision that had that event. If it
+    /// is gone, this is the closest earlier event of `old` that is left, then the closest later
+    /// one, then the first event.
+    pub fn resume(&self, id: &Id, old: &Self) -> Option<&Event> {
+        let before: Vec<_> = old.events().map(|event| &event.id).collect();
+        let at = before.iter().position(|event| *event == id).unwrap_or(0);
+        let (earlier, later) = before.split_at(at);
+        std::iter::once(id)
+            .chain(earlier.iter().rev().copied())
+            .chain(later.iter().copied())
+            .find_map(|wanted| self.events().find(|event| event.id == *wanted))
+            .or_else(|| self.events().next())
+    }
+
     /// Up to six events for a compact preview, in author order.
     ///
     /// Always keeps the first event, the last event and the earliest release. Featured events
@@ -200,6 +218,31 @@ mod tests {
             assert_eq!(picked[0], "e0");
             assert_eq!(*picked.last().unwrap(), format!("e{}", length - 1));
         }
+    }
+
+    #[test]
+    fn a_missing_event_gives_way_to_its_closest_neighbor() {
+        let keep = |names: &[&str]| {
+            let mut story = story(5, |_, _| {});
+            let events = &mut story.chapters[0].events;
+            events.retain(|event| names.contains(&event.id.as_str()));
+            // The new order must not matter.
+            events.reverse();
+            story
+        };
+        let old = story(5, |_, _| {});
+        let third = Id::try_from("e2").unwrap();
+        for (left, expected) in [
+            (vec!["e1", "e2", "e3"], "e2"),
+            (vec!["e0", "e1", "e3"], "e1"),
+            (vec!["e0", "e3", "e4"], "e0"),
+            (vec!["e3", "e4"], "e3"),
+        ] {
+            let resumed = keep(&left).resume(&third, &old).unwrap().id.clone();
+            assert_eq!(resumed.as_str(), expected, "{left:?}");
+        }
+        let stranger = Id::try_from("other").unwrap();
+        assert_eq!(old.resume(&stranger, &old).unwrap().id.as_str(), "e0");
     }
 
     #[test]

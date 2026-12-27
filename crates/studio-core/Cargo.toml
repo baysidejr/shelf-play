@@ -15,7 +15,7 @@ base64 = "0.22"
 contracts.workspace = true
 domain.workspace = true
 getrandom = "0.4"
-jsonschema.workspace = true
+history-model.workspace = true
 packaging.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
 serde.workspace = true
@@ -25,3 +25,6 @@ sqlx = { workspace = true, features = ["runtime-tokio", "sqlite-bundled"] }
 theme-model = { path = "../theme-model" }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+
+[dev-dependencies]
+jsonschema.workspace = true

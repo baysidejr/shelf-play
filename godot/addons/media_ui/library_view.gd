@@ -44,6 +44,11 @@ func is_empty() -> bool:
 	return _cards.is_empty()
 
 
+## Where this viewer left off in a game's history. Empty until they have opened an event.
+func place_in(work: String) -> Dictionary:
+	return _histories.get(history_of(work), {}).get("place", {})
+
+
 ## A history can be shown for a game that the library does not have. It has a card but no details.
 func has_work(work: String) -> bool:
 	return _details.has(work)
@@ -186,7 +191,10 @@ func _story_line(work: String) -> String:
 	var history: Dictionary = _histories.get(history_of(work), {})
 	if history.is_empty():
 		return "No history yet"
-	return "%d events • %s" % [history["eventCount"], history["title"]]
+	var place: Dictionary = place_in(work)
+	if place.is_empty():
+		return "%d events • %s" % [history["eventCount"], history["title"]]
+	return "%d of %d read • %s" % [place["read"], history["eventCount"], history["title"]]
 
 
 func _device_line(device: String, empty: String) -> String:

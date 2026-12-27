@@ -235,8 +235,7 @@ func _activate() -> void:
 				# Back returns to the work that was selected before.
 				_push("details", next)
 		"open_history":
-			var history: String = library.history_of(work)
-			_push("history", work, _last_read.get(history, library.first_event(work)))
+			_open_history()
 		"open_event":
 			var opened: String = event if key.is_empty() else key
 			_last_read[library.history_of(work)] = opened
@@ -254,6 +253,18 @@ func _play() -> void:
 		_launch_event("play_event")
 	elif not work.is_empty():
 		_launch("launch_selection", work)
+
+
+## Goes on where the viewer left off, or starts at the first event.
+func _open_history() -> void:
+	var history: String = library.history_of(work)
+	var place: Dictionary = library.place_in(work)
+	if not _last_read.has(history) and not place.is_empty():
+		_last_read[history] = place["eventId"]
+		if place["replaced"]:
+			# The host says why this is another event than last time.
+			_request("explain_place", {"workId": work, "key": place["eventId"]})
+	_push("history", work, _last_read.get(history, library.first_event(work)))
 
 
 ## A story may name a game that this library does not have.

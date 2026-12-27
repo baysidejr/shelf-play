@@ -104,6 +104,10 @@ cases in `fixtures/conformance/navigation-cases.json`.
 |---|---|
 | `crates/domain` | Works, editions, sources, installations and game histories |
 | `crates/contracts` | What screens receive, and the fixtures that stand in for a real library |
+| `crates/packaging` | Reads and writes theme and history packages |
+| `crates/installer` | Installs themes, and goes back to the last one that worked |
+| `crates/library` | The library database, which holds published histories and reading progress so far |
+| `crates/history-model` | The rules for a game history |
 | `crates/theme-model` | Theme documents and their validation |
 | `crates/studio-core` | The authoring service that Theme Studio and AI clients edit projects through |
 | `crates/theme-mcp` | The MCP server that connects AI clients to the authoring service |

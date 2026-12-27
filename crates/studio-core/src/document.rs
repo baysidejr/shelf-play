@@ -5,7 +5,7 @@ use serde_json::{Map, Number, Value};
 use sha2::{Digest, Sha256};
 use theme_model::{Severity, validate};
 
-use crate::{Problem, story};
+use crate::Problem;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -41,7 +41,10 @@ impl Kind {
     pub fn problems(self, document: &Value) -> Vec<Problem> {
         match self {
             Self::Theme => validate(document).into_iter().map(Problem::from).collect(),
-            Self::History => story::problems(document),
+            Self::History => history_model::problems(document)
+                .into_iter()
+                .map(Problem::from)
+                .collect(),
         }
     }
 }

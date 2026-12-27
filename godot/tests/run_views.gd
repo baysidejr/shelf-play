@@ -19,6 +19,7 @@ func _initialize() -> void:
 		for library: String in ["mixed", "empty"]:
 			await _walk(theme, library)
 	await _check_paging()
+	_check_place()
 	_check_late_pictures()
 	await _check_unreadable_pictures()
 	await _check_packages()
@@ -75,6 +76,34 @@ func _check_paging() -> void:
 	_expect(view.navigator.focus == "sources", "the last page leads out of the reader")
 	await process_frame
 	view.free()
+
+
+## AC-23: a history opens where the viewer left off, and says so when that event is gone.
+func _check_place() -> void:
+	for replaced: bool in [false, true]:
+		var projection: Dictionary = _read("fixtures/projections/mixed.json")
+		projection["histories"]["steel-story"]["place"] = {
+			"eventId": "frozen-saves", "replaced": replaced, "read": 2.0
+		}
+		var view: MediaThemeView = MediaThemeView.new()
+		root.add_child(view)
+		view.open(_read("themes/stadia.theme.json"), projection)
+		var line: String = view.navigator.library.text("selection.story", "steel-sky", "")
+		_expect(line.begins_with("2 of 9 read"), "the game says how far they are: " + line)
+		var asked: Array[String] = []
+		view.requested.connect(func(request: Dictionary) -> void: asked.append(request["action"]))
+		for input: String in ["right", "down", "ok"]:
+			view.press(input)
+		_expect(view.navigator.screen == "history", "the history opens")
+		_expect(view.navigator.event == "frozen-saves", "at the saved event")
+		var expected: Array[String] = []
+		if replaced:
+			expected.append("explain_place")
+		_expect(asked == expected, "it explains only a replacement: %s" % [asked])
+		view.press("back")
+		view.press("ok")
+		_expect(asked == expected, "and only once")
+		view.free()
 
 
 ## Holds every picture until the test hands it over.

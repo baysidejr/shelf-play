@@ -687,6 +687,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
+name = "history-model"
+version = "0.1.0"
+dependencies = [
+ "jsonschema",
+ "serde_json",
+]
+
+[[package]]
 name = "http"
 version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1052,6 +1060,20 @@ name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
+
+[[package]]
+name = "library"
+version = "0.1.0"
+dependencies = [
+ "contracts",
+ "domain",
+ "history-model",
+ "packaging",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "tokio",
+]
 
 [[package]]
 name = "libsqlite3-sys"
@@ -1764,6 +1786,7 @@ dependencies = [
  "contracts",
  "domain",
  "getrandom",
+ "history-model",
  "jsonschema",
  "packaging",
  "reqwest",

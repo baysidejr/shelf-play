@@ -341,6 +341,8 @@ Import accepts a UTF-8 JSON file or pasted JSON into a new draft. Reject duplica
 
 A published revision is immutable. Activate by appending the snapshot and moving the active pointer in a single database transaction. Rollback selects a previous revision and emits an update. Retain prior event IDs for the same events. When an event disappears, try the nearest surviving predecessor in the old order, then the next surviving event, then the first event. Show a short explanation. Do not transfer read status to unrelated events. Mark read only when the reader opens deliberately.
 
+`crates/library` does this. The old order is that of the newest revision that still had the event. Revision numbers belong to the library, not to the author's workspace, and are never reused. Whoever publishes names the active revision they saw, and a history that changed since is refused. A game has one history, so another history for the same game is refused by name. The library names pictures by their content, because two authors can use one file name for different pictures. The TV app reaches this in M3, when `media-core` exists.
+
 ### Content contract and selection
 
 | Field | Rules |

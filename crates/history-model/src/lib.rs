@@ -7,9 +7,26 @@ use jsonschema::error::ValidationErrorKind;
 use jsonschema::{ValidationError, Validator};
 use serde_json::Value;
 
-use crate::Problem;
-
 const MAX_EVENTS: usize = 200;
+
+/// One thing to fix. A history with any cannot be saved or published.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Issue {
+    /// JSON Pointer to the offending value.
+    pub path: String,
+    pub message: String,
+    pub repair: &'static str,
+}
+
+impl Issue {
+    fn new(path: impl Into<String>, message: impl Into<String>, repair: &'static str) -> Self {
+        Self {
+            path: path.into(),
+            message: message.into(),
+            repair,
+        }
+    }
+}
 
 static SCHEMA: LazyLock<Validator> = LazyLock::new(|| {
     let schema: Value = serde_json::from_str(include_str!("../../../schemas/history.schema.json"))
@@ -17,7 +34,7 @@ static SCHEMA: LazyLock<Validator> = LazyLock::new(|| {
     jsonschema::validator_for(&schema).expect("the bundled history schema is valid")
 });
 
-pub fn problems(document: &Value) -> Vec<Problem> {
+pub fn problems(document: &Value) -> Vec<Issue> {
     let mut found = Vec::new();
     for error in SCHEMA.iter_errors(document) {
         shape(document, &error, &mut found);
@@ -31,7 +48,7 @@ pub fn problems(document: &Value) -> Vec<Problem> {
     found
 }
 
-fn shape(document: &Value, error: &ValidationError, found: &mut Vec<Problem>) {
+fn shape(document: &Value, error: &ValidationError, found: &mut Vec<Issue>) {
     let path = error.instance_path().to_string();
     match error.kind() {
         // A source is a link or a file. Name the wrong field in the one that was meant.
@@ -45,7 +62,7 @@ fn shape(document: &Value, error: &ValidationError, found: &mut Vec<Problem>) {
         ValidationErrorKind::MaxItems { .. } if path.ends_with("/events") => {
             found.push(too_many(format!("{path}/{MAX_EVENTS}")));
         }
-        _ => found.push(Problem::error(
+        _ => found.push(Issue::new(
             path,
             error.to_string(),
             "Match the history schema at this path.",
@@ -53,15 +70,15 @@ fn shape(document: &Value, error: &ValidationError, found: &mut Vec<Problem>) {
     }
 }
 
-fn too_many(path: String) -> Problem {
-    Problem::error(
+fn too_many(path: String) -> Issue {
+    Issue::new(
         path,
         format!("TOO_MANY_EVENTS: A history holds up to {MAX_EVENTS} events."),
         "Remove this event and the ones after it, or combine some.",
     )
 }
 
-fn references(document: &Value) -> Vec<Problem> {
+fn references(document: &Value) -> Vec<Issue> {
     let mut problems = Vec::new();
     let mut chapters = BTreeMap::new();
     let mut events = BTreeMap::new();
@@ -85,7 +102,7 @@ fn references(document: &Value) -> Vec<Problem> {
             let precision = event["precision"].as_str().unwrap_or_default();
             let known = matches!(precision, "unknown" | "year" | "month" | "day");
             if known && !date_matches(event["date"].as_str(), precision) {
-                problems.push(Problem::error(
+                problems.push(Issue::new(
                     format!("{path}/date"),
                     format!("INVALID_DATE: This is not a real date with the precision {precision:?}."),
                     "Use YYYY for year, YYYY-MM for month, YYYY-MM-DD for day, or null for unknown.",
@@ -100,13 +117,13 @@ fn unique<'a>(
     seen: &mut BTreeMap<&'a str, String>,
     item: &'a Value,
     path: &str,
-    problems: &mut Vec<Problem>,
+    problems: &mut Vec<Issue>,
 ) {
     let Some(id) = item["id"].as_str() else {
         return;
     };
     if let Some(first) = seen.get(id) {
-        problems.push(Problem::error(
+        problems.push(Issue::new(
             format!("{path}/id"),
             format!("DUPLICATE_ID: The ID {id:?} is already in use at {first}."),
             "Choose a different ID.",
@@ -117,9 +134,9 @@ fn unique<'a>(
 }
 
 /// The TV shows plain text, so a tag is always a mistake.
-fn find_markup(value: &Value, path: &str, problems: &mut Vec<Problem>) {
+fn find_markup(value: &Value, path: &str, problems: &mut Vec<Issue>) {
     match value {
-        Value::String(text) if has_markup(text) => problems.push(Problem::error(
+        Value::String(text) if has_markup(text) => problems.push(Issue::new(
             path,
             "RAW_HTML: This text holds an HTML tag.",
             "Write plain text. Links belong in sources.",

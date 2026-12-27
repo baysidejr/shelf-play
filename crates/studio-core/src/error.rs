@@ -24,6 +24,12 @@ impl Problem {
     }
 }
 
+impl From<history_model::Issue> for Problem {
+    fn from(issue: history_model::Issue) -> Self {
+        Self::error(issue.path, issue.message, issue.repair)
+    }
+}
+
 impl From<Issue> for Problem {
     fn from(issue: Issue) -> Self {
         let (message, repair) = match issue.code {

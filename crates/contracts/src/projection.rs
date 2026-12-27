@@ -55,6 +55,19 @@ pub struct HistoryView {
     pub event_count: usize,
     pub highlights: Vec<Highlight>,
     pub chapters: Vec<Chapter>,
+    /// Where this viewer left off. Absent until they open an event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Place {
+    pub event_id: Id,
+    /// The event they last read is gone, so this is the closest one that is left.
+    pub replaced: bool,
+    /// How many of the current events they have read.
+    pub read: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,6 +213,7 @@ impl HistoryView {
                     display_date: event.display_date.clone(),
                 })
                 .collect(),
+            place: None,
         }
     }
 }
