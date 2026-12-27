@@ -64,6 +64,7 @@ cases in `fixtures/conformance/navigation-cases.json`.
 | `crates/domain` | Works, editions, sources, installations and game histories |
 | `crates/contracts` | What screens receive, and the fixtures that stand in for a real library |
 | `crates/theme-model` | Theme documents and their validation |
+| `crates/studio-core` | The authoring service that Theme Studio and AI clients edit projects through |
 | `crates/contract-gen` | The generator |
 | `crates/toolchain-check` | Proof that the pinned SQLx and MCP SDK versions work |
 | `godot/addons/media_ui` | Draws a theme and moves focus. The TV app and Theme Studio share it |

@@ -1,0 +1,15 @@
+//! The authoring service. Theme Studio and the MCP bridge both edit projects through it, so there
+//! is one journal, one undo history and one set of rules.
+
+mod change;
+pub mod client;
+mod diff;
+mod document;
+mod error;
+pub mod server;
+mod story;
+mod workspace;
+
+pub use diff::Difference;
+pub use error::{Problem, StudioError};
+pub use workspace::{Applied, Caller, Grant, Notice, Saved, Snapshot, Workspace};

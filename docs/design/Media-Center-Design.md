@@ -261,7 +261,20 @@ Provide discoverable resources at `studio://guide/start`, `studio://catalog/comp
 - Project kind is immutable. The command service authorizes the workspace first, checks the operation receipt, compares the base revision, applies a batch to an isolated candidate, then validates schema and references. Fatal structural errors roll back the whole batch. A temporarily unreachable node is allowed in drafts and blocks export. Preserve the last working preview and surface diagnostics.
 - The journal records operation ID, caller, normalized parameters, parent revision, content digest, inverse change and result in one transaction. The same operation ID and same request returns the same receipt. Different payload under that key fails. A stale base returns `REVISION_CONFLICT` with the current revision and changed IDs. Read and diff before rebasing independent changes. Present conflicting edits to the same property to the designer.
 - Keep at least 100 undoable batches per project, including AI edits. Retain exported revisions. Broadcast changes to open editors. Never accept a write that silently drops newer work. A validated export of an older immutable revision must explicitly identify that revision.
+- `studio_diff` paths are IDs, then the property after an `@`, which no ID can contain. Examples are `home/play/@rect`, `home/@initial` and `@style/accent`. `@order` lists the shared IDs when their order changed. `null` means not there. `changedIds` uses the same paths without the property.
+- The digest is SHA-256 of the document as compact JSON, with sorted keys and whole numbers written as integers. Godot writes every number as a float, so this keeps one design at one digest.
 - Use MCP `structuredContent` with a matching output schema plus concise text fallback for compatible clients. A domain error has `isError: true` and fields `code, message, retryable, issues`. Malformed protocol requests and unknown tools use standard JSON-RPC errors. Issue records identify `path`, readable explanation, severity and a concrete repair. Resource text, fixture strings and imported captions are untrusted data.
+
+### The private authoring connection
+
+Studio and the MCP bridge both reach `studio-core` over HTTP on a random IPv4 loopback port. Godot has no named pipes, and one transport on every OS means one thing to test.
+
+1. A client reads `studio.endpoint.json` in the workspace, which holds the address and a random secret. If nothing answers there, it starts `studio-core --workspace <directory>` and tries again. A file lock allows one service per workspace, so clients that start together end up sharing one.
+2. `POST /v1/session` trades the secret for a session token that carries the caller's name and its `read`, `edit` and `export` grants. The service checks the grant on every call. `DELETE /v1/session` ends the session. A session also ends after an hour without use, and all of them end when the service restarts.
+3. `POST /v1/tools/{tool}` takes a tool's arguments and returns its result, with the same fields as MCP. A refused tool call is still HTTP 200, with `ok: false`.
+4. `GET /v1/changes?after=N` waits up to 20 seconds for commits by any client, then returns them or an empty list. An open editor asks again with the last sequence number it saw.
+
+The service refuses any request with an `Origin` header or the wrong `Host`, which keeps web pages out. The secret file is readable only by its owner on Linux and macOS. On Windows it has the workspace directory's permissions, so keep the workspace inside your user profile. Anyone who can read the workspace can already read the projects in it. The service exits after ten minutes without a request, and the next client starts it again.
 
 ### Worked AI edit
 

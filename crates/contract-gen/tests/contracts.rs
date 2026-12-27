@@ -66,6 +66,7 @@ fn workspace_crates_depend_only_on_allowed_crates() {
         ("contract-gen", vec!["contracts", "domain"]),
         ("contracts", vec!["domain"]),
         ("domain", vec![]),
+        ("studio-core", vec!["theme-model"]),
         ("theme-model", vec![]),
         ("toolchain-check", vec![]),
     ]);
