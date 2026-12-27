@@ -1,0 +1,156 @@
+{
+  "fixtureId": "no-story",
+  "selection": "steel-sky",
+  "recent": [
+    "steel-sky",
+    "orbit",
+    "lantern"
+  ],
+  "cards": [
+    {
+      "id": "steel-sky",
+      "kind": "game",
+      "title": "Beneath a Steel Sky",
+      "providers": [
+        "gog",
+        "steam"
+      ],
+      "available": true,
+      "artId": null,
+      "historyId": null
+    },
+    {
+      "id": "harbor",
+      "kind": "movie",
+      "title": "The Harbor • synthetic film",
+      "providers": [
+        "file"
+      ],
+      "available": true,
+      "artId": null,
+      "historyId": null
+    },
+    {
+      "id": "lantern",
+      "kind": "game",
+      "title": "Lantern • synthetic example",
+      "providers": [
+        "gog"
+      ],
+      "available": true,
+      "artId": null,
+      "historyId": null
+    },
+    {
+      "id": "orbit",
+      "kind": "game",
+      "title": "Orbit • synthetic example",
+      "providers": [
+        "steam"
+      ],
+      "available": true,
+      "artId": null,
+      "historyId": null
+    }
+  ],
+  "details": {
+    "harbor": {
+      "summary": "A made-up film saved as a local file.",
+      "nextId": "steel-sky",
+      "editions": [
+        {
+          "id": "harbor-feature",
+          "label": "Feature",
+          "available": true
+        }
+      ],
+      "sources": [
+        {
+          "id": "file-harbor",
+          "editionId": "harbor-feature",
+          "provider": "file",
+          "available": true
+        }
+      ]
+    },
+    "lantern": {
+      "summary": "A made-up puzzle game installed from GOG without a client.",
+      "nextId": "steel-sky",
+      "editions": [
+        {
+          "id": "lantern-standard",
+          "label": "Standard",
+          "available": true
+        }
+      ],
+      "sources": [
+        {
+          "id": "gog-lantern",
+          "editionId": "lantern-standard",
+          "provider": "gog",
+          "available": true
+        }
+      ]
+    },
+    "orbit": {
+      "summary": "A made-up station builder with one edition installed and one missing.",
+      "nextId": "steel-sky",
+      "editions": [
+        {
+          "id": "orbit-original",
+          "label": "Original",
+          "available": false
+        },
+        {
+          "id": "orbit-anniversary",
+          "label": "Anniversary",
+          "available": true
+        }
+      ],
+      "sources": [
+        {
+          "id": "steam-orbit-original",
+          "editionId": "orbit-original",
+          "provider": "steam",
+          "available": false
+        },
+        {
+          "id": "steam-orbit-anniversary",
+          "editionId": "orbit-anniversary",
+          "provider": "steam",
+          "available": true
+        }
+      ]
+    },
+    "steel-sky": {
+      "summary": "Robert Foster escapes his captors and returns to Union City with his robot friend Joey.",
+      "nextId": "orbit",
+      "editions": [
+        {
+          "id": "steel-classic",
+          "label": "Classic",
+          "available": true
+        }
+      ],
+      "sources": [
+        {
+          "id": "gog-steel",
+          "editionId": "steel-classic",
+          "provider": "gog",
+          "available": true
+        },
+        {
+          "id": "steam-steel",
+          "editionId": "steel-classic",
+          "provider": "steam",
+          "available": true
+        }
+      ]
+    }
+  },
+  "histories": {},
+  "devices": {
+    "disc": "empty",
+    "cartridge": "empty"
+  }
+}

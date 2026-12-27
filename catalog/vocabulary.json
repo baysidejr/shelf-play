@@ -63,6 +63,7 @@
     "NOTHING_TO_REDO": "Nothing was undone since the last edit.",
     "FORBIDDEN": "The person did not grant this. Stop and tell them. Don't look for another way.",
     "TOO_LARGE": "A call may hold 1 MiB. Split the batch.",
+    "PREVIEW_UNAVAILABLE": "This computer could not draw or run the theme. Say so, and never describe a picture you did not get.",
     "SERVICE_UNREACHABLE": "The authoring service did not answer. Retry with the same operationId, then tell the person.",
     "STORAGE_FAILED": "The change may or may not be saved. Retry with the same operationId to find out.",
     "STORAGE_CORRUPT": "Stored data can't be read. Stop and tell the person.",

@@ -7,6 +7,7 @@ extends Control
 signal requested(request: Dictionary)
 
 const MAX_TIMINGS: int = 1000
+const LARGE_TEXT: float = 1.3
 
 var navigator: MediaNavigator
 ## Microseconds from each input to the end of the frame that shows its result, newest last.
@@ -20,18 +21,47 @@ var _pressed_at: int = 0
 
 
 ## Returns the theme's problems. An error leaves the view as it was. A warning does not.
-func open(theme: Dictionary, projection: Dictionary, reduced_motion: bool = false) -> Array[Dictionary]:
+func open(
+	theme: Dictionary,
+	projection: Dictionary,
+	reduced_motion: bool = false,
+	text_scale: float = 1.0
+) -> Array[Dictionary]:
 	var issues: Array[Dictionary] = MediaThemeValidator.validate(theme)
 	for issue: Dictionary in issues:
 		if issue["severity"] == "error":
 			return issues
 	var canvas: Array = theme["canvas"]
 	size = Vector2(float(canvas[0]), float(canvas[1]))
-	_style = MediaThemeStyle.new(theme, reduced_motion)
+	_style = MediaThemeStyle.new(theme, reduced_motion, text_scale)
 	navigator = MediaNavigator.new(theme, MediaLibraryView.new(projection))
 	_shown = ""
 	_update()
 	return issues
+
+
+## Opens the theme on a sample library, with the display settings that the sample stands for.
+func open_sample(theme: Dictionary, name_of: String) -> Array[Dictionary]:
+	var text_scale: float = LARGE_TEXT if name_of == "large-text" else 1.0
+	return open(theme, sample(name_of), name_of == "reduced-motion", text_scale)
+
+
+## The samples live beside the Godot project, so this runs from a source checkout.
+static func sample(name_of: String) -> Dictionary:
+	var root: String = ProjectSettings.globalize_path("res://").path_join("..")
+	var file: String = root.path_join("fixtures/projections/%s.json" % name_of)
+	return JSON.parse_string(FileAccess.get_file_as_string(file))
+
+
+func start_on(screen: String) -> void:
+	navigator.start_on(screen)
+	_update()
+
+
+## Moves animations on, for previews that stop the clock.
+func advance(seconds: float) -> void:
+	for view: MediaNodeView in _views.values():
+		view.advance(seconds)
 
 
 func press(input: String) -> void:

@@ -1,7 +1,7 @@
 # Theme Studio · Authoring guide for AI clients
 
 **Target contract v1**  
-The server is `crates/theme-mcp`. It serves describe, create, read, apply, diff, validate and revert. `studio_preview`, `studio_simulate` and `studio_export` are not built yet, so it doesn't list them. The parts of this guide that use them describe the target.
+The server is `crates/theme-mcp`. It serves describe, create, read, apply, diff, validate, preview, simulate and revert. `studio_export` is not built yet, so it doesn't list it. The parts of this guide that use it describe the target.
 
 ## Give your assistant this brief
 
@@ -162,6 +162,10 @@ Use `mixed` first. From the starting Play control, sending Down, OK, Down, OK, B
 | `reduced-motion` | Disable decorative motion | Immediate stable focus |
 | `no-edition` | Target a missing release | Explicit alternative choice |
 | `missing-artifact` | Inject an unavailable image into the fake event projection | Caption remains readable |
+
+`large-text` draws all text 1.3 times larger. The samples have no artwork yet and never use the network, so `no-art` and `offline` look like `mixed` for now.
+
+Each simulated step lists its intents as an action and a work, such as `launch_selection steel-sky`. A simulation or preview of a screen other than the entry starts as if the viewer had just opened it. `timeMs` counts from that moment.
 
 Simulation and validation run without graphics. For pixels, use a real Godot renderer with fixed fixture time. Wait for asset readiness and `RenderingServer.frame_post_draw`, then read the viewport. Compare focus geometry first and use reviewed reference images per renderer and font version. Never assert a screenshot passed from a semantic trace alone.
 

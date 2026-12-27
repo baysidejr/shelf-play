@@ -69,6 +69,12 @@ func set_focused(focused: bool) -> void:
 	_tween.tween_property(self, "focus_amount", target, style.focus_seconds)
 
 
+## Moves the focus animation on, for previews that stop the clock.
+func advance(seconds: float) -> void:
+	if _tween != null and _tween.is_valid():
+		_tween.custom_step(seconds)
+
+
 func is_focused() -> bool:
 	return navigator.focus == str(data["id"])
 
@@ -90,7 +96,8 @@ func opacity() -> float:
 
 
 func font_size(fallback: int) -> int:
-	return data.get("fontSize", fallback)
+	var chosen: int = data.get("fontSize", fallback)
+	return roundi(chosen * style.text_scale)
 
 
 ## The rectangle after the focus lift.

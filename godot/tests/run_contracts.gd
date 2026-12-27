@@ -10,8 +10,9 @@ func _initialize() -> void:
 	_check_conformance()
 	_check_themes()
 	_check_navigation()
-	_check_projection("mixed", 4)
-	_check_projection("empty", 0)
+	for sample: String in MediaThemeCatalog.DATA["enums"]["fixture"]:
+		_check_projection(sample, 0 if sample == "empty" else 4)
+	_check_isolation()
 	if _failures > 0:
 		printerr("%d contract check(s) failed" % _failures)
 	else:
@@ -75,6 +76,21 @@ func _check_navigation() -> void:
 			"%s: requested %s" % [case["name"], requests]
 		)
 	print("Ran %d navigation cases" % cases.size())
+
+
+## Themes and previews only ever see made-up data. Nothing that draws them may reach a network,
+## another program or the authoring service.
+func _check_isolation() -> void:
+	var banned: RegEx = RegEx.create_from_string(
+		"HTTP|StreamPeer|PacketPeer|WebSocket|TCPServer|UDPServer|Multiplayer|IP\\.|"
+		+ "OS\\.(execute|create_|shell_|kill)|StudioClient|studio\\.endpoint"
+	)
+	for directory: String in ["res://addons/media_ui", "res://preview"]:
+		for file: String in DirAccess.get_files_at(directory):
+			if file.ends_with(".gd"):
+				var source: String = FileAccess.get_file_as_string(directory.path_join(file))
+				var found: RegExMatch = banned.search(source)
+				_expect(found == null, "%s stays isolated" % file)
 
 
 func _check_projection(id: String, count: int) -> void:

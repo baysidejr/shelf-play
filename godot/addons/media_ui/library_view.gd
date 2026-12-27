@@ -56,6 +56,12 @@ func next_after(work: String) -> String:
 	return _text_or_empty(_details[work]["nextId"]) if _details.has(work) else ""
 
 
+func can_play(work: String, edition_id: String) -> bool:
+	var editions: Array = _details[work]["editions"] if _details.has(work) else []
+	return editions.any(func(edition: Dictionary) -> bool:
+		return edition["id"] == edition_id and edition["available"])
+
+
 func event(id: String) -> Dictionary:
 	return _events.get(id, {})
 

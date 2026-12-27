@@ -1,0 +1,93 @@
+extends SceneTree
+## Draws one frame of a theme, or steps through it with remote keys, then exits. It uses made-up
+## data and only records what a theme asks for. `studio-core` starts it.
+## Run: godot --path godot --script res://preview/worker.gd -- <job.json> <result.json> [<png>]
+## The job holds a tool's arguments and a `document`. Only a picture needs a renderer.
+
+const PAGE: Vector2 = Vector2(1920.0, 1080.0)
+
+
+func _initialize() -> void:
+	var arguments: PackedStringArray = OS.get_cmdline_user_args()
+	var job: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(arguments[0]))
+	var picture: String = arguments[2] if arguments.size() > 2 else ""
+	if not picture.is_empty() and DisplayServer.get_name() == "headless":
+		printerr("There is no renderer")
+		quit(1)
+		return
+	# Nothing moves unless `advance` says so.
+	Engine.time_scale = 0.0
+	await process_frame
+	var view: MediaThemeView = MediaThemeView.new()
+	var result: Dictionary
+	if picture.is_empty():
+		root.add_child(view)
+		_open(view, job)
+		result = {"trace": _trace(view, job["inputs"])}
+	else:
+		var stage: SubViewport = _stage(job)
+		stage.add_child(view)
+		_open(view, job)
+		view.advance(float(job["timeMs"]) / 1000.0)
+		await process_frame
+		RenderingServer.force_draw()
+		if stage.get_texture().get_image().save_png(picture) != OK:
+			quit(1)
+			return
+		result = {
+			"focus": "%s/%s" % [view.navigator.screen, view.navigator.focus],
+			"bounds": _bounds(view),
+		}
+	var file: FileAccess = FileAccess.open(arguments[1], FileAccess.WRITE)
+	file.store_string(JSON.stringify(result))
+	file.close()
+	quit()
+
+
+## A picture of any size shows the whole page, with bars where the shape differs.
+func _stage(job: Dictionary) -> SubViewport:
+	var stage: SubViewport = SubViewport.new()
+	stage.size = Vector2i(int(job["width"]), int(job["height"]))
+	var zoom: float = minf(stage.size.x / PAGE.x, stage.size.y / PAGE.y)
+	var logical: Vector2 = Vector2(stage.size) / zoom
+	stage.size_2d_override = Vector2i(logical.round())
+	stage.size_2d_override_stretch = true
+	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	RenderingServer.set_default_clear_color(Color.BLACK)
+	root.add_child(stage)
+	stage.canvas_transform = Transform2D(0.0, ((logical - PAGE) / 2.0).round())
+	return stage
+
+
+func _open(view: MediaThemeView, job: Dictionary) -> void:
+	view.open_sample(job["document"], str(job["fixture"]))
+	view.start_on(str(job["screenId"]))
+
+
+func _trace(view: MediaThemeView, inputs: Array) -> Array[Dictionary]:
+	var intents: Array[String] = []
+	view.requested.connect(func(request: Dictionary) -> void:
+		intents.append(("%s %s" % [request["action"], request.get("workId", "")]).strip_edges()))
+	var trace: Array[Dictionary] = []
+	for input: String in inputs:
+		intents.clear()
+		view.press(input)
+		var selected: String = view.navigator.focused_key()
+		trace.append({
+			"screenId": view.navigator.screen,
+			"nodeId": view.navigator.focus,
+			"selected": null if selected.is_empty() else selected,
+			"intents": intents.duplicate(),
+		})
+	return trace
+
+
+func _bounds(view: MediaThemeView) -> Array[Dictionary]:
+	var bounds: Array[Dictionary] = []
+	for node: MediaNodeView in view.get_children():
+		var rect: Rect2i = Rect2i(node.get_rect())
+		bounds.append({
+			"id": node.data["id"],
+			"rect": [rect.position.x, rect.position.y, rect.size.x, rect.size.y],
+		})
+	return bounds

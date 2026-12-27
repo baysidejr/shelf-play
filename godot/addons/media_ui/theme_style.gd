@@ -19,6 +19,8 @@ var corner: int
 var lift: float
 var focus_seconds: float
 var fade_seconds: float
+## Enlarges every text size, including the ones a theme sets.
+var text_scale: float
 var transition: Tween.TransitionType = Tween.TRANS_CUBIC
 var easing: Tween.EaseType = Tween.EASE_OUT
 var regular: Font = ThemeDB.fallback_font
@@ -26,7 +28,8 @@ var bold: Font
 var glow: GradientTexture2D
 
 
-func _init(theme: Dictionary, reduced_motion: bool) -> void:
+func _init(theme: Dictionary, reduced_motion: bool, larger_text: float = 1.0) -> void:
+	text_scale = larger_text
 	var style: Dictionary = theme["style"]
 	background = Color(str(style["background"]))
 	card = Color(str(style["card"]))

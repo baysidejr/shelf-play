@@ -693,6 +693,38 @@
         "home/list steel-sky"
       ],
       "requests": []
+    },
+    {
+      "name": "an event never swaps in another edition",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/no-edition.json",
+      "inputs": [
+        "down",
+        "ok",
+        "down",
+        "right",
+        "right",
+        "ok",
+        "down",
+        "ok"
+      ],
+      "trace": [
+        "home/shelf steel-sky",
+        "details/play",
+        "details/highlights paper-to-pixels",
+        "details/highlights original-release",
+        "details/highlights freeware",
+        "event/reader",
+        "event/play",
+        "event/play"
+      ],
+      "requests": [
+        {
+          "action": "open_sources",
+          "workId": "steel-sky",
+          "editionId": "missing-edition"
+        }
+      ]
     }
   ]
 }
