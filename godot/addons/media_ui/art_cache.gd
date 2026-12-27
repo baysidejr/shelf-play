@@ -19,7 +19,8 @@ const MAX_PIXELS: int = 16 * 1024 * 1024
 ## Older requests are for screens that the viewer has already left.
 const MAX_WAITING: int = 24
 
-var _directories: Dictionary[String, String]
+## Where each source looks, first match first.
+var _directories: Dictionary[String, Array]
 ## Least recently used first. Unreadable pictures are kept as `null`, so they load only once.
 var _ready: Dictionary[String, Texture2D] = {}
 var _bytes: int = 0
@@ -30,8 +31,8 @@ var _loading: String = ""
 var _task: int = -1
 
 
-func _init(theme_directory: String, library_directory: String) -> void:
-	_directories = {THEME: theme_directory, LIBRARY: library_directory}
+func _init(theme: Array[String], library: Array[String]) -> void:
+	_directories = {THEME: theme, LIBRARY: library}
 
 
 ## The picture cropped to `extent`, or `null` while it is loading and when there is none.
@@ -64,9 +65,9 @@ func is_busy() -> bool:
 func _start(request: Dictionary) -> void:
 	# The theme can close during a load, so the task never touches the cache itself.
 	var cache: WeakRef = weakref(self)
-	var directory: String = _directories[request["source"]]
+	var directories: Array = _directories[request["source"]]
 	_task = WorkerThreadPool.add_task(func() -> void:
-		var image: Image = _load(directory, str(request["id"]), request["extent"])
+		var image: Image = _load(directories, str(request["id"]), request["extent"])
 		_deliver.bind(cache, str(request["key"]), image).call_deferred())
 
 
@@ -116,18 +117,29 @@ func _next() -> void:
 	_start(request)
 
 
-static func _load(directory: String, id: String, extent: Vector2i) -> Image:
+static func _load(directories: Array, id: String, extent: Vector2i) -> Image:
+	for directory: String in directories:
+		var path: String = _find(directory, id)
+		if not path.is_empty():
+			return _read(path, extent)
+	return null
+
+
+static func _find(directory: String, id: String) -> String:
 	for extension: String in EXTENSIONS:
 		var path: String = directory.path_join("%s.%s" % [id, extension])
-		if not FileAccess.file_exists(path):
-			continue
-		var image: Image = Image.new()
-		if image.load(path) != OK or image.is_empty():
-			return null
-		if image.get_width() * image.get_height() > MAX_PIXELS:
-			return null
-		return _cover(image, extent)
-	return null
+		if FileAccess.file_exists(path):
+			return path
+	return ""
+
+
+static func _read(path: String, extent: Vector2i) -> Image:
+	var image: Image = Image.new()
+	if image.load(path) != OK or image.is_empty():
+		return null
+	if image.get_width() * image.get_height() > MAX_PIXELS:
+		return null
+	return _cover(image, extent)
 
 
 ## Crops to the shape of `extent`, around the middle, and shrinks to it. Never enlarges.

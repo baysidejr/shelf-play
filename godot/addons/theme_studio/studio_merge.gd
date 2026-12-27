@@ -1,9 +1,9 @@
 @tool
 class_name StudioMerge
 extends RefCounted
-## Combines two sets of edits to the same theme, and turns an edit into the smallest batch.
+## Combines two sets of edits to the same theme or history, and turns an edit into the smallest batch.
 
-const LISTS: Array[String] = ["screens", "nodes"]
+const LISTS: Array[String] = ["screens", "nodes", "chapters", "events"]
 const MAX_CHANGES: int = 64
 
 ## Paths that both sides changed differently, such as `home/play/@rect`.
@@ -85,7 +85,8 @@ func _merge_lists(base: Array, mine: Array, theirs: Array, parent: String) -> Ar
 ## The changes that turn `before` into `after`. An empty `before` means a new document.
 static func batch(before: Dictionary, after: Dictionary) -> Array[Dictionary]:
 	var whole: Array[Dictionary] = [{"op": "set_document", "document": after}]
-	if before.is_empty() or _without(before, "screens") != _without(after, "screens"):
+	# A history has no op for each kind of edit, and the service works out what changed.
+	if before.is_empty() or after.has("chapters") or _without(before, "screens") != _without(after, "screens"):
 		return whole
 	var old_screens: Array = before["screens"]
 	var new_screens: Array = after["screens"]

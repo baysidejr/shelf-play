@@ -37,10 +37,10 @@ func _init(theme: Dictionary, view: MediaLibraryView) -> void:
 
 
 ## Starts on another screen, as if the viewer had opened it from the entry screen.
-func start_on(id: String) -> void:
+func start_on(id: String, event_id: String = "") -> void:
 	if id == screen:
 		return
-	event = library.first_event(work)
+	event = library.first_event(work) if event_id.is_empty() else event_id
 	_open(id)
 
 
@@ -127,7 +127,7 @@ func is_disabled(id: String) -> bool:
 	if action == "open_event":
 		return event.is_empty()
 	if action == "play_event":
-		return not library.event(event).has("playWorkId")
+		return not _can_play_event()
 	return false
 
 
@@ -250,10 +250,15 @@ func _activate() -> void:
 
 
 func _play() -> void:
-	if screen == "event" and library.event(event).has("playWorkId"):
+	if screen == "event" and _can_play_event():
 		_launch_event("play_event")
 	elif not work.is_empty():
 		_launch("launch_selection", work)
+
+
+## A story may name a game that this library does not have.
+func _can_play_event() -> bool:
+	return library.has_work(str(library.event(event).get("playWorkId", "")))
 
 
 func _launch_event(action: String) -> void:

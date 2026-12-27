@@ -96,6 +96,34 @@ func assets() -> Array[String]:
 	return found
 
 
+## Copies a picture into the workspace, which approves it. Returns its ID, or nothing if that failed.
+func add_picture(path: String, taken: Array[String]) -> String:
+	DirAccess.make_dir_recursive_absolute(assets_directory())
+	var id: String = StudioKit.free_id(
+		StudioKit.to_id(path.get_file().get_basename(), "picture").left(60), taken
+	)
+	var file: String = "%s.%s" % [id, path.get_extension().to_lower()]
+	var copied: Error = DirAccess.copy_absolute(path, assets_directory().path_join(file))
+	return id if copied == OK else ""
+
+
+## Checks a history without saving it. Returns its `document`, its `issues`, and as `history` what
+## the TV gets once nothing is wrong.
+func check_history(text: String) -> Dictionary:
+	var body: String = JSON.stringify({"text": text})
+	var reply: Dictionary = await _send(
+		HTTPClient.METHOD_POST, "/histories/check", _headers(), body
+	)
+	if reply["ok"] or not (await open(_workspace)).is_empty():
+		return reply
+	return await _send(HTTPClient.METHOD_POST, "/histories/check", _headers(), body)
+
+
+## Where edits wait until they can be saved.
+func drafts_directory() -> String:
+	return _workspace.path_join("drafts")
+
+
 ## Where the designer's own pictures go.
 func assets_directory() -> String:
 	return _workspace.path_join("assets")

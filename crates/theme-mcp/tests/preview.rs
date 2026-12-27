@@ -67,9 +67,9 @@ impl Client {
         )
     }
 
-    async fn create(&self, project: &str) {
+    async fn create(&self, project: &str, kind: &str) {
         let create = json!({
-            "projectId": project, "kind": "theme", "operationId": self.operation()
+            "projectId": project, "kind": kind, "operationId": self.operation()
         });
         self.ok("studio_create", create).await;
     }
@@ -164,7 +164,7 @@ async fn a_theme_exports_once_every_sample_works() {
     let assets = client.directory.join("assets");
     fs::create_dir_all(&assets).unwrap();
     let mut document = sample("themes/stadia.theme.json");
-    client.create("stadia").await;
+    client.create("stadia", "theme").await;
     let write = json!([{"op": "set_document", "document": document}]);
     let good = client.apply("stadia", 0, write).await;
     let export = |revision: u64, operation: &str| {
@@ -218,7 +218,7 @@ async fn a_preview_shows_approved_pictures() {
     .unwrap();
 
     let mut document = sample("themes/stadia.theme.json");
-    client.create("pictures").await;
+    client.create("pictures", "theme").await;
     let bound = json!([{"op": "set_document", "document": document}]);
     let bound = client.apply("pictures", 0, bound).await;
     let art = document["screens"][0]["nodes"]
@@ -249,6 +249,43 @@ async fn a_preview_shows_approved_pictures() {
     client.session.cancel().await.unwrap();
 }
 
+/// A history shows in the built-in theme, whichever game the sample would have selected.
+#[tokio::test]
+#[ignore = "needs Godot and an imported project"]
+async fn a_client_can_walk_through_and_see_a_history() {
+    let client = Client::start("history").await;
+    let mut story = sample("stories/steel-story.json");
+    story["workId"] = "lantern".into();
+    client.create("steel-story", "history").await;
+    let write = json!([{"op": "set_document", "document": story}]);
+    let revision = client.apply("steel-story", 0, write).await;
+    let walk = |revision: u64, screen: &str| {
+        json!({
+            "projectId": "steel-story", "revision": revision, "fixture": "mixed",
+            "screenId": screen, "inputs": ["right", "ok"]
+        })
+    };
+    let walked = client
+        .ok("studio_simulate", walk(revision, "history"))
+        .await;
+    assert_eq!(walked["trace"][0]["selected"], "original-release");
+    assert_eq!(walked["trace"][1]["screenId"], "event");
+    for refused in [walk(0, "history"), walk(revision, "lobby")] {
+        let (_, reply) = client.call("studio_simulate", refused).await;
+        assert_eq!(reply["code"], "INVALID_ARGUMENTS", "{reply}");
+    }
+
+    let look = json!({
+        "projectId": "steel-story", "revision": revision, "fixture": "mixed",
+        "screenId": "event", "width": 1280, "height": 720, "timeMs": 500
+    });
+    let (_, seen) = client.call("studio_preview", look).await;
+    if has_pictures(&seen) {
+        assert!(seen["focus"].as_str().unwrap().starts_with("event/"));
+    }
+    client.session.cancel().await.unwrap();
+}
+
 /// All six Stadia screens, from an empty project, one control at a time.
 /// `godot/tests/run_studio.gd` builds them with Studio's pointer and fields, and compares them with
 /// the same example.
@@ -257,7 +294,7 @@ async fn a_preview_shows_approved_pictures() {
 async fn a_client_can_build_stadia_from_nothing() {
     let client = Client::start("build").await;
     let example = sample("themes/stadia.theme.json");
-    client.create("example").await;
+    client.create("example", "theme").await;
     client
         .apply(
             "example",
@@ -268,7 +305,7 @@ async fn a_client_can_build_stadia_from_nothing() {
 
     // A document needs one control that takes focus, so each screen starts with its first one.
     let mut revision = 0;
-    client.create("built").await;
+    client.create("built", "theme").await;
     let mut start = example.clone();
     start["screens"] = json!([]);
     for screen in example["screens"].as_array().unwrap() {

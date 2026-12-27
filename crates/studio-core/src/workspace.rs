@@ -1,6 +1,7 @@
 use std::fs::{File, TryLockError};
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::de::DeserializeOwned;
@@ -16,6 +17,7 @@ use base64::prelude::BASE64_STANDARD;
 
 use crate::diff::{Difference, changed_ids, diff};
 use crate::document::{Kind, digest, has_errors, normalize};
+use crate::import;
 use crate::package::Package;
 use crate::preview::Previewer;
 use crate::{Asset, Problem, StudioError, assets};
@@ -191,6 +193,20 @@ struct Exported {
     package_digest: String,
     issues: Vec<Problem>,
 }
+
+/// What a preview draws.
+struct Shown {
+    saved: Saved,
+    theme: Value,
+    /// `null` for a theme, which shows the sample's own histories.
+    history: Value,
+    issues: Vec<Problem>,
+}
+
+static BUILT_IN_THEME: LazyLock<Value> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../themes/stadia.theme.json"))
+        .expect("the bundled theme is JSON")
+});
 
 /// Whether a revision could be exported, and what stands in the way.
 #[derive(Serialize)]
@@ -505,19 +521,19 @@ impl Workspace {
         check_range("width", input.width, 640..=3840)?;
         check_range("height", input.height, 360..=2160)?;
         check_range("timeMs", input.time_ms, 0..=60_000)?;
-        let (saved, document) = self
-            .theme(input.project_id, input.revision, &input.screen_id)
+        let shown = self
+            .shown(input.project_id, input.revision, &input.screen_id)
             .await?;
-        let mut issues = self.issues(Kind::Theme, &document)?;
+        let mut issues = shown.issues;
         issues.truncate(MAX_ISSUES);
         let job = json!({
-            "assets": self.assets, "document": document, "fixture": input.fixture, "screenId": input.screen_id,
+            "assets": self.assets, "document": shown.theme, "history": shown.history, "fixture": input.fixture, "screenId": input.screen_id,
             "width": input.width, "height": input.height, "timeMs": input.time_ms,
         });
         let (mut result, frame) = self.previewer.run(&job, true).await?;
         result["issues"] = json!(issues);
         result["image"] = BASE64_STANDARD.encode(frame).into();
-        about(&saved, result)
+        about(&shown.saved, result)
     }
 
     /// Steps through a theme with remote keys and records what it asks for.
@@ -526,15 +542,15 @@ impl Workspace {
             let message = format!("A simulation takes up to {MAX_INPUTS} inputs.");
             return Err(StudioError::new("INVALID_ARGUMENTS", message));
         }
-        let (saved, document) = self
-            .theme(input.project_id, input.revision, &input.screen_id)
+        let shown = self
+            .shown(input.project_id, input.revision, &input.screen_id)
             .await?;
         let job = json!({
-            "assets": self.assets, "document": document, "fixture": input.fixture, "screenId": input.screen_id,
+            "assets": self.assets, "document": shown.theme, "history": shown.history, "fixture": input.fixture, "screenId": input.screen_id,
             "inputs": input.inputs,
         });
         let (result, _) = self.previewer.run(&job, false).await?;
-        about(&saved, result)
+        about(&shown.saved, result)
     }
 
     /// Packs a revision that has nothing left to fix. It stays in the workspace.
@@ -625,23 +641,39 @@ impl Workspace {
             .collect())
     }
 
-    /// A theme revision that has the screen `screen`.
-    async fn theme(&self, id: String, revision: u32, screen: &str) -> Result<(Saved, Value)> {
+    /// A revision to show on the screen `screen`. A history appears in the built-in theme.
+    async fn shown(&self, id: String, revision: u32, screen: &str) -> Result<Shown> {
         let mut db = self.db.lock().await;
         let (kind, _) = project(&mut db, &id).await?;
         let stored = load(&mut db, &id, revision).await?;
-        let screens = stored.document["screens"].as_array();
-        let problem = if kind != Kind::Theme {
-            "Only themes can be shown."
+        drop(db);
+        let issues = self.issues(kind, &stored.document)?;
+        let (theme, history) = match kind {
+            Kind::Theme => (stored.document, Value::Null),
+            Kind::History => {
+                let view = import::view(&stored.document);
+                let history = json!({
+                    "id": stored.document["id"], "workId": stored.document["workId"], "view": view
+                });
+                (BUILT_IN_THEME.clone(), history)
+            }
+        };
+        let screens = theme["screens"].as_array();
+        let problem = if kind == Kind::History && history["view"].is_null() {
+            "This revision has no history to show yet."
         } else if !screens.is_some_and(|all| all.iter().any(|item| item["id"] == screen)) {
-            "This revision has no such screen."
+            "This revision has no such screen. Histories show on home, details, history and event."
         } else {
-            let saved = Saved {
-                project_id: id,
-                revision,
-                digest: stored.digest,
-            };
-            return Ok((saved, stored.document));
+            return Ok(Shown {
+                saved: Saved {
+                    project_id: id,
+                    revision,
+                    digest: stored.digest,
+                },
+                theme,
+                history,
+                issues,
+            });
         };
         Err(StudioError::new("INVALID_ARGUMENTS", problem))
     }

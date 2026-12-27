@@ -1,9 +1,10 @@
 //! Checks for game histories. The JSON Schema covers shape. This adds IDs, dates and totals.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
-use jsonschema::Validator;
+use jsonschema::error::ValidationErrorKind;
+use jsonschema::{ValidationError, Validator};
 use serde_json::Value;
 
 use crate::Problem;
@@ -17,28 +18,55 @@ static SCHEMA: LazyLock<Validator> = LazyLock::new(|| {
 });
 
 pub fn problems(document: &Value) -> Vec<Problem> {
-    let shape: Vec<_> = SCHEMA
-        .iter_errors(document)
-        .map(|error| {
-            Problem::error(
-                error.instance_path().to_string(),
-                error.to_string(),
-                "Match the history schema at this path.",
-            )
-        })
-        .collect();
-    if shape.is_empty() {
-        references(document)
-    } else {
-        shape
+    let mut found = Vec::new();
+    for error in SCHEMA.iter_errors(document) {
+        shape(document, &error, &mut found);
     }
+    for problem in references(document) {
+        // The schema may have said the same about this value.
+        if !found.iter().any(|other| other.path == problem.path) {
+            found.push(problem);
+        }
+    }
+    found
+}
+
+fn shape(document: &Value, error: &ValidationError, found: &mut Vec<Problem>) {
+    let path = error.instance_path().to_string();
+    match error.kind() {
+        // A source is a link or a file. Name the wrong field in the one that was meant.
+        ValidationErrorKind::OneOfNotValid { context } if context.len() == 2 => {
+            let source = document.pointer(&path);
+            let is_file = source.is_some_and(|source| source.get("assetId").is_some());
+            for inner in &context[usize::from(is_file)] {
+                shape(document, inner, found);
+            }
+        }
+        ValidationErrorKind::MaxItems { .. } if path.ends_with("/events") => {
+            found.push(too_many(format!("{path}/{MAX_EVENTS}")));
+        }
+        _ => found.push(Problem::error(
+            path,
+            error.to_string(),
+            "Match the history schema at this path.",
+        )),
+    }
+}
+
+fn too_many(path: String) -> Problem {
+    Problem::error(
+        path,
+        format!("TOO_MANY_EVENTS: A history holds up to {MAX_EVENTS} events."),
+        "Remove this event and the ones after it, or combine some.",
+    )
 }
 
 fn references(document: &Value) -> Vec<Problem> {
     let mut problems = Vec::new();
-    let mut chapters = BTreeSet::new();
-    let mut events = BTreeSet::new();
+    let mut chapters = BTreeMap::new();
+    let mut events = BTreeMap::new();
     let mut total = 0;
+    find_markup(document, "", &mut problems);
     for (c, chapter) in entries(document, "chapters") {
         let path = format!("/chapters/{c}");
         unique(&mut chapters, chapter, &path, &mut problems);
@@ -46,13 +74,17 @@ fn references(document: &Value) -> Vec<Problem> {
             total += 1;
             let path = format!("{path}/events/{e}");
             unique(&mut events, event, &path, &mut problems);
-            let mut artifacts = BTreeSet::new();
+            if total == MAX_EVENTS + 1 {
+                problems.push(too_many(path.clone()));
+            }
+            let mut artifacts = BTreeMap::new();
             for (a, artifact) in entries(event, "artifacts") {
                 let path = format!("{path}/artifacts/{a}");
                 unique(&mut artifacts, artifact, &path, &mut problems);
             }
             let precision = event["precision"].as_str().unwrap_or_default();
-            if !date_matches(event["date"].as_str(), precision) {
+            let known = matches!(precision, "unknown" | "year" | "month" | "day");
+            if known && !date_matches(event["date"].as_str(), precision) {
                 problems.push(Problem::error(
                     format!("{path}/date"),
                     format!("INVALID_DATE: This is not a real date with the precision {precision:?}."),
@@ -61,30 +93,58 @@ fn references(document: &Value) -> Vec<Problem> {
             }
         }
     }
-    if !(1..=MAX_EVENTS).contains(&total) {
-        problems.push(Problem::error(
-            "/chapters",
-            format!("A history needs 1 to {MAX_EVENTS} events. This one has {total}."),
-            "Add or remove events.",
-        ));
-    }
     problems
 }
 
 fn unique<'a>(
-    seen: &mut BTreeSet<&'a str>,
+    seen: &mut BTreeMap<&'a str, String>,
     item: &'a Value,
     path: &str,
     problems: &mut Vec<Problem>,
 ) {
-    let id = item["id"].as_str().unwrap_or_default();
-    if !seen.insert(id) {
+    let Some(id) = item["id"].as_str() else {
+        return;
+    };
+    if let Some(first) = seen.get(id) {
         problems.push(Problem::error(
             format!("{path}/id"),
-            format!("DUPLICATE_ID: The ID {id:?} is already in use."),
+            format!("DUPLICATE_ID: The ID {id:?} is already in use at {first}."),
             "Choose a different ID.",
         ));
+    } else {
+        seen.insert(id, format!("{path}/id"));
     }
+}
+
+/// The TV shows plain text, so a tag is always a mistake.
+fn find_markup(value: &Value, path: &str, problems: &mut Vec<Problem>) {
+    match value {
+        Value::String(text) if has_markup(text) => problems.push(Problem::error(
+            path,
+            "RAW_HTML: This text holds an HTML tag.",
+            "Write plain text. Links belong in sources.",
+        )),
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                find_markup(item, &format!("{path}/{index}"), problems);
+            }
+        }
+        Value::Object(map) => {
+            for (key, item) in map {
+                find_markup(item, &format!("{path}/{key}"), problems);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A `<` with a name, `/` or `!` right after it, and a `>` later on. Finds no fault with `<3`.
+fn has_markup(text: &str) -> bool {
+    text.match_indices('<').any(|(at, _)| {
+        let rest = &text[at + 1..];
+        rest.starts_with(|c: char| c.is_ascii_alphabetic() || c == '/' || c == '!')
+            && rest.contains('>')
+    })
 }
 
 fn entries<'a>(parent: &'a Value, name: &str) -> impl Iterator<Item = (usize, &'a Value)> {
@@ -163,7 +223,53 @@ mod tests {
         story["chapters"][1]["events"][0]["date"] = "2003-02-29".into();
         let paths: Vec<_> = problems(&story).into_iter().map(|p| p.path).collect();
         assert_eq!(paths, ["/chapters/1/id", "/chapters/1/events/0/date"]);
-        story["chapters"][0]["events"][1]["featured"] = "yes".into();
-        assert_eq!(problems(&story)[0].path, "/chapters/0/events/1/featured");
+        let message = &problems(&story)[0].message;
+        assert!(message.contains("at /chapters/0/id"), "{message}");
+
+        let mut story: Value = serde_json::from_str(source).unwrap();
+        let events = &mut story["chapters"][0]["events"];
+        events[0]["summary"] = "I <3 games, and 2 < 3 > 1.".into();
+        events[1]["summary"] = "<b>Bold</b>".into();
+        assert_eq!(problems(&story).len(), 1);
+        assert_eq!(problems(&story)[0].path, "/chapters/0/events/1/summary");
+
+        let mut story: Value = serde_json::from_str(source).unwrap();
+        let event = story["chapters"][0]["events"][0].clone();
+        story["chapters"][3]["events"] = (0..200)
+            .map(|index| {
+                let mut event = event.clone();
+                event["id"] = format!("event-{index}").into();
+                event
+            })
+            .collect();
+        let excess = problems(&story);
+        assert_eq!(excess.len(), 1);
+        // Seven events come before this chapter.
+        assert_eq!(excess[0].path, "/chapters/3/events/193");
+
+        let mut story: Value = serde_json::from_str(source).unwrap();
+        let events = &mut story["chapters"][0]["events"];
+        events[0]["sources"][0]["url"] = "javascript:alert(1)".into();
+        events[1]["featured"] = "yes".into();
+        events[1]["sources"][0] = serde_json::json!({"label": "Scan", "assetId": "No File"});
+        events[2]["date"] = "1995-02-30".into();
+        events[2]["precision"] = "day".into();
+        events[2]["artifacts"] = serde_json::json!([{
+            "id": "clip", "kind": "video", "assetId": "clip", "caption": "A clip",
+            "credit": "Me", "rights": "Mine",
+        }]);
+        let mut paths: Vec<_> = problems(&story).into_iter().map(|p| p.path).collect();
+        paths.sort();
+        paths.dedup();
+        assert_eq!(
+            paths,
+            [
+                "/chapters/0/events/0/sources/0/url",
+                "/chapters/0/events/1/featured",
+                "/chapters/0/events/1/sources/0/assetId",
+                "/chapters/0/events/2/artifacts/0",
+                "/chapters/0/events/2/date",
+            ]
+        );
     }
 }

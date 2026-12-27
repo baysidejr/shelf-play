@@ -25,5 +25,7 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		# Leaving a field keeps what was typed there.
+		get_viewport().gui_release_focus()
 		await _studio.client.close()
 		get_tree().quit()

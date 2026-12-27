@@ -91,6 +91,8 @@ const KINDS: Dictionary = {
 	},
 }
 
+const PICTURES: String = "*.png, *.jpg, *.jpeg, *.webp ; Pictures"
+
 const PROBLEMS: Dictionary[String, String] = {
 	"BAD_REFERENCE": "points to something that is not on this screen",
 	"DUPLICATE_ID": "uses a name that is already taken",
@@ -155,10 +157,10 @@ static func is_id(text: String) -> bool:
 
 
 ## A valid ID made from any text, such as a file name.
-static func to_id(text: String) -> String:
+static func to_id(text: String, fallback: String) -> String:
 	var plain: String = RegEx.create_from_string("[^a-z0-9]+").sub(text.to_lower(), "-", true)
 	plain = RegEx.create_from_string("^[^a-z]+").sub(plain, "").left(64).trim_suffix("-")
-	return "picture" if plain.is_empty() else plain
+	return fallback if plain.is_empty() else plain
 
 
 static func words(name: String) -> String:

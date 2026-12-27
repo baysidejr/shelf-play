@@ -2,7 +2,8 @@ extends SceneTree
 ## Draws one frame of a theme, or steps through it with remote keys, then exits. It uses made-up
 ## data and only records what a theme asks for. `studio-core` starts it.
 ## Run: godot --path godot --script res://preview/worker.gd -- <job.json> <result.json> [<png>]
-## The job holds a tool's arguments and a `document`, or a `document` and the `fixtures` to try it on.
+## The job holds a tool's arguments, a `document` and a `history` or null. Otherwise it holds a
+## `document` and the `fixtures` to try it on.
 ## Only a picture needs a renderer.
 
 const PAGE: Vector2 = Vector2(1920.0, 1080.0)
@@ -70,7 +71,8 @@ func _stage(job: Dictionary) -> SubViewport:
 
 func _open(view: MediaThemeView, job: Dictionary) -> void:
 	view.art = MediaThemeView.sample_art(str(job["assets"]))
-	view.open_sample(job["document"], str(job["fixture"]))
+	var history: Variant = job["history"]
+	view.open_sample(job["document"], str(job["fixture"]), history if history is Dictionary else {})
 	view.start_on(str(job["screenId"]))
 
 

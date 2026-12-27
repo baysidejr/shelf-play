@@ -17,6 +17,7 @@ const NUDGES: Dictionary[Key, Vector2i] = {
 }
 
 var client: StudioClient = StudioClient.new()
+var stories: StoryWorkspace = StoryWorkspace.new(client)
 var project: StudioProject
 var canvas: StudioCanvas = StudioCanvas.new()
 var inspector: StudioInspector = StudioInspector.new()
@@ -41,6 +42,8 @@ var _motion: HSlider = HSlider.new()
 var _copy: Button
 var _stage: Control = Control.new()
 var _trial: MediaThemeView
+var _tabs: TabBar = TabBar.new()
+var _theme_page: VBoxContainer = VBoxContainer.new()
 var _work_area: HSplitContainer = HSplitContainer.new()
 var _welcome: Label = Label.new()
 
@@ -51,6 +54,14 @@ static func default_workspace() -> String:
 
 func _init() -> void:
 	add_child(client)
+	for title: String in ["Themes", "Stories"]:
+		_tabs.add_tab(title)
+	_tabs.tab_changed.connect(_show_tab)
+	add_child(_tabs)
+	for page: Control in [_theme_page, stories]:
+		page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		add_child(page)
+	stories.hide()
 	_build_toolbar()
 	for button: Button in [_copy, _undo, _redo, _try]:
 		button.disabled = true
@@ -58,9 +69,9 @@ func _init() -> void:
 	_welcome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_welcome.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_welcome.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_child(_welcome)
+	_theme_page.add_child(_welcome)
 	_build_work_area()
-	add_child(_work_area)
+	_theme_page.add_child(_work_area)
 	_work_area.hide()
 	client.connection_lost.connect(
 		func() -> void: _say("Lost the authoring service. Your next edit reconnects it.")
@@ -84,6 +95,7 @@ func start(workspace: String) -> void:
 		_welcome.text = "Choose New to start a theme."
 	else:
 		await open_project(str(projects[0]["projectId"]))
+	await stories.start()
 
 
 func create_project(id: String) -> void:
@@ -125,25 +137,17 @@ func export_package() -> String:
 	if not project.is_saved():
 		_say("Fix the problems listed below first.")
 		return ""
-	var revision: int = project.head
 	_say("Trying every sample library…")
-	var reply: Dictionary = await client.run("studio_export", {
-		"projectId": project.id, "revision": revision, "operationId": StudioProject._operation()
-	})
-	if not reply["ok"]:
-		var issues: Array = reply["issues"]
-		_say(reply["message"] if issues.is_empty() else str(issues[0]["message"]))
-		return ""
-	var file: String = "%s-%d.mctheme" % [reply["packageId"], revision]
-	_say("Exported %s. Nothing is installed yet." % file)
-	return client.packages_directory().path_join(file)
+	var reply: Dictionary = await project.export_package()
+	_say(reply["message"])
+	return reply["path"]
 
 
 func open_project(id: String) -> void:
 	stop_trying()
 	if project != null:
 		project.close()
-	project = StudioProject.new(client, id)
+	project = StudioProject.new(client, id, "theme")
 	project.updated.connect(_refresh)
 	project.failed.connect(_say)
 	project.conflicted.connect(_ask_about_conflict)
@@ -332,8 +336,16 @@ func stop_trying() -> void:
 	_say("")
 
 
+func _show_tab(index: int) -> void:
+	# A running preview would take the keys from the other page.
+	stop_trying()
+	stories.stop_trying()
+	_theme_page.visible = index == 0
+	stories.visible = index == 1
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
-	if project == null or _trial != null or not is_visible_in_tree():
+	if project == null or _trial != null or not _theme_page.is_visible_in_tree():
 		return
 	var key: InputEventKey = event
 	if not key.pressed:
@@ -404,12 +416,8 @@ func _on_renamed(id: String) -> void:
 
 ## Copies a picture into the workspace, which approves it, and uses it in the selected control.
 func add_picture(path: String) -> void:
-	var directory: String = client.assets_directory()
-	DirAccess.make_dir_recursive_absolute(directory)
-	var id: String = StudioKit.free_id(StudioKit.to_id(path.get_file().get_basename()).left(60),
-		inspector.assets)
-	var target: String = directory.path_join("%s.%s" % [id, path.get_extension().to_lower()])
-	if DirAccess.copy_absolute(path, target) != OK:
+	var id: String = client.add_picture(path, inspector.assets)
+	if id.is_empty():
 		_say("That picture could not be copied.")
 		return
 	await _list_pictures()
@@ -417,17 +425,7 @@ func add_picture(path: String) -> void:
 
 
 func _choose_picture() -> void:
-	var dialog: FileDialog = FileDialog.new()
-	dialog.access = FileDialog.ACCESS_FILESYSTEM
-	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	dialog.use_native_dialog = true
-	dialog.filters = ["*.png, *.jpg, *.jpeg, *.webp ; Pictures"]
-	dialog.file_selected.connect(func(path: String) -> void:
-		dialog.queue_free()
-		add_picture(path))
-	dialog.canceled.connect(dialog.queue_free)
-	add_child(dialog)
-	dialog.popup_centered(Vector2i(900, 600))
+	StudioUi.ask_for_file(self, StudioKit.PICTURES, add_picture)
 
 
 ## Also forgets loaded pictures, because a file may have been replaced.
@@ -587,18 +585,11 @@ func _say_request(request: Dictionary) -> void:
 
 
 func _ask_about_conflict(paths: Array[String]) -> void:
-	var dialog: ConfirmationDialog = ConfirmationDialog.new()
-	dialog.title = "You both changed this"
-	dialog.dialog_text = "Someone else changed the same settings:\n%s" % "\n".join(paths)
-	dialog.ok_button_text = "Keep mine"
-	dialog.cancel_button_text = "Use theirs"
-	var answer: Callable = func(keep_mine: bool) -> void:
-		dialog.queue_free()
-		project.settle(keep_mine)
-	dialog.confirmed.connect(answer.bind(true))
-	dialog.canceled.connect(answer.bind(false))
-	add_child(dialog)
-	dialog.popup_centered()
+	StudioUi.ask_about_conflict(self, project, paths)
+
+
+func _ask_for_name(title: String, start_with: String, apply: Callable) -> void:
+	StudioUi.ask_for_name(self, title, start_with, apply, _say)
 
 
 func _show_ai_setup() -> void:
@@ -608,21 +599,21 @@ func _show_ai_setup() -> void:
 	var rows: VBoxContainer = VBoxContainer.new()
 	var commands: Dictionary[String, String] = client.ai_commands()
 	if commands.is_empty():
-		rows.add_child(_title("Build the connector first: cargo build --release -p theme-mcp"))
+		rows.add_child(StudioUi.title("Build the connector first: cargo build --release -p theme-mcp"))
 	else:
-		rows.add_child(_title(
-			"Run one of these in a terminal on this computer, then ask your AI to change a theme.\n"
+		rows.add_child(StudioUi.title(
+			"Run one of these in a terminal on this computer, then ask your AI to change a theme or story.\n"
 			+ "Its edits appear here as it makes them, and Undo reverts them."
 		))
 	for name_of: String in commands:
-		rows.add_child(_title(name_of))
+		rows.add_child(StudioUi.title(name_of))
 		var row: HBoxContainer = HBoxContainer.new()
 		var line: LineEdit = LineEdit.new()
 		line.text = commands[name_of]
 		line.editable = false
 		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(line)
-		row.add_child(_button("Copy", "Copy this command",
+		row.add_child(StudioUi.button("Copy", "Copy this command",
 			func() -> void: DisplayServer.clipboard_set(line.text)))
 		rows.add_child(row)
 	dialog.add_child(rows)
@@ -632,49 +623,28 @@ func _show_ai_setup() -> void:
 	dialog.popup_centered(Vector2i(760, 0))
 
 
-func _ask_for_name(title: String, start_with: String, apply: Callable) -> void:
-	var dialog: ConfirmationDialog = ConfirmationDialog.new()
-	var edit_name: LineEdit = LineEdit.new()
-	edit_name.text = start_with
-	dialog.title = title
-	dialog.add_child(edit_name)
-	dialog.register_text_enter(edit_name)
-	dialog.confirmed.connect(func() -> void:
-		var id: String = edit_name.text.strip_edges().to_lower().replace(" ", "-")
-		dialog.queue_free()
-		if StudioKit.is_id(id):
-			apply.call(id)
-		else:
-			_say("Start the name with a letter, and use only letters, digits and hyphens."))
-	dialog.canceled.connect(dialog.queue_free)
-	add_child(dialog)
-	dialog.popup_centered(Vector2i(360, 100))
-	edit_name.grab_focus()
-	edit_name.select_all()
-
-
 func _build_toolbar() -> void:
 	var bar: HBoxContainer = HBoxContainer.new()
-	add_child(bar)
+	_theme_page.add_child(bar)
 	_projects.custom_minimum_size.x = 160.0
 	_projects.item_selected.connect(
 		func(index: int) -> void: open_project(_projects.get_item_text(index))
 	)
 	bar.add_child(_projects)
-	bar.add_child(_button("New", "Start a blank theme", func() -> void:
+	bar.add_child(StudioUi.button("New", "Start a blank theme", func() -> void:
 		_ask_for_name("Name the new theme", "my-theme", create_project)))
-	_copy = _button("Copy", "Start a new theme from this one", func() -> void:
+	_copy = StudioUi.button("Copy", "Start a new theme from this one", func() -> void:
 		_ask_for_name("Name the copy", StudioKit.free_id(project.id.left(60), _project_ids()),
 			copy_project))
 	bar.add_child(_copy)
 	bar.add_child(VSeparator.new())
-	_undo = _button("Undo", "Ctrl+Z. Also undoes edits by AI clients.",
+	_undo = StudioUi.button("Undo", "Ctrl+Z. Also undoes edits by AI clients.",
 		func() -> void: project.undo())
-	_redo = _button("Redo", "Ctrl+Y", func() -> void: project.redo())
+	_redo = StudioUi.button("Redo", "Ctrl+Y", func() -> void: project.redo())
 	bar.add_child(_undo)
 	bar.add_child(_redo)
 	bar.add_child(VSeparator.new())
-	_try = _button("Try it", "Use this theme with the keyboard or a controller", func() -> void:
+	_try = StudioUi.button("Try it", "Use this theme with the keyboard or a controller", func() -> void:
 		if _trial == null:
 			try_it()
 		else:
@@ -694,14 +664,14 @@ func _build_toolbar() -> void:
 	links.button_pressed = true
 	links.toggled.connect(func(on: bool) -> void: canvas.show_links = on)
 	bar.add_child(links)
-	_export = _button("Export", "Pack this theme into one file to install on a TV", func() -> void:
+	_export = StudioUi.button("Export", "Pack this theme into one file to install on a TV", func() -> void:
 		_export.disabled = true
 		var path: String = await export_package()
 		_export.disabled = false
 		if not path.is_empty():
 			OS.shell_show_in_file_manager(path))
 	bar.add_child(_export)
-	bar.add_child(_button("Connect AI", "Let an AI client edit these themes with you", _show_ai_setup))
+	bar.add_child(StudioUi.button("Connect AI", "Let an AI client edit these themes and stories with you", _show_ai_setup))
 	_message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_message.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	bar.add_child(_message)
@@ -735,7 +705,7 @@ func _build_work_area() -> void:
 	_motion.tooltip_text = "Drag to see this control take focus, moment by moment"
 	_motion.value_changed.connect(func(_value: float) -> void: _refresh())
 	var motion_row: HBoxContainer = HBoxContainer.new()
-	motion_row.add_child(_title("Focus motion"))
+	motion_row.add_child(StudioUi.title("Focus motion"))
 	motion_row.add_child(_motion)
 	middle.add_child(motion_row)
 	_problems.custom_minimum_size.y = 110.0
@@ -762,22 +732,22 @@ func _build_work_area() -> void:
 func _build_left() -> Control:
 	var left: VBoxContainer = VBoxContainer.new()
 	left.custom_minimum_size.x = 200.0
-	left.add_child(_title("Screens"))
+	left.add_child(StudioUi.title("Screens"))
 	_screens.custom_minimum_size.y = 130.0
 	_screens.item_selected.connect(
 		func(index: int) -> void: show_screen(_screens.get_item_text(index))
 	)
 	left.add_child(_screens)
-	left.add_child(_buttons([
-		_button("Add", "Actions open screens by name: home, games, movies, details, history, event",
+	left.add_child(StudioUi.row([
+		StudioUi.button("Add", "Actions open screens by name: home, games, movies, details, history, event",
 			func() -> void: _ask_for_name("Name the new screen", "details", add_screen)),
-		_button("Rename", "Rename this screen",
+		StudioUi.button("Rename", "Rename this screen",
 			func() -> void: _ask_for_name("Rename the screen", screen, rename_screen)),
-		_button("Remove", "Remove this screen", func() -> void: remove_screen(screen)),
+		StudioUi.button("Remove", "Remove this screen", func() -> void: remove_screen(screen)),
 	]))
-	left.add_child(_title("Add a control"))
+	left.add_child(StudioUi.title("Add a control"))
 	for kind: String in StudioKit.KINDS:
-		var button: Button = _button(str(StudioKit.KINDS[kind]["title"]),
+		var button: Button = StudioUi.button(str(StudioKit.KINDS[kind]["title"]),
 			"Click, or drag onto the page", func() -> void: add_node(kind))
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.set_drag_forwarding(
@@ -785,16 +755,16 @@ func _build_left() -> Control:
 			Callable(), Callable()
 		)
 		left.add_child(button)
-	left.add_child(_title("Layers, front first"))
+	left.add_child(StudioUi.title("Layers, front first"))
 	_layers.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_layers.custom_minimum_size.y = 120.0
 	_layers.select_mode = ItemList.SELECT_MULTI
 	_layers.multi_selected.connect(_on_layers_picked)
 	left.add_child(_layers)
-	left.add_child(_buttons([
-		_button("Forward", "Move towards the front", func() -> void: reorder(selected, 1)),
-		_button("Back", "Move towards the back", func() -> void: reorder(selected, -1)),
-		_button("Delete", "Delete this control", func() -> void:
+	left.add_child(StudioUi.row([
+		StudioUi.button("Forward", "Move towards the front", func() -> void: reorder(selected, 1)),
+		StudioUi.button("Back", "Move towards the back", func() -> void: reorder(selected, -1)),
+		StudioUi.button("Delete", "Delete this control", func() -> void:
 			if not selected.is_empty():
 				remove_nodes(selection())),
 	]))
@@ -831,32 +801,5 @@ static func _drag_from_palette(button: Button, kind: String) -> Dictionary:
 
 
 func _fit_trial() -> void:
-	if _trial == null:
-		return
-	var zoom: float = minf(
-		_stage.size.x / StudioKit.PAGE.x, _stage.size.y / StudioKit.PAGE.y
-	)
-	_trial.scale = Vector2(zoom, zoom)
-	_trial.position = (_stage.size - StudioKit.PAGE * zoom) / 2.0
-
-
-static func _title(text: String) -> Label:
-	var label: Label = Label.new()
-	label.text = text
-	return label
-
-
-static func _buttons(buttons: Array[Button]) -> HBoxContainer:
-	var row: HBoxContainer = HBoxContainer.new()
-	for button: Button in buttons:
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(button)
-	return row
-
-
-static func _button(text: String, hint: String, press: Callable) -> Button:
-	var button: Button = Button.new()
-	button.text = text
-	button.tooltip_text = hint
-	button.pressed.connect(press)
-	return button
+	if _trial != null:
+		StudioUi.fit_page(_trial, _stage)
