@@ -1,0 +1,404 @@
+{
+  "acceptance": [
+    {
+      "id": "AC-1",
+      "name": "A case starts a film with the shell closed",
+      "references": [
+        "FR-1",
+        "FR-5",
+        "NFR-6"
+      ],
+      "given": "a registered reader, idle player and a single available mapped movie",
+      "when": "the same case is presented twice without removal while TV is closed",
+      "then": "the adapter receives one handoff with no choice screen and the scan timing target holds."
+    },
+    {
+      "id": "AC-2",
+      "name": "Every entry point resolves the same copy",
+      "references": [
+        "FR-2",
+        "FR-4"
+      ],
+      "given": "one work with two editions and an eligible pinned installation",
+      "when": "each entry point requests that work in a separate idle session with no other restrictions",
+      "then": "all four use the same installation and separate sessions preserve their return anchors."
+    },
+    {
+      "id": "AC-3",
+      "name": "Equal stores and disclosed choices",
+      "references": [
+        "FR-3",
+        "FR-4"
+      ],
+      "given": "one game available on both providers without a preference and another with a GOG-only local executable",
+      "when": "the player filters by each store, launches the dual-source title and then starts the local game offline",
+      "then": "each filter takes the same number of presses, the first offers both copies and the second needs no Galaxy session."
+    },
+    {
+      "id": "AC-4",
+      "name": "Changed cartridge is inert",
+      "references": [
+        "FR-6",
+        "NFR-7"
+      ],
+      "given": "a previously approved cartridge whose manifest or payload identity changed",
+      "when": "it is inserted and Play is requested",
+      "then": "the service marks it for review, starts zero processes and retains its library metadata."
+    },
+    {
+      "id": "AC-5",
+      "name": "A missing drive does not remove Movies",
+      "references": [
+        "FR-7",
+        "FR-30"
+      ],
+      "given": "a host with one file player and no optical drive",
+      "when": "the user opens Disc and Movies in turn",
+      "then": "Disc explains the unavailable action and the saved film remains playable."
+    },
+    {
+      "id": "AC-6",
+      "name": "Recover a completed rename",
+      "references": [
+        "FR-8",
+        "NFR-9"
+      ],
+      "given": "a verified staged backup with a reserved final destination",
+      "when": "the service stops after rename and before committing the library entry, then starts twice",
+      "then": "the library contains one confirmed movie, no partial entry and no second backup."
+    },
+    {
+      "id": "AC-7",
+      "name": "Native resume and remote restore",
+      "references": [
+        "FR-9",
+        "FR-10"
+      ],
+      "given": "a player with its own resume state and the TV shell exited",
+      "when": "the movie is launched and the green button is pressed on qualified hardware",
+      "then": "resume is delegated to that player and exactly one TV shell is restored without terminating it."
+    },
+    {
+      "id": "AC-8",
+      "name": "Remote-only routes",
+      "references": [
+        "FR-11",
+        "NFR-8"
+      ],
+      "given": "mixed, empty, long-title and missing-art fixtures on both output sizes",
+      "when": "all visible focus edges and Back paths are traversed using only directions, OK and Back",
+      "then": "every primary destination is reachable, no focus escapes a modal and the visual accessibility thresholds hold."
+    },
+    {
+      "id": "AC-9",
+      "name": "Designer builds Stadia",
+      "references": [
+        "FR-12"
+      ],
+      "given": "a blank Studio project and the layout sheet without the finished JSON",
+      "when": "the designer builds the six screens with the palette, bindings and focus links and reopens the export",
+      "then": "the 3-to-1 split, 120 px Play circle, three cards, sidebar and history route match the specification without source edits."
+    },
+    {
+      "id": "AC-10",
+      "name": "Renderer independence",
+      "references": [
+        "FR-13"
+      ],
+      "given": "the main project and vertical-list test project built from the public catalog",
+      "when": "both packages open using one unmodified runtime build",
+      "then": "initial focus and navigation differ, the same work launches and no theme-ID branch exists in renderer or backend."
+    },
+    {
+      "id": "AC-11",
+      "name": "Family stability and rotation",
+      "references": [
+        "FR-14"
+      ],
+      "given": "one fixed family profile and a rotating profile with two valid choices",
+      "when": "startup, same-day restart, midnight, ISO week transition and empty-pool cases are simulated",
+      "then": "the family theme is stable, periods reuse within their boundaries, repeat avoidance excludes the previous choice when possible and the empty pool recovers."
+    },
+    {
+      "id": "AC-12",
+      "name": "Broken package recovery",
+      "references": [
+        "FR-15",
+        "NFR-7"
+      ],
+      "given": "an invalid archive followed by a valid package that fails before usable focus twice",
+      "when": "both are selected in sequence",
+      "then": "the archive is rejected, the bad revision is quarantined and a known-good or built-in screen opens with unchanged library and tags."
+    },
+    {
+      "id": "AC-13",
+      "name": "AI and designer round trip",
+      "references": [
+        "FR-16",
+        "FR-19"
+      ],
+      "given": "an authorized blank workspace and the public catalog only",
+      "when": "an MCP client builds the reference document, validates, previews, simulates, exports and the designer reopens and edits it",
+      "then": "the normalized content matches the equivalent visual project and the client can read and compare the designer revision."
+    },
+    {
+      "id": "AC-14",
+      "name": "Two writers and one undo",
+      "references": [
+        "FR-16",
+        "FR-17"
+      ],
+      "given": "designer and AI both read revision 7",
+      "when": "the designer saves 8, AI submits against 7, rebases an independent edit, retries its receipt, undoes and redoes",
+      "then": "the stale batch conflicts, retry adds no revision and the successive committed revisions are 8, 9, 10 and 11 with the human edit retained."
+    },
+    {
+      "id": "AC-15",
+      "name": "Atomic failed batch",
+      "references": [
+        "FR-17"
+      ],
+      "given": "a valid desktop layout",
+      "when": "one batch moves Play and adds a forbidden executable binding",
+      "then": "both changes are rejected with a path-specific error and the current digest stays unchanged."
+    },
+    {
+      "id": "AC-16",
+      "name": "An AI preview is harmless",
+      "references": [
+        "FR-18",
+        "NFR-7"
+      ],
+      "given": "a fixture with a tag and an instrumented fake adapter",
+      "when": "the agent simulates Play, a tag and a backup before requesting an image on a rendererless host",
+      "then": "only intercepted intents exist, there are no live calls and the worker reports PREVIEW_UNAVAILABLE with a semantic trace."
+    },
+    {
+      "id": "AC-17",
+      "name": "Repeatable export",
+      "references": [
+        "FR-19"
+      ],
+      "given": "a validated unchanged revision and a fixed exporter version",
+      "when": "two exports are generated in different workspace paths",
+      "then": "manifest and ordered content digests match and neither changes the active profile."
+    },
+    {
+      "id": "AC-18",
+      "name": "Rapid selection",
+      "references": [
+        "FR-20",
+        "NFR-2"
+      ],
+      "given": "three works with intentionally reversed image completion order",
+      "when": "the user navigates A to B to C and activates C before decoding finishes",
+      "then": "focus responds within budget, only C can become the final artwork and the broker receives C."
+    },
+    {
+      "id": "AC-19",
+      "name": "Shared story and exact highlight",
+      "references": [
+        "FR-21",
+        "FR-22"
+      ],
+      "given": "the nine-event example linked to both store sources",
+      "when": "the user opens its preview from each store and selects the third highlight",
+      "then": "both return the documented six IDs in order and open the freeware event, never merely the first event of its chapter."
+    },
+    {
+      "id": "AC-20",
+      "name": "Local editorial review",
+      "references": [
+        "FR-23"
+      ],
+      "given": "a published story, a malformed import, a draft with an invalid leap day and a valid revision containing 16 events",
+      "when": "the curator imports each, fixes errors, reorders events and previews the diff",
+      "then": "invalid inputs identify the exact field, preview does not change the live story and explicit activation atomically publishes all 16 events."
+    },
+    {
+      "id": "AC-21",
+      "name": "Offline exhibit",
+      "references": [
+        "FR-24"
+      ],
+      "given": "an unknown date, a year-only release, a local scan, an unavailable interview and a source link",
+      "when": "the network is removed and the events are read with a remote",
+      "then": "the dates keep their precision, the scan opens, captions and evidence remain visible and no video or browser starts automatically."
+    },
+    {
+      "id": "AC-22",
+      "name": "Return to the right edition",
+      "references": [
+        "FR-25"
+      ],
+      "given": "a story event targeting an unavailable original and a different installed edition",
+      "when": "the user explicitly accepts the alternative, changes the theme before returning and then comes back",
+      "then": "the alternative is disclosed, the chosen copy runs once and the matching event and artifact regain focus."
+    },
+    {
+      "id": "AC-23",
+      "name": "Progress survives revision",
+      "references": [
+        "FR-26"
+      ],
+      "given": "a profile has opened event C in the ordered story A B C D",
+      "when": "an edit moves C and a later edit removes it while retaining B as its prior neighbor",
+      "then": "the move preserves C by ID, removal selects B with an explanation and no unrelated event is marked read."
+    },
+    {
+      "id": "AC-24",
+      "name": "Partial provider scan",
+      "references": [
+        "FR-27"
+      ],
+      "given": "a populated cache during a scan of a disconnected movie drive and unavailable store",
+      "when": "both queries fail after a partial response",
+      "then": "no title or user artwork is deleted and other available local works can still start."
+    },
+    {
+      "id": "AC-25",
+      "name": "Expired event cursor",
+      "references": [
+        "FR-28"
+      ],
+      "given": "a disconnected shell whose event cursor has aged out",
+      "when": "the client requests replay after reconnect",
+      "then": "one snapshot refresh restores state and zero physical commands are dispatched."
+    },
+    {
+      "id": "AC-26",
+      "name": "Recover the library",
+      "references": [
+        "FR-29",
+        "NFR-9"
+      ],
+      "given": "a verified backup and a migration fault after an early DDL change",
+      "when": "the upgrade fails and the old snapshot is restored in staging",
+      "then": "integrity and foreign-key checks pass, previous stories and mappings are present and old event cursors are rejected."
+    },
+    {
+      "id": "AC-27",
+      "name": "Platform capability reporting",
+      "references": [
+        "FR-30"
+      ],
+      "given": "Windows, Linux and macOS test hosts with different players and readers",
+      "when": "a capability probe runs with one provider removed on each host",
+      "then": "each unsupported action has a reason and all supported local reads continue without a Windows-specific dependency."
+    },
+    {
+      "id": "AC-28",
+      "name": "Cold start and idle",
+      "references": [
+        "NFR-1",
+        "NFR-5"
+      ],
+      "given": "a declared reference machine and the 100,000-work fixture",
+      "when": "the startup and static-idle protocols run",
+      "then": "the report contains measured p95 startup, per-process private memory and CPU figures meeting the specified thresholds."
+    },
+    {
+      "id": "AC-29",
+      "name": "Frame and query budgets",
+      "references": [
+        "NFR-3",
+        "NFR-4"
+      ],
+      "given": "the active 4K release scenario with a concurrent library scan",
+      "when": "the scroll, history, indexed query and switch protocols run",
+      "then": "the trace meets native frame, query and switch targets and identifies all dropped frames and any degraded interval."
+    }
+  ],
+  "edgeCases": [
+    {
+      "id": "EC-1",
+      "condition": "The NFC API redacts the stable identifier or also launches media",
+      "expected": "Disallow event mode. Qualify a mapping-only path or show setup required."
+    },
+    {
+      "id": "EC-2",
+      "condition": "The tag is still on the reader after reconnect",
+      "expected": "Reconstruct presence only. Wait for an eligible fresh edge."
+    },
+    {
+      "id": "EC-3",
+      "condition": "The player or store client accepts a request but the process vanishes",
+      "expected": "Record uncertain handoff, offer Home and never automatically repeat."
+    },
+    {
+      "id": "EC-4",
+      "condition": "A different film is scanned during playback",
+      "expected": "Request a switch on the trusted shell. Default to keeping the current player."
+    },
+    {
+      "id": "EC-5",
+      "condition": "An SSD remounts under a different path or is pulled during dispatch",
+      "expected": "Resolve a registered device again. Abort pending work on generation mismatch."
+    },
+    {
+      "id": "EC-6",
+      "condition": "Drive changes, destination fills or a backup tool exits nonzero",
+      "expected": "Keep staging private, unlock safely and show a specific recoverable cause."
+    },
+    {
+      "id": "EC-7",
+      "condition": "Trusted root returns a link outside its boundary",
+      "expected": "Reject the candidate and require re-registration."
+    },
+    {
+      "id": "EC-8",
+      "condition": "The metadata provider times out, throttles or returns the wrong title",
+      "expected": "Keep local art and corrections. Retry with bounded backoff and require approval for an ambiguous match."
+    },
+    {
+      "id": "EC-9",
+      "condition": "Artwork decode fails or a late image belongs to an older selection",
+      "expected": "Retain a neutral placeholder. Never attach the wrong cover."
+    },
+    {
+      "id": "EC-10",
+      "condition": "An event has no playable local edition",
+      "expected": "Preserve the story and show the availability reason. Do not substitute a different historical edition silently."
+    },
+    {
+      "id": "EC-11",
+      "condition": "An import repeats an event ID or exceeds the total event limit",
+      "expected": "Reject the draft with both conflicting locations or the first excess event."
+    },
+    {
+      "id": "EC-12",
+      "condition": "A text-only story has no gallery",
+      "expected": "Skip the gallery in focus traversal and leave the reader and Back operable."
+    },
+    {
+      "id": "EC-13",
+      "condition": "An AI client loses the acknowledgment or repeats a key with different data",
+      "expected": "Return the first receipt for the exact request or fail the changed request."
+    },
+    {
+      "id": "EC-14",
+      "condition": "A user edits while AI runs the preview",
+      "expected": "Pin the preview to its immutable revision and display a newer-revision banner."
+    },
+    {
+      "id": "EC-15",
+      "condition": "A renderer is unavailable or its GPU budget is exhausted",
+      "expected": "Report the exact tier or preview failure and continue structural validation."
+    },
+    {
+      "id": "EC-16",
+      "condition": "SQLite is busy or storage becomes read-only",
+      "expected": "Bound retries. Surface degraded status and refuse unsafe writes, including unrecorded automatic launches."
+    },
+    {
+      "id": "EC-17",
+      "condition": "The local event client falls behind",
+      "expected": "Drop invalidations for that client, request resync and preserve backend responsiveness."
+    },
+    {
+      "id": "EC-18",
+      "condition": "A saved theme is missing, incompatible or has no focusable initial state",
+      "expected": "Try the last known-good package then the built-in recovery surface."
+    }
+  ]
+}

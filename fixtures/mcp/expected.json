@@ -1,0 +1,26 @@
+{
+  "highlights": [
+    "paper-to-pixels",
+    "original-release",
+    "freeware",
+    "gog-arrival",
+    "mobile-remaster",
+    "original-on-steam"
+  ],
+  "route": [
+    "home/shelf",
+    "details/play",
+    "details/highlights",
+    "event/reader",
+    "details/highlights",
+    "home/shelf"
+  ],
+  "playRectAfterEdit": [
+    656,
+    450,
+    144,
+    144
+  ],
+  "headAfterRedo": 4,
+  "totalHistoryEvents": 9
+}
