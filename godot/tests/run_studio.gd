@@ -1,0 +1,312 @@
+extends SceneTree
+## Builds the Stadia Home screen in Theme Studio from a blank page, using its pointer and fields,
+## and checks that the result matches the example. Then a second client edits the same theme.
+## Run: godot --headless --path godot --script res://tests/run_studio.gd
+## Needs a build of studio-core. Add `-- <png>` with a renderer to save pictures along the way.
+
+const TIME_LIMIT: float = 60.0
+## Controls in the order they are placed, front last.
+const ORDER: Array[String] = [
+	"nav", "art", "title", "play", "heading", "all", "shelf", "next", "story", "disc", "cart",
+]
+
+var _failures: int = 0
+var _studio: Studio = Studio.new()
+var _other: StudioClient = StudioClient.new()
+
+
+func _initialize() -> void:
+	# A script error stops the checks without ending the program.
+	create_timer(TIME_LIMIT).timeout.connect(quit.bind(1))
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+	root.size = Vector2i(1600, 900)
+	root.add_child(_studio)
+	root.add_child(_other)
+	# A headless window ignores its size, so the studio does not follow it.
+	_studio.size = Vector2(1600.0, 900.0)
+	await process_frame
+	var workspace: String = OS.get_temp_dir().path_join(
+		"shelf-play-studio-%d" % OS.get_process_id()
+	)
+	await _studio.start(workspace)
+	await _studio.create_project("stadia")
+	_expect(_studio.project != null, "a project opens")
+	await _check_blank_page()
+	await _build_home()
+	await _check_undo()
+	await _check_second_writer(workspace)
+	await _check_trial()
+	await _other.close()
+	await _studio.client.close()
+	if _failures == 0:
+		print("All studio checks passed")
+	quit(1 if _failures > 0 else 0)
+
+
+func _check_blank_page() -> void:
+	_expect(_nodes().is_empty(), "the page starts blank")
+	_expect(_studio.project.head == 0, "a blank page is not saved")
+	_studio.add_node("image")
+	await _settle()
+	_expect(_studio.project.head == 0, "artwork alone cannot take focus, so it waits")
+	await _studio.project.undo()
+	_expect(_nodes().is_empty(), "undo works before the first save")
+
+
+func _build_home() -> void:
+	var goal: Dictionary = _example()["screens"][0]
+	for id: String in ORDER:
+		var wanted: Dictionary = StudioMerge.find(goal["nodes"], id)
+		_studio.add_node(str(wanted["kind"]))
+		await _settle()
+		_edit_line("id", id)
+		_fill_in(wanted)
+		await _settle()
+	await _picture("built")
+	_check_order(goal)
+	# The links come last, because both ends must exist.
+	for id: String in ORDER:
+		var wanted: Dictionary = StudioMerge.find(goal["nodes"], id)
+		var nav: Dictionary = wanted.get("nav", {})
+		for direction: String in nav:
+			await _drag_link(id, direction, str(nav[direction]))
+	_studio.select("play")
+	_check("initial").button_pressed = true
+	await _settle()
+	await _picture("linked")
+	var built: Dictionary = _screen()
+	for node: Dictionary in goal["nodes"]:
+		var made: Variant = StudioMerge.find(built["nodes"], str(node["id"]))
+		_expect(made == node, "%s matches the example:\n  %s\n  %s" % [node["id"], made, node])
+	_expect(built == goal, "Home matches the example")
+	_expect(_studio.project.issues.is_empty(), "Home has no problems")
+	_expect(_studio.project.is_saved(), "Home is saved")
+	print("Built Home in %d revisions" % _studio.project.head)
+
+
+## Sets every property through the inspector.
+func _fill_in(wanted: Dictionary) -> void:
+	var inspector: StudioInspector = _studio.inspector
+	for key: String in wanted:
+		var value: Variant = wanted[key]
+		match key:
+			"id", "kind", "nav":
+				pass
+			"rect":
+				# Size first, so that the position is never limited by the old size.
+				for index: int in [2, 3, 0, 1]:
+					_spin("rect/%d" % index).value = value[index]
+			"items":
+				var items: Array = value
+				for index: int in items.size():
+					if index > 0:
+						_button("items/add").pressed.emit()
+					_edit_line("items/%d/label" % index, str(items[index]["label"]))
+					_choose("items/%d/destination" % index, str(items[index]["destination"]))
+			"label", "accessibleName":
+				_edit_line(key, value)
+			"fontSize", "radius", "opacity", "columns", "gap":
+				if inspector.editor(key) is Button:
+					_button(key).pressed.emit()
+				_spin(key).value = value
+			"updateSelection":
+				_check(key).button_pressed = value
+			"fill":
+				var picker: ColorPickerButton = inspector.editor(key)
+				picker.color = Color(str(value))
+				picker.popup_closed.emit()
+			_:
+				_choose(key, value)
+	# Starting points can carry properties that the example does not use.
+	for key: String in _node(_studio.selected):
+		if not wanted.has(key):
+			_expect(key == "nav", "%s has no leftover %s" % [wanted["id"], key])
+
+
+func _check_order(goal: Dictionary) -> void:
+	var order: Array[String] = StudioMerge.ids(_screen()["nodes"])
+	_expect(order == StudioMerge.ids(goal["nodes"]), "layers are in order: %s" % [order])
+	_studio.reorder("play", -1)
+	_expect(StudioMerge.ids(_screen()["nodes"]).find("play") == 2, "play moves back")
+	_studio.reorder("play", 1)
+
+
+func _check_undo() -> void:
+	var canvas: StudioCanvas = _studio.canvas
+	var before: Dictionary = _studio.project.document
+	_studio.select("play")
+	var center: Vector2 = canvas.to_screen(Vector2(728.0, 534.0))
+	await _drag(center, center + canvas.to_screen(Vector2(84.0, 0.0)) - canvas.to_screen(Vector2.ZERO))
+	_expect(_node("play")["rect"] == [752, 472, 120, 120], "dragging snaps: %s" % [_node("play")])
+	await _drag(
+		canvas.resize_handle(Vector2.ONE),
+		canvas.resize_handle(Vector2.ONE) + Vector2(40.0, 40.0)
+	)
+	var rect: Array = _node("play")["rect"]
+	_expect(rect[2] > 120 and rect[2] % 8 == 0, "the corner resizes: %s" % [rect])
+	_expect(rect.slice(0, 2) == [752, 472], "resizing keeps the other corner")
+	await _studio.project.undo()
+	await _studio.project.undo()
+	_expect(_studio.project.document == before, "two undos restore the page")
+	await _studio.project.redo()
+	_expect(_node("play")["rect"] == [752, 472, 120, 120], "redo brings back the move")
+	await _studio.project.undo()
+
+
+func _check_second_writer(workspace: String) -> void:
+	_expect((await _other.open(workspace)).is_empty(), "a second client connects")
+	var project: StudioProject = _studio.project
+	var title: Dictionary = _node("title").duplicate(true)
+	title["fontSize"] = 44
+	var reply: Dictionary = await _other_put(title)
+	_expect(reply["ok"], "the second client saves: %s" % [reply])
+	# This edit is made before Studio has heard about the other one.
+	_studio.link("all", "right", "story")
+	await _settle()
+	await _until(func() -> bool: return _node("title")["fontSize"] == 44)
+	_expect(_node("title")["fontSize"] == 44, "the other edit appears")
+	_expect(_node("all")["nav"]["right"] == "story", "this edit survives")
+	_expect(project.is_saved(), "both are saved")
+
+	var asked: Array[Array] = []
+	project.conflicted.disconnect(_studio._ask_about_conflict)
+	project.conflicted.connect(func(paths: Array[String]) -> void:
+		asked.append(paths)
+		project.settle.call_deferred(true))
+	title["fontSize"] = 50
+	await _other_put(title)
+	_studio.select("title")
+	_spin("fontSize").value = 60
+	await _settle()
+	await _until(func() -> bool: return not asked.is_empty() and project.is_saved())
+	_expect(asked == [["home/title/@fontSize"]], "the same setting asks first: %s" % [asked])
+	_expect(_node("title")["fontSize"] == 60, "the designer's choice is kept")
+
+
+func _check_trial() -> void:
+	_studio.try_it()
+	await process_frame
+	await _picture("trial")
+	var trial: MediaThemeView = _studio._trial
+	for input: String in ["down", "ok"]:
+		trial.press(input)
+	_expect(trial.navigator.focus == "shelf", "the theme runs with its own links")
+	_studio.stop_trying()
+
+
+func _other_put(node: Dictionary) -> Dictionary:
+	return await _other.run("studio_apply", {
+		"projectId": "stadia",
+		"baseRevision": _studio.project.head,
+		"operationId": StudioProject._operation(),
+		"changes": [{"op": "put_node", "screenId": "home", "node": node}],
+	})
+
+
+func _drag_link(from: String, direction: String, to: String) -> void:
+	_studio.select(from)
+	var canvas: StudioCanvas = _studio.canvas
+	var rect: Array = _node(to)["rect"]
+	# Near the left edge, away from controls that sit on top of the target.
+	var target: Vector2 = Vector2(rect[0] + 12.0, rect[1] + rect[3] - 12.0)
+	if to == "play":
+		target = Vector2(rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0)
+	await _drag(canvas.link_nub(direction), canvas.to_screen(target))
+	var nav: Dictionary = _node(from).get("nav", {})
+	var made: String = nav.get(direction, "")
+	_expect(made == to, "%s %s goes to %s, not %s" % [from, direction, to, made])
+
+
+func _drag(from: Vector2, to: Vector2) -> void:
+	var origin: Vector2 = _studio.canvas.global_position
+	_click(origin + from, true)
+	for step: int in 4:
+		var motion: InputEventMouseMotion = InputEventMouseMotion.new()
+		motion.position = origin + from.lerp(to, (step + 1) / 4.0)
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(motion, true)
+	_click(origin + to, false)
+	await _settle()
+
+
+func _click(point: Vector2, pressed: bool) -> void:
+	var click: InputEventMouseButton = InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = point
+	click.pressed = pressed
+	root.push_input(click, true)
+
+
+func _settle() -> void:
+	await _studio.project._quiet()
+	await process_frame
+
+
+func _until(done: Callable) -> void:
+	for attempt: int in 200:
+		if done.call():
+			return
+		await create_timer(0.02).timeout
+
+
+func _edit_line(path: String, text: String) -> void:
+	var line: LineEdit = _studio.inspector.editor(path)
+	line.text = text
+	line.text_submitted.emit(text)
+
+
+func _choose(path: String, value: String) -> void:
+	var choice: OptionButton = _studio.inspector.editor(path)
+	for index: int in choice.item_count:
+		if choice.get_item_metadata(index) == value:
+			choice.select(index)
+			choice.item_selected.emit(index)
+			return
+	_expect(false, "%s offers %s" % [path, value])
+
+
+func _button(path: String) -> Button:
+	return _studio.inspector.editor(path)
+
+
+func _spin(path: String) -> SpinBox:
+	var control: Control = _studio.inspector.editor(path)
+	return control if control is SpinBox else control.get_child(0)
+
+
+func _check(path: String) -> CheckBox:
+	return _studio.inspector.editor(path)
+
+
+func _nodes() -> Array:
+	return _screen()["nodes"]
+
+
+func _screen() -> Dictionary:
+	return _studio.project.document["screens"][0]
+
+
+func _node(id: String) -> Dictionary:
+	return StudioMerge.find(_screen()["nodes"], id)
+
+
+func _example() -> Dictionary:
+	var path: String = ProjectSettings.globalize_path("res://").path_join(
+		"../themes/stadia.theme.json"
+	)
+	return StudioClient.whole_numbers(JSON.parse_string(FileAccess.get_file_as_string(path)))
+
+
+func _picture(name_of: String) -> void:
+	var arguments: PackedStringArray = OS.get_cmdline_user_args()
+	if arguments.is_empty():
+		return
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("%s-%s.png" % [arguments[0], name_of])
+
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		_failures += 1
+		printerr("FAILED ", message)

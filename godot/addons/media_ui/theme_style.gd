@@ -1,3 +1,4 @@
+@tool
 class_name MediaThemeStyle
 extends RefCounted
 ## Colors, type and drawing shared by every component of one theme.

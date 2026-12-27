@@ -1,3 +1,4 @@
+@tool
 class_name MediaNodeView
 extends Control
 ## Base for one component on a screen. It draws what the navigator says and decides nothing.

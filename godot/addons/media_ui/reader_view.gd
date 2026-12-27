@@ -1,3 +1,4 @@
+@tool
 class_name MediaReaderView
 extends MediaNodeView
 ## Long text, one page at a time. Up and Down leave the reader only at either end.

@@ -5,6 +5,7 @@
 //! | `POST /v1/session` | Trade the endpoint file's secret for a session token |
 //! | `DELETE /v1/session` | End that session |
 //! | `POST /v1/tools/{tool}` | Run a tool. The body is its arguments and the reply is its result |
+//! | `GET /v1/projects` | List the projects for a project browser |
 //! | `GET /v1/changes?after=N` | Wait for changes by any client |
 //!
 //! Every reply is JSON with an `ok` field. A refused tool call is still HTTP 200.
@@ -32,6 +33,8 @@ const MAX_BODY: usize = 1024 * 1024;
 const MAX_NAME: usize = 100;
 /// Shorter than common HTTP client timeouts.
 const LONGEST_WAIT: Duration = Duration::from_secs(20);
+/// How long to wait for a client once none are left.
+const EMPTY_LIFE: Duration = Duration::from_secs(10);
 const SESSION_LIFE: Duration = Duration::from_secs(60 * 60);
 
 /// How clients find a running service. Only this user can read the file that holds it.
@@ -84,7 +87,7 @@ struct Service {
     last_request: Mutex<Instant>,
 }
 
-/// Serves the workspace until nobody has used it for `idle`.
+/// Serves the workspace until every client has left, or nobody has used it for `idle`.
 pub async fn serve(
     workspace: Workspace,
     directory: &FilePath,
@@ -105,6 +108,7 @@ pub async fn serve(
     let router = Router::new()
         .route("/v1/session", post(start_session).delete(end_session))
         .route("/v1/tools/{tool}", post(run_tool))
+        .route("/v1/projects", get(projects))
         .route("/v1/changes", get(changes))
         .fallback(async || refuse(StatusCode::NOT_FOUND, "NOT_FOUND", "There is nothing here."))
         .layer(DefaultBodyLimit::max(MAX_BODY))
@@ -118,10 +122,11 @@ pub async fn serve(
 
 async fn unused_for(service: &Service, idle: Duration) {
     loop {
-        let quiet = lock(&service.last_request).elapsed();
-        match idle.checked_sub(quiet) {
-            Some(left) if !left.is_zero() => tokio::time::sleep(left).await,
-            _ => return,
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let empty = lock(&service.sessions).is_empty();
+        let limit = if empty { idle.min(EMPTY_LIFE) } else { idle };
+        if lock(&service.last_request).elapsed() >= limit {
+            return;
         }
     }
 }
@@ -225,17 +230,23 @@ struct Since {
     after: i64,
 }
 
+async fn projects(State(service): State<Arc<Service>>, headers: HeaderMap) -> Response {
+    if let Err(refusal) = service.reader(&headers) {
+        return refusal;
+    }
+    match service.workspace.projects().await {
+        Ok(projects) => Json(json!({"ok": true, "projects": projects})).into_response(),
+        Err(error) => envelope(StatusCode::OK, &error),
+    }
+}
+
 async fn changes(
     State(service): State<Arc<Service>>,
     headers: HeaderMap,
     Query(since): Query<Since>,
 ) -> Response {
-    let Some(caller) = service.caller(&headers) else {
-        return unauthorized();
-    };
-    if !caller.grants.contains(&crate::Grant::Read) {
-        let message = "Listening for changes needs the read grant.";
-        return envelope(StatusCode::OK, &StudioError::new("NOT_GRANTED", message));
+    if let Err(refusal) = service.reader(&headers) {
+        return refusal;
     }
     let wait = service.workspace.changes_after(since.after);
     match tokio::time::timeout(LONGEST_WAIT, wait).await {
@@ -254,6 +265,15 @@ impl Service {
         }
         session.used = Instant::now();
         Some(session.caller.clone())
+    }
+
+    fn reader(&self, headers: &HeaderMap) -> Result<(), Response> {
+        let caller = self.caller(headers).ok_or_else(unauthorized)?;
+        if caller.grants.contains(&crate::Grant::Read) {
+            return Ok(());
+        }
+        let error = StudioError::new("NOT_GRANTED", "This needs the read grant.");
+        Err(envelope(StatusCode::OK, &error))
     }
 }
 

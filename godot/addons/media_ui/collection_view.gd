@@ -1,3 +1,4 @@
+@tool
 class_name MediaCollectionView
 extends MediaNodeView
 ## Shelves, grids, lists and galleries. Draws only the rows that can be seen.

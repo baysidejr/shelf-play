@@ -1,3 +1,4 @@
+@tool
 class_name MediaLayerView
 extends MediaNodeView
 ## Images and text that never take focus.

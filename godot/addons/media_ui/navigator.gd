@@ -1,3 +1,4 @@
+@tool
 class_name MediaNavigator
 extends RefCounted
 ## Moves focus and routes through a theme. It draws nothing, so a trace needs no renderer.
