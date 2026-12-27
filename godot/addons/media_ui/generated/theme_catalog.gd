@@ -200,12 +200,12 @@ const DATA: Dictionary = {
 			"background": {
 				"type": "color",
 				"required": true,
-				"doc": "Screen background."
+				"doc": "Screen background. Text is light, so a light color is darkened until text on it is readable."
 			},
 			"card": {
 				"type": "color",
 				"required": true,
-				"doc": "Card and panel surface."
+				"doc": "Card and panel surface. A light color is darkened until text on it is readable."
 			},
 			"accent": {
 				"type": "color",

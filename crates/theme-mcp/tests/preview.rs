@@ -137,6 +137,17 @@ async fn a_client_can_walk_through_and_see_a_theme() {
     assert_eq!(json!(route.take(6).collect::<Vec<_>>()), expected);
     assert_eq!(trace[6]["intents"], json!(["launch_selection steel-sky"]));
 
+    // AC-16: nothing here is connected to a reader, a player or a drive.
+    let physical = json!({"inputs": ["play", "tag", "backup"]});
+    let recorded = client.ok("studio_simulate", with(&walk, &physical)).await;
+    let intents: Vec<_> = recorded["trace"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|step| step["intents"][0].as_str().unwrap())
+        .collect();
+    assert_eq!(intents, ["launch_selection steel-sky", "tag", "backup"]);
+
     walk["screenId"] = "nowhere".into();
     let (_, refused) = client.call("studio_simulate", walk).await;
     assert_eq!(refused["code"], "INVALID_ARGUMENTS");
@@ -390,5 +401,25 @@ async fn a_client_can_build_stadia_from_nothing() {
             "{screen} looks the same"
         );
     }
+
+    // AC-13: the designer opens it in Studio and makes the title narrower.
+    let edited = studio_core::godot()
+        .unwrap()
+        .args(["--headless", "--script", "res://tests/designer_edit.gd"])
+        .arg("--")
+        .arg(&client.directory)
+        .arg("built")
+        .output()
+        .await
+        .unwrap();
+    assert!(edited.status.success(), "{edited:?}");
+    let compared = json!({
+        "projectId": "built", "fromRevision": revision, "toRevision": revision + 1
+    });
+    let compared = client.ok("studio_diff", compared).await;
+    let expected = json!([{
+        "path": "home/title/@rect", "before": [80, 608, 1040, 96], "after": [80, 608, 1000, 96]
+    }]);
+    assert_eq!(compared["changes"], expected);
     client.session.cancel().await.unwrap();
 }

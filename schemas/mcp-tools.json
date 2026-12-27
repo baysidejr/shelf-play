@@ -392,12 +392,12 @@
                               "background": {
                                 "type": "string",
                                 "pattern": "^#[0-9A-Fa-f]{6}$",
-                                "description": "Screen background."
+                                "description": "Screen background. Text is light, so a light color is darkened until text on it is readable."
                               },
                               "card": {
                                 "type": "string",
                                 "pattern": "^#[0-9A-Fa-f]{6}$",
-                                "description": "Card and panel surface."
+                                "description": "Card and panel surface. A light color is darkened until text on it is readable."
                               },
                               "accent": {
                                 "type": "string",
@@ -1471,12 +1471,12 @@
                                 "background": {
                                   "type": "string",
                                   "pattern": "^#[0-9A-Fa-f]{6}$",
-                                  "description": "Screen background."
+                                  "description": "Screen background. Text is light, so a light color is darkened until text on it is readable."
                                 },
                                 "card": {
                                   "type": "string",
                                   "pattern": "^#[0-9A-Fa-f]{6}$",
-                                  "description": "Card and panel surface."
+                                  "description": "Card and panel surface. A light color is darkened until text on it is readable."
                                 },
                                 "accent": {
                                   "type": "string",

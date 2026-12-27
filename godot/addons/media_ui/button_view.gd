@@ -23,10 +23,10 @@ func _draw() -> void:
 		"status":
 			_draw_status(rect)
 		"outline":
-			style.surface(self, rect, fill(style.background), radius())
+			style.surface(self, rect, panel(style.background), radius())
 			_draw_label(rect)
 		_:
-			style.surface(self, rect, fill(MediaThemeStyle.readable(style.accent)), radius())
+			style.surface(self, rect, panel(MediaThemeStyle.readable(style.accent)), radius())
 			_draw_label(rect)
 	if is_focused():
 		var round: bool = data.get("preset") == "glow-circle"
@@ -40,7 +40,7 @@ func _draw_circle(rect: Rect2) -> void:
 
 
 func _draw_status(rect: Rect2) -> void:
-	style.surface(self, rect, fill(style.card), radius())
+	style.surface(self, rect, panel(style.card), radius())
 	var inner: Rect2 = rect.grow(-PADDING)
 	var used: float = style.text(self, inner, str(data["label"]), 24, style.regular,
 		style.MUTED_TEXT)

@@ -350,9 +350,9 @@ pub struct Theme {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Style {
-    /// Screen background.
+    /// Screen background. Text is light, so a light color is darkened until text on it is readable.
     pub background: String,
-    /// Card and panel surface.
+    /// Card and panel surface. A light color is darkened until text on it is readable.
     pub card: String,
     /// Accent used by glow-circle and primary buttons.
     pub accent: String,

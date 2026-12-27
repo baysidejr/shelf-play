@@ -16,4 +16,5 @@ mod workspace;
 pub use assets::Asset;
 pub use diff::Difference;
 pub use error::{Problem, StudioError};
+pub use preview::godot;
 pub use workspace::{Applied, Caller, Grant, Notice, Project, Saved, Snapshot, Workspace};

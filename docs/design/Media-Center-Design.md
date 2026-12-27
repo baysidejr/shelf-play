@@ -902,6 +902,8 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 
+**M2 status, December 2026.** MC-10 to MC-16 are built. `godot/tests/run_routes.gd` follows every way through both themes, on all eleven sample libraries and at both TV sizes, with the arrows, OK and Back. Play starts the same games in both themes. The themes have no modal of their own, so the "no focus escapes a modal" part of AC-8 waits for the host's sheets in M3. `godot/tests/run_contrast.gd` measures each text against the pixels behind it. The lowest it found is 4.53 to 1. Text is always light, so a theme's light surface color is darkened until text on it is readable. The round trip in AC-13 runs with a scripted AI client and a scripted designer. The installer and the history library are tested on their own, and the TV app reaches them in M3. A person still has to build the screens by hand, and a real AI model has to try the same.
+
 ### Qualification and open decisions
 
 | Unknown | Recommended default | Evidence that settles it |
@@ -927,7 +929,7 @@ The plan above was checked against the rest of this document, the kit and the `s
 - **Rerun AC-11 and AC-12 in M3.** Theme rotation and recovery settings live in the library database, which M2 does not have.
 - **Filled contract gaps in existing tickets.** These are the thin Mixed fixture, the missing accessible name and filter setting, the undefined authoring connection, the missing asset list and the missing package version.
 
-Two points are left for the theme author. Stadia is meant to offer Shuffle, but the example theme has no Shuffle control. White on `#E53935` measures about 4.2 to 1, so any normal-size label on that red needs a darker shade to meet NFR-8.
+One point is left for the theme author. Stadia is meant to offer Shuffle, but the example theme has no Shuffle control. White on `#E53935` measures about 4.2 to 1, so the runtime draws labeled buttons in a slightly darker red to meet NFR-8.
 
 ## Out of Scope
 
