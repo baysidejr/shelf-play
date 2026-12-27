@@ -4,7 +4,10 @@ extends Control
 ## The page being designed. Reports what the pointer did and changes nothing itself.
 
 signal picked(node_id: String)
-signal placed(node_id: String, rect: Array)
+## A control was added to the selection, or taken out of it.
+signal toggled(node_id: String)
+## New rectangles by ID.
+signal placed(rects: Dictionary[String, Array])
 signal linked(from: String, direction: String, to: String)
 signal added(kind: String, position: Vector2)
 
@@ -40,6 +43,8 @@ var _nodes: Array = []
 var _views: Dictionary[String, MediaNodeView] = {}
 var _initial: String = ""
 var _selected: String = ""
+## Controls selected along with `_selected`.
+var _others: Array[String] = []
 ## Controls that the remote cannot reach.
 var _stranded: Array[String] = []
 
@@ -48,6 +53,7 @@ var _pressed_at: Vector2
 var _pointer: Vector2
 var _moved: bool = false
 var _start_rect: Rect2
+var _start_others: Dictionary[String, Rect2] = {}
 ## Which edges a resize moves: -1, 0 or 1 on each axis.
 var _edges: Vector2
 var _direction: String = ""
@@ -71,8 +77,10 @@ func show_screen(
 	document: Dictionary,
 	screen_id: String,
 	selected: String,
+	others: Array[String],
 	stranded: Array[String],
-	projection: Dictionary
+	projection: Dictionary,
+	focus_ms: float
 ) -> void:
 	for view: MediaNodeView in _views.values():
 		view.queue_free()
@@ -81,19 +89,22 @@ func show_screen(
 	_nodes = screen["nodes"]
 	_initial = screen["initial"]
 	_selected = selected
+	_others = others
 	_stranded = stranded
-	var style: MediaThemeStyle = MediaThemeStyle.new(document, true)
+	var style: MediaThemeStyle = MediaThemeStyle.new(document, false)
 	_back.color = style.background
 	var opened: Dictionary = document.duplicate()
 	opened["entry"] = screen_id
 	var navigator: MediaNavigator = MediaNavigator.new(opened, MediaLibraryView.new(projection))
-	# Nothing on the page has focus while it is being designed.
-	navigator.focus = ""
+	# Nothing on the page has focus while it is being designed, unless its motion is on show.
+	navigator.focus = selected if focus_ms > 0.0 else ""
 	for node: Dictionary in _nodes:
 		var view: MediaNodeView = MediaNodeView.create(node, style, navigator)
 		_page.add_child(view)
 		view.focus_mode = Control.FOCUS_NONE
 		_views[node["id"]] = view
+		if node["id"] == navigator.focus and StudioKit.can_focus(node):
+			view.hold_focus(focus_ms / 1000.0)
 	_fit()
 
 
@@ -130,7 +141,7 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			if click.pressed:
 				grab_focus()
-				_press(click.position)
+				_press(click.position, click.shift_pressed)
 			else:
 				_release()
 	elif event is InputEventMouseMotion and _drag != Drag.NONE:
@@ -141,13 +152,19 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 		_drag = Drag.NONE
 		_place(_start_rect)
+		_place_others(Vector2.ZERO)
 
 
-func _press(point: Vector2) -> void:
+func _press(point: Vector2, extend: bool) -> void:
 	_pressed_at = point
 	_pointer = point
 	_moved = false
-	if not _selected.is_empty():
+	if extend:
+		var extra: String = _node_at(point)
+		if not extra.is_empty():
+			toggled.emit(extra)
+		return
+	if not _selected.is_empty() and _others.is_empty():
 		if StudioKit.can_focus(_node(_selected)):
 			for direction: String in ARROWS:
 				if point.distance_to(link_nub(direction)) <= REACH:
@@ -160,16 +177,19 @@ func _press(point: Vector2) -> void:
 				_edges = edges
 				return
 	var hit: String = _node_at(point)
-	if hit != _selected:
+	# Pressing on one of several selected controls may be the start of moving them all.
+	if hit != _selected and not _others.has(hit):
 		picked.emit(hit)
 	if not hit.is_empty():
-		_selected = hit
 		_begin(Drag.MOVE)
 
 
 func _begin(kind: Drag) -> void:
 	_drag = kind
 	_start_rect = _rect_of(_selected)
+	_start_others.clear()
+	for id: String in _others:
+		_start_others[id] = _rect_of(id)
 
 
 func _follow(point: Vector2, free: bool) -> void:
@@ -181,7 +201,12 @@ func _follow(point: Vector2, free: bool) -> void:
 	elif _moved:
 		var step: float = 1.0 if free else GRID
 		var travel: Vector2 = (point - _pressed_at) / _page.scale
-		_place(_moved_rect(travel, step) if _drag == Drag.MOVE else _resized_rect(travel, step))
+		if _drag == Drag.RESIZE:
+			_place(_resized_rect(travel, step))
+			return
+		var moved: Rect2 = _moved_rect(travel, step)
+		_place(moved)
+		_place_others(moved.position - _start_rect.position)
 
 
 func _release() -> void:
@@ -193,16 +218,26 @@ func _release() -> void:
 		if target.is_empty() or target != _selected and StudioKit.can_focus(_node(target)):
 			linked.emit(_selected, _direction, target)
 	elif drag != Drag.NONE and _moved:
-		var view: MediaNodeView = _views[_selected]
-		var rect: Rect2 = Rect2(view.position, view.size)
-		placed.emit(_selected, [
-			roundi(rect.position.x), roundi(rect.position.y),
-			roundi(rect.size.x), roundi(rect.size.y),
-		])
+		var rects: Dictionary[String, Array] = {}
+		for id: String in [_selected] + _others:
+			var rect: Rect2 = _rect_of(id)
+			rects[id] = [
+				roundi(rect.position.x), roundi(rect.position.y),
+				roundi(rect.size.x), roundi(rect.size.y),
+			]
+		placed.emit(rects)
+	elif drag == Drag.MOVE and not _others.is_empty():
+		picked.emit(_node_at(_pressed_at))
 
 
-func _place(rect: Rect2) -> void:
-	var view: MediaNodeView = _views[_selected]
+func _place_others(travel: Vector2) -> void:
+	for id: String in _start_others:
+		var start: Rect2 = _start_others[id]
+		_place(Rect2(start.position + travel, start.size), id)
+
+
+func _place(rect: Rect2, id: String = _selected) -> void:
+	var view: MediaNodeView = _views[id]
 	view.position = rect.position
 	view.size = rect.size
 	view.queue_redraw()
@@ -210,8 +245,13 @@ func _place(rect: Rect2) -> void:
 
 
 func _moved_rect(travel: Vector2, step: float) -> Rect2:
+	# The whole selection stays on the page.
+	var all: Rect2 = _start_rect
+	for rect: Rect2 in _start_others.values():
+		all = all.merge(rect)
 	var corner: Vector2 = (_start_rect.position + travel).snappedf(step)
-	corner = corner.clamp(Vector2.ZERO, StudioKit.PAGE - _start_rect.size)
+	var before: Vector2 = _start_rect.position - all.position
+	corner = corner.clamp(before, StudioKit.PAGE - all.size + before)
 	return Rect2(corner, _start_rect.size)
 
 
@@ -285,6 +325,8 @@ func _draw_overlay() -> void:
 		_overlay.draw_circle(corner, 9.0, SELECTION)
 		_overlay.draw_string(ThemeDB.fallback_font, corner + Vector2(-4.0, 5.0), "1",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.BLACK)
+	for id: String in _others:
+		_overlay.draw_rect(_on_screen(_rect_of(id)), SELECTION, false, 2.0)
 	if _views.has(_selected):
 		_draw_selection()
 
@@ -316,6 +358,8 @@ func _draw_arrow(start: Vector2, end: Vector2, color: Color) -> void:
 
 func _draw_selection() -> void:
 	_overlay.draw_rect(_on_screen(_rect_of(_selected)), SELECTION, false, 2.0)
+	if not _others.is_empty():
+		return
 	for edges: Vector2 in _corners_and_sides():
 		var box: Rect2 = Rect2(resize_handle(edges), Vector2.ZERO).grow(HANDLE)
 		_overlay.draw_rect(box, Color.WHITE)

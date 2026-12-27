@@ -22,6 +22,8 @@ var canvas: StudioCanvas = StudioCanvas.new()
 var inspector: StudioInspector = StudioInspector.new()
 var screen: String = ""
 var selected: String = ""
+## Controls selected along with `selected`, which is the last one picked.
+var others: Array[String] = []
 
 var _fixture: String = "mixed"
 var _started: bool = false
@@ -34,6 +36,8 @@ var _message: Label = Label.new()
 var _undo: Button
 var _redo: Button
 var _try: Button
+var _motion: HSlider = HSlider.new()
+var _copy: Button
 var _stage: Control = Control.new()
 var _trial: MediaThemeView
 var _work_area: HSplitContainer = HSplitContainer.new()
@@ -47,7 +51,7 @@ static func default_workspace() -> String:
 func _init() -> void:
 	add_child(client)
 	_build_toolbar()
-	for button: Button in [_undo, _redo, _try]:
+	for button: Button in [_copy, _undo, _redo, _try]:
 		button.disabled = true
 	_welcome.text = "Starting…"
 	_welcome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -90,6 +94,30 @@ func create_project(id: String) -> void:
 	await open_project(id)
 
 
+## Copies the open theme into a new project and opens that.
+func copy_project(id: String) -> void:
+	if not project.is_saved():
+		_say("Fix the problems listed below first.")
+		return
+	var copied: Dictionary = project.document.duplicate(true)
+	copied["id"] = id
+	copied["title"] = id.capitalize()
+	var reply: Dictionary = await client.run("studio_create", {
+		"projectId": id, "kind": "theme", "operationId": StudioProject._operation()
+	})
+	if reply["ok"]:
+		reply = await client.run("studio_apply", {
+			"projectId": id,
+			"baseRevision": 0,
+			"operationId": StudioProject._operation(),
+			"changes": [{"op": "set_document", "document": copied}],
+		})
+	if not reply["ok"]:
+		_say(reply["message"])
+		return
+	await open_project(id)
+
+
 func open_project(id: String) -> void:
 	stop_trying()
 	if project != null:
@@ -100,9 +128,11 @@ func open_project(id: String) -> void:
 	project.conflicted.connect(_ask_about_conflict)
 	screen = ""
 	selected = ""
+	others.clear()
 	if await project.load_head():
 		_welcome.hide()
 		_work_area.show()
+		_copy.disabled = false
 		_redo.disabled = false
 		_try.disabled = false
 		await _list_projects()
@@ -118,12 +148,51 @@ func edit(change: Callable) -> void:
 
 func select(node_id: String) -> void:
 	selected = node_id
+	others.clear()
 	_refresh()
+
+
+## Adds a control to the selection, or takes it out.
+func toggle(node_id: String) -> void:
+	if node_id == selected:
+		selected = "" if others.is_empty() else others.pop_back()
+	elif others.has(node_id):
+		others.erase(node_id)
+	else:
+		if not selected.is_empty():
+			others.append(selected)
+		selected = node_id
+	_refresh()
+
+
+func selection() -> Array[String]:
+	var all: Array[String] = others.duplicate()
+	if not selected.is_empty():
+		all.append(selected)
+	return all
+
+
+## Lines the selected controls up, or spaces them out. See `StudioInspector.arranged`.
+func arrange(how: String) -> void:
+	var rects: Dictionary[String, Array] = {}
+	for id: String in selection():
+		rects[id] = _node(id)["rect"]
+	if how in ["across", "down"]:
+		place(StudioKit.spread(rects, 0 if how == "across" else 1))
+	else:
+		place(StudioKit.aligned(rects, selected, how))
+
+
+func place(rects: Dictionary[String, Array]) -> void:
+	edit(func(document: Dictionary) -> void:
+		for id: String in rects:
+			StudioMerge.find(_screen_of(document)["nodes"], id)["rect"] = rects[id])
 
 
 func show_screen(id: String) -> void:
 	screen = id
 	selected = ""
+	others.clear()
 	_refresh()
 
 
@@ -139,6 +208,7 @@ func add_node(kind: String, center: Variant = null) -> void:
 		rect[0] = int(corner.x)
 		rect[1] = int(corner.y)
 	selected = id
+	others.clear()
 	edit(func(document: Dictionary) -> void:
 		var target: Dictionary = _screen_of(document)
 		target["nodes"].append(node)
@@ -146,16 +216,18 @@ func add_node(kind: String, center: Variant = null) -> void:
 			target["initial"] = id)
 
 
-func remove_node(id: String) -> void:
+func remove_nodes(ids: Array[String]) -> void:
 	selected = ""
+	others.clear()
 	edit(func(document: Dictionary) -> void:
 		var target: Dictionary = _screen_of(document)
 		var nodes: Array = target["nodes"]
-		nodes.erase(StudioMerge.find(nodes, id))
-		_replace_links(nodes, id, "")
-		if target["initial"] == id:
-			var others: Array = nodes.filter(StudioKit.can_focus)
-			target["initial"] = "" if others.is_empty() else others[0]["id"])
+		for id: String in ids:
+			nodes.erase(StudioMerge.find(nodes, id))
+			_replace_links(nodes, id, "")
+		if ids.has(target["initial"]):
+			var left: Array = nodes.filter(StudioKit.can_focus)
+			target["initial"] = "" if left.is_empty() else left[0]["id"])
 
 
 ## Moves a control one step towards the front (1) or the back (-1).
@@ -180,8 +252,20 @@ func add_screen(id: String) -> void:
 		return
 	screen = id
 	selected = ""
+	others.clear()
 	edit(func(document: Dictionary) -> void:
 		document["screens"].append(StudioKit.blank_screen(id)))
+
+
+func rename_screen(id: String) -> void:
+	if id == screen or not _is_free(id, StudioMerge.ids(project.document["screens"])):
+		return
+	var old: String = screen
+	screen = id
+	edit(func(document: Dictionary) -> void:
+		StudioMerge.find(document["screens"], old)["id"] = id
+		if document["entry"] == old:
+			document["entry"] = id)
 
 
 func remove_screen(id: String) -> void:
@@ -190,6 +274,7 @@ func remove_screen(id: String) -> void:
 		return
 	screen = ""
 	selected = ""
+	others.clear()
 	edit(func(document: Dictionary) -> void:
 		var screens: Array = document["screens"]
 		screens.erase(StudioMerge.find(screens, id))
@@ -247,13 +332,16 @@ func _on_canvas_key(event: InputEvent) -> void:
 	if NUDGES.has(key.keycode):
 		canvas.accept_event()
 		var step: Vector2i = NUDGES[key.keycode] * (8 if key.shift_pressed else 1)
-		var rect: Array = _node(selected)["rect"].duplicate()
-		rect[0] = clampi(rect[0] + step.x, 0, int(StudioKit.PAGE.x) - rect[2])
-		rect[1] = clampi(rect[1] + step.y, 0, int(StudioKit.PAGE.y) - rect[3])
-		_set_on_node(selected, ["rect"], rect)
+		var rects: Dictionary[String, Array] = {}
+		for id: String in selection():
+			var rect: Array = _node(id)["rect"].duplicate()
+			rect[0] = clampi(rect[0] + step.x, 0, int(StudioKit.PAGE.x) - rect[2])
+			rect[1] = clampi(rect[1] + step.y, 0, int(StudioKit.PAGE.y) - rect[3])
+			rects[id] = rect
+		place(rects)
 	elif key.keycode == KEY_DELETE:
 		canvas.accept_event()
-		remove_node(selected)
+		remove_nodes(selection())
 
 
 func _set_on_node(id: String, path: Array, value: Variant) -> void:
@@ -344,18 +432,27 @@ func _refresh() -> void:
 	if not screens.has(screen):
 		screen = document["entry"] if screens.has(document["entry"]) else screens[0]
 		selected = ""
-	if _node(selected).is_empty():
-		selected = ""
+		others.clear()
 	var nodes: Array = _screen_of(document)["nodes"]
+	var present: Array[String] = StudioMerge.ids(nodes)
+	others = others.filter(func(id: String) -> bool: return present.has(id))
+	if not present.has(selected):
+		selected = "" if others.is_empty() else others.pop_back()
 	var focusable: Array[String] = StudioMerge.ids(nodes.filter(StudioKit.can_focus))
 	_fill(_screens, screens, screen)
 	var front_first: Array[String] = StudioMerge.ids(nodes)
 	front_first.reverse()
 	_fill(_layers, front_first, selected)
+	for id: String in others:
+		_layers.select(front_first.find(id), false)
+	_show_motion(document)
 	var stranded: Array[String] = _show_problems(document)
-	canvas.show_screen(document, screen, selected, stranded, MediaThemeView.sample(_fixture))
+	var sample: Dictionary = MediaThemeView.sample(_fixture)
+	canvas.show_screen(document, screen, selected, others, stranded, sample, _motion.value)
 	if selected.is_empty():
 		inspector.show_theme(document)
+	elif not others.is_empty():
+		inspector.show_group(others.size() + 1, selected)
 	else:
 		var starts: bool = _screen_of(document)["initial"] == selected
 		inspector.show_node(_node(selected), focusable, starts)
@@ -364,6 +461,16 @@ func _refresh() -> void:
 		_status.text = "Saved, revision %d" % project.head
 	else:
 		_status.text = "Not saved yet" if project.has_errors() else "Saving…"
+
+
+## The slider steps through the moment when the selected control takes focus. It is turned off
+## rather than hidden, so that the page never moves under the pointer.
+func _show_motion(document: Dictionary) -> void:
+	var alone: bool = not selected.is_empty() and others.is_empty()
+	_motion.editable = alone and StudioKit.can_focus(_node(selected))
+	_motion.max_value = maxi(int(document["motion"]["focusMs"]), 1)
+	if not _motion.editable:
+		_motion.set_value_no_signal(0.0)
 
 
 func _show_problems(document: Dictionary) -> Array[String]:
@@ -498,6 +605,10 @@ func _build_toolbar() -> void:
 	bar.add_child(_projects)
 	bar.add_child(_button("New", "Start a blank theme", func() -> void:
 		_ask_for_name("Name the new theme", "my-theme", create_project)))
+	_copy = _button("Copy", "Start a new theme from this one", func() -> void:
+		_ask_for_name("Name the copy", StudioKit.free_id(project.id.left(60), _project_ids()),
+			copy_project))
+	bar.add_child(_copy)
 	bar.add_child(VSeparator.new())
 	_undo = _button("Undo", "Ctrl+Z. Also undoes edits by AI clients.",
 		func() -> void: project.undo())
@@ -549,12 +660,19 @@ func _build_work_area() -> void:
 	_stage.add_child(canvas)
 	canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	canvas.picked.connect(select)
-	canvas.placed.connect(
-		func(id: String, rect: Array) -> void: _set_on_node(id, ["rect"], rect)
-	)
+	canvas.toggled.connect(toggle)
+	canvas.placed.connect(place)
 	canvas.linked.connect(link)
 	canvas.added.connect(add_node)
 	canvas.gui_input.connect(_on_canvas_key)
+	_motion.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_motion.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_motion.tooltip_text = "Drag to see this control take focus, moment by moment"
+	_motion.value_changed.connect(func(_value: float) -> void: _refresh())
+	var motion_row: HBoxContainer = HBoxContainer.new()
+	motion_row.add_child(_title("Focus motion"))
+	motion_row.add_child(_motion)
+	middle.add_child(motion_row)
 	_problems.custom_minimum_size.y = 110.0
 	_problems.item_selected.connect(func(index: int) -> void:
 		var problem: Dictionary = _problems.get_item_metadata(index)
@@ -571,6 +689,7 @@ func _build_work_area() -> void:
 	inspector.changed.connect(_on_inspected)
 	inspector.name_entered.connect(_on_renamed)
 	inspector.started_here.connect(_start_here)
+	inspector.arranged.connect(arrange)
 	scroll.add_child(inspector)
 
 
@@ -586,6 +705,8 @@ func _build_left() -> Control:
 	left.add_child(_buttons([
 		_button("Add", "Actions open screens by name: home, games, movies, details, history, event",
 			func() -> void: _ask_for_name("Name the new screen", "details", add_screen)),
+		_button("Rename", "Rename this screen",
+			func() -> void: _ask_for_name("Rename the screen", screen, rename_screen)),
 		_button("Remove", "Remove this screen", func() -> void: remove_screen(screen)),
 	]))
 	left.add_child(_title("Add a control"))
@@ -601,18 +722,39 @@ func _build_left() -> Control:
 	left.add_child(_title("Layers, front first"))
 	_layers.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_layers.custom_minimum_size.y = 120.0
-	_layers.item_selected.connect(
-		func(index: int) -> void: select(_layers.get_item_text(index))
-	)
+	_layers.select_mode = ItemList.SELECT_MULTI
+	_layers.multi_selected.connect(_on_layers_picked)
 	left.add_child(_layers)
 	left.add_child(_buttons([
 		_button("Forward", "Move towards the front", func() -> void: reorder(selected, 1)),
 		_button("Back", "Move towards the back", func() -> void: reorder(selected, -1)),
 		_button("Delete", "Delete this control", func() -> void:
 			if not selected.is_empty():
-				remove_node(selected)),
+				remove_nodes(selection())),
 	]))
 	return left
+
+
+## Shift or Ctrl picks several. The one that was clicked becomes the one to line up with.
+func _on_layers_picked(index: int, on: bool) -> void:
+	var names: Array[String] = []
+	for item: int in _layers.get_selected_items():
+		names.append(_layers.get_item_text(item))
+	var clicked: String = _layers.get_item_text(index)
+	if on:
+		selected = clicked
+		names.erase(clicked)
+	else:
+		selected = "" if names.is_empty() else names.pop_back()
+	others = names
+	_refresh.call_deferred()
+
+
+func _project_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for index: int in _projects.item_count:
+		ids.append(_projects.get_item_text(index))
+	return ids
 
 
 static func _drag_from_palette(button: Button, kind: String) -> Dictionary:

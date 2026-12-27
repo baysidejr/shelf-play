@@ -7,6 +7,8 @@ extends VBoxContainer
 signal changed(path: Array, value: Variant)
 signal name_entered(id: String)
 signal started_here
+## How to arrange the selected controls: an edge for `StudioKit.aligned`, `across` or `down`.
+signal arranged(how: String)
 
 const LABEL_WIDTH: float = 130.0
 const RECT_NAMES: Array[String] = ["X", "Y", "Width", "Height"]
@@ -51,6 +53,27 @@ func show_node(node: Dictionary, focusable: Array[String], is_initial: bool) -> 
 	if StudioKit.can_focus(node):
 		_add_focus(focusable, is_initial)
 	_show_values()
+
+
+## Several controls at once. They line up with `anchor`, the last one picked.
+func show_group(count: int, anchor: String) -> void:
+	if _keep(["group", count, anchor], {}):
+		return
+	_add_heading("%d controls" % count)
+	var note: Label = Label.new()
+	note.text = "Line up with %s:" % anchor
+	add_child(note)
+	_add_arrangement({"left": "Left", "center": "Center", "right": "Right"})
+	_add_arrangement({"top": "Top", "middle": "Middle", "bottom": "Bottom"})
+	note = Label.new()
+	note.text = "Leave equal gaps:"
+	add_child(note)
+	_add_arrangement({"across": "Across", "down": "Down"})
+	for how: String in ["across", "down"]:
+		var button: Button = _editors["arrange/" + how]
+		button.disabled = count < 3
+		button.tooltip_text = "Needs three or more controls"
+	_showing = false
 
 
 func show_theme(document: Dictionary) -> void:
@@ -162,6 +185,16 @@ func _add_field(path: Array, field: Dictionary, offered: Array = []) -> void:
 	var name_of: String = "/".join(path.map(str))
 	_editors[name_of] = control
 	_add_row(StudioKit.words(str(path[-1])), control, str(field["doc"]))
+
+
+func _add_arrangement(names: Dictionary[String, String]) -> void:
+	var row: HBoxContainer = HBoxContainer.new()
+	for how: String in names:
+		var button: Button = _button(names[how], "", func() -> void: arranged.emit(how))
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_editors["arrange/" + how] = button
+		row.add_child(button)
+	add_child(row)
 
 
 func _add_items(count: int) -> void:

@@ -158,6 +158,39 @@ static func words(name: String) -> String:
 	return name.replace(".", " ").replace("-", " ").capitalize()
 
 
+## New rectangles that line every control up with `anchor`. `edge` is left, center, right, top,
+## middle or bottom.
+static func aligned(rects: Dictionary[String, Array], anchor: String, edge: String) -> Dictionary[String, Array]:
+	var axis: int = 0 if edge in ["left", "center", "right"] else 1
+	var share: float = {
+		"left": 0.0, "top": 0.0, "center": 0.5, "middle": 0.5, "right": 1.0, "bottom": 1.0
+	}[edge]
+	var fixed: Array = rects[anchor]
+	var line: float = fixed[axis] + fixed[axis + 2] * share
+	var result: Dictionary[String, Array] = rects.duplicate(true)
+	for rect: Array in result.values():
+		var limit: int = int(PAGE[axis]) - int(rect[axis + 2])
+		rect[axis] = clampi(roundi(line - rect[axis + 2] * share), 0, limit)
+	return result
+
+
+## New rectangles with equal gaps along an axis. The outermost controls stay where they are.
+static func spread(rects: Dictionary[String, Array], axis: int) -> Dictionary[String, Array]:
+	var result: Dictionary[String, Array] = rects.duplicate(true)
+	var ordered: Array = result.values()
+	ordered.sort_custom(func(a: Array, b: Array) -> bool: return a[axis] < b[axis])
+	var last: Array = ordered[-1]
+	var room: float = float(last[axis] - ordered[0][axis])
+	for rect: Array in ordered.slice(0, -1):
+		room -= rect[axis + 2]
+	var gap: float = room / (ordered.size() - 1)
+	var next: float = ordered[0][axis]
+	for rect: Array in ordered.slice(0, -1):
+		rect[axis] = clampi(roundi(next), 0, int(PAGE[axis]) - int(rect[axis + 2]))
+		next += rect[axis + 2] + gap
+	return result
+
+
 ## A problem in words, with the screen and control it is about.
 static func explain(issue: Dictionary, document: Dictionary) -> Dictionary:
 	var parts: PackedStringArray = str(issue["path"]).split("/", false)

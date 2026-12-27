@@ -7,7 +7,9 @@ trick, that is a finding worth reporting.
 1. Run `tools/studio.sh`, choose **New** and name the theme `stadia`.
 2. Add the controls below in order. Click one under **Add a control**, or drag it onto the page. Then set
    its name, position and properties on the right. You can also drag a control or its corners. Dragging
-   snaps to 8 pixels, and holding Alt turns that off. The arrow keys move it by 1 pixel.
+   snaps to 8 pixels, and holding Alt turns that off. The arrow keys move it by 1 pixel. Hold Shift to
+   pick several controls, then line them up on the right.
+   Hold Shift to pick several controls, then line them up on the right.
 3. Select a control and drag one of its orange arrows onto another control. That sets where the remote
    goes. Dropping an arrow on an empty spot removes the link.
 4. Select `play` and turn on **Focus starts here**.

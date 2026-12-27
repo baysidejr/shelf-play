@@ -60,7 +60,7 @@ func set_focused(focused: bool) -> void:
 	if _tween != null:
 		_tween.kill()
 	var target: float = 1.0 if focused else 0.0
-	if focused:
+	if focused and focus_mode != Control.FOCUS_NONE:
 		grab_focus()
 	if style.focus_seconds <= 0.0:
 		focus_amount = target
@@ -73,6 +73,14 @@ func set_focused(focused: bool) -> void:
 func advance(seconds: float) -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.custom_step(seconds)
+
+
+## Shows one moment of the focus animation and stays there.
+func hold_focus(seconds: float) -> void:
+	set_focused(true)
+	advance(seconds)
+	if _tween != null and _tween.is_valid():
+		_tween.pause()
 
 
 func is_focused() -> bool:
