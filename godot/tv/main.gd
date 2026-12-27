@@ -43,6 +43,8 @@ func _show_request(request: Dictionary) -> void:
 	if action in ["launch_selection", "play_event"]:
 		var title: String = _view.navigator.library.title_of(str(request["workId"]))
 		_show_notice("Would start %s" % title)
+	elif action == "explain_place":
+		_show_notice("The event you last read is no longer here. This is the closest one.")
 	else:
 		_show_notice("Would run %s" % action)
 

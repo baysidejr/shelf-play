@@ -11,7 +11,6 @@ mod import;
 mod package;
 mod preview;
 pub mod server;
-mod story;
 mod workspace;
 
 pub use assets::Asset;
