@@ -42,7 +42,12 @@ if [[ ! -f "$directory/$executable" ]]; then
     echo "$asset does not match its pinned checksum" >&2
     exit 1
   fi
-  unzip -q -o "$archive" -d "$directory"
+  if command -v unzip >/dev/null; then
+    unzip -q -o "$archive" -d "$directory"
+  else
+    # Git Bash has no unzip, but the tar that comes with Windows can read zip files.
+    "$(cygpath --sysdir)/tar.exe" -xf "$archive" -C "$directory"
+  fi
   rm "$archive"
 fi
 echo "$directory/$executable"
