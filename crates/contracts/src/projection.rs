@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use domain::{Id, Library, Provider, Story, Work, WorkKind};
+use domain::{Chapter, Id, Library, Provider, Story, Work, WorkKind};
 use serde::{Deserialize, Serialize};
 
 use crate::{Devices, Fixture, FixtureError};
@@ -49,10 +49,12 @@ pub struct SourceSummary {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct HistoryPreview {
+pub struct HistoryView {
     pub title: String,
+    pub introduction: String,
     pub event_count: usize,
     pub highlights: Vec<Highlight>,
+    pub chapters: Vec<Chapter>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,7 +75,7 @@ pub struct Projection {
     /// In browsing order. `library.games` and `library.movies` filter this by kind.
     pub cards: Vec<WorkCard>,
     pub details: BTreeMap<Id, WorkDetail>,
-    pub histories: BTreeMap<Id, HistoryPreview>,
+    pub histories: BTreeMap<Id, HistoryView>,
     pub devices: Devices,
 }
 
@@ -105,7 +107,7 @@ impl Projection {
                 .collect(),
             histories: stories
                 .iter()
-                .map(|story| (story.id.clone(), preview(story)))
+                .map(|story| (story.id.clone(), history(story)))
                 .collect(),
             devices: fixture.devices,
             recent,
@@ -182,9 +184,11 @@ fn next(library: &Library, order: &[&Id], current: &Id) -> Option<Id> {
         .map(|id| (*id).clone())
 }
 
-fn preview(story: &Story) -> HistoryPreview {
-    HistoryPreview {
+fn history(story: &Story) -> HistoryView {
+    HistoryView {
         title: story.title.clone(),
+        introduction: story.introduction.clone(),
+        chapters: story.chapters.clone(),
         event_count: story.events().count(),
         highlights: story
             .highlights()

@@ -1,0 +1,698 @@
+{
+  "cases": [
+    {
+      "name": "documented route into an event and back",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "down",
+        "ok",
+        "down",
+        "ok",
+        "back",
+        "back"
+      ],
+      "trace": [
+        "home/shelf steel-sky",
+        "details/play",
+        "details/highlights paper-to-pixels",
+        "event/reader",
+        "details/highlights paper-to-pixels",
+        "home/shelf steel-sky"
+      ],
+      "requests": []
+    },
+    {
+      "name": "third highlight plays the freeware event",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "down",
+        "ok",
+        "down",
+        "right",
+        "right",
+        "ok",
+        "down",
+        "ok"
+      ],
+      "trace": [
+        "home/shelf steel-sky",
+        "details/play",
+        "details/highlights paper-to-pixels",
+        "details/highlights original-release",
+        "details/highlights freeware",
+        "event/reader",
+        "event/play",
+        "event/play"
+      ],
+      "requests": [
+        {
+          "action": "play_event",
+          "workId": "steel-sky",
+          "returnTo": {
+            "route": "event",
+            "role": "play",
+            "workId": "steel-sky",
+            "historyId": "steel-story",
+            "eventId": "freeware"
+          }
+        }
+      ]
+    },
+    {
+      "name": "shelf updates the selection and play captures it",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "down",
+        "right",
+        "up",
+        "ok"
+      ],
+      "trace": [
+        "home/shelf steel-sky",
+        "home/shelf orbit",
+        "home/play",
+        "home/play"
+      ],
+      "requests": [
+        {
+          "action": "launch_selection",
+          "workId": "orbit",
+          "returnTo": {
+            "route": "home",
+            "role": "play",
+            "workId": "orbit"
+          }
+        }
+      ]
+    },
+    {
+      "name": "play key starts the focused card",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "down",
+        "right",
+        "right",
+        "play"
+      ],
+      "trace": [
+        "home/shelf steel-sky",
+        "home/shelf orbit",
+        "home/shelf lantern",
+        "home/shelf lantern"
+      ],
+      "requests": [
+        {
+          "action": "launch_selection",
+          "workId": "lantern",
+          "returnTo": {
+            "route": "home",
+            "role": "shelf",
+            "workId": "lantern"
+          }
+        }
+      ]
+    },
+    {
+      "name": "shelf reaches See All only after its last card",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "down",
+        "right",
+        "right",
+        "right",
+        "down"
+      ],
+      "trace": [
+        "home/shelf steel-sky",
+        "home/shelf orbit",
+        "home/shelf lantern",
+        "home/all",
+        "home/shelf lantern"
+      ],
+      "requests": []
+    },
+    {
+      "name": "missing directions keep focus",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "left",
+        "down",
+        "down"
+      ],
+      "trace": [
+        "home/play",
+        "home/shelf steel-sky",
+        "home/shelf steel-sky"
+      ],
+      "requests": []
+    },
+    {
+      "name": "sidebar runs top to bottom",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "right",
+        "down",
+        "down",
+        "down",
+        "down",
+        "left"
+      ],
+      "trace": [
+        "home/next",
+        "home/story",
+        "home/disc",
+        "home/cart",
+        "home/cart",
+        "home/shelf steel-sky"
+      ],
+      "requests": []
+    },
+    {
+      "name": "play next opens another work and Back restores the first",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "right",
+        "ok",
+        "back"
+      ],
+      "trace": [
+        "home/next",
+        "details/play",
+        "home/next"
+      ],
+      "requests": []
+    },
+    {
+      "name": "play next launches the alternative",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "right",
+        "ok",
+        "ok"
+      ],
+      "trace": [
+        "home/next",
+        "details/play",
+        "details/play"
+      ],
+      "requests": [
+        {
+          "action": "launch_selection",
+          "workId": "orbit",
+          "returnTo": {
+            "route": "details",
+            "role": "play",
+            "workId": "orbit"
+          }
+        }
+      ]
+    },
+    {
+      "name": "navigation bar opens a screen and Back returns",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "up",
+        "right",
+        "ok",
+        "back"
+      ],
+      "trace": [
+        "home/nav home",
+        "home/nav games",
+        "games/grid steel-sky",
+        "home/nav games"
+      ],
+      "requests": []
+    },
+    {
+      "name": "host destinations are requests",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "up",
+        "right",
+        "right",
+        "right",
+        "ok"
+      ],
+      "trace": [
+        "home/nav home",
+        "home/nav games",
+        "home/nav movies",
+        "home/nav disc",
+        "home/nav disc"
+      ],
+      "requests": [
+        {
+          "action": "open_disc"
+        }
+      ]
+    },
+    {
+      "name": "changing section keeps one step back to Home",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "up",
+        "right",
+        "ok",
+        "up",
+        "up",
+        "right",
+        "ok",
+        "back"
+      ],
+      "trace": [
+        "home/nav home",
+        "home/nav games",
+        "games/grid steel-sky",
+        "games/grid all",
+        "games/nav games",
+        "games/nav movies",
+        "movies/grid harbor",
+        "home/nav games"
+      ],
+      "requests": []
+    },
+    {
+      "name": "filters sit between the bar and the grid",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "up",
+        "right",
+        "ok",
+        "up",
+        "right",
+        "right",
+        "down",
+        "up",
+        "up"
+      ],
+      "trace": [
+        "home/nav home",
+        "home/nav games",
+        "games/grid steel-sky",
+        "games/grid all",
+        "games/grid installed",
+        "games/grid gog",
+        "games/grid steel-sky",
+        "games/grid gog",
+        "games/nav games"
+      ],
+      "requests": []
+    },
+    {
+      "name": "a filter that hides the selection moves it",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "down",
+        "right",
+        "up",
+        "up",
+        "right",
+        "ok",
+        "up",
+        "right",
+        "right",
+        "right",
+        "down",
+        "up",
+        "left",
+        "down",
+        "play"
+      ],
+      "trace": [
+        "home/shelf steel-sky",
+        "home/shelf orbit",
+        "home/play",
+        "home/nav home",
+        "home/nav games",
+        "games/grid orbit",
+        "games/grid all",
+        "games/grid installed",
+        "games/grid gog",
+        "games/grid steam",
+        "games/grid orbit",
+        "games/grid steam",
+        "games/grid gog",
+        "games/grid steel-sky",
+        "games/grid steel-sky"
+      ],
+      "requests": [
+        {
+          "action": "launch_selection",
+          "workId": "steel-sky",
+          "returnTo": {
+            "route": "games",
+            "role": "grid",
+            "workId": "steel-sky"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a filter with no matches is still a place to stand",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "up",
+        "right",
+        "ok",
+        "up",
+        "right",
+        "right",
+        "right",
+        "right",
+        "down",
+        "ok",
+        "up"
+      ],
+      "trace": [
+        "home/nav home",
+        "home/nav games",
+        "games/grid steel-sky",
+        "games/grid all",
+        "games/grid installed",
+        "games/grid gog",
+        "games/grid steam",
+        "games/grid physical",
+        "games/grid",
+        "games/grid",
+        "games/grid physical"
+      ],
+      "requests": []
+    },
+    {
+      "name": "grid clamps to a short last row",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "down",
+        "ok",
+        "right",
+        "right",
+        "ok",
+        "down",
+        "right",
+        "down",
+        "down",
+        "right"
+      ],
+      "trace": [
+        "home/shelf steel-sky",
+        "details/play",
+        "details/copies",
+        "details/story",
+        "history/events paper-to-pixels",
+        "history/events frozen-saves",
+        "history/events gog-arrival",
+        "history/events original-on-steam",
+        "history/read",
+        "history/read"
+      ],
+      "requests": []
+    },
+    {
+      "name": "choosing a chapter moves to its first event",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "down",
+        "right",
+        "right",
+        "right",
+        "left",
+        "ok",
+        "down",
+        "ok"
+      ],
+      "trace": [
+        "home/shelf steel-sky",
+        "home/shelf orbit",
+        "home/shelf lantern",
+        "home/all",
+        "home/shelf lantern",
+        "details/play",
+        "details/highlights",
+        "details/highlights"
+      ],
+      "requests": []
+    },
+    {
+      "name": "chapters open their first event",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "right",
+        "down",
+        "ok",
+        "up",
+        "right",
+        "ok",
+        "ok",
+        "back",
+        "back"
+      ],
+      "trace": [
+        "home/next",
+        "home/story",
+        "history/events paper-to-pixels",
+        "history/chapters drawing-the-city",
+        "history/chapters keeping-it-playable",
+        "history/events freeware",
+        "event/reader",
+        "history/events freeware",
+        "home/story"
+      ],
+      "requests": []
+    },
+    {
+      "name": "a history resumes at the last event read",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "right",
+        "down",
+        "ok",
+        "right",
+        "right",
+        "ok",
+        "back",
+        "back",
+        "ok"
+      ],
+      "trace": [
+        "home/next",
+        "home/story",
+        "history/events paper-to-pixels",
+        "history/events original-release",
+        "history/events sequel-by-fax",
+        "event/reader",
+        "history/events sequel-by-fax",
+        "home/story",
+        "history/events sequel-by-fax"
+      ],
+      "requests": []
+    },
+    {
+      "name": "an event without a playable copy skips Play and the empty gallery",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "down",
+        "ok",
+        "down",
+        "ok",
+        "right",
+        "down"
+      ],
+      "trace": [
+        "home/shelf steel-sky",
+        "details/play",
+        "details/highlights paper-to-pixels",
+        "event/reader",
+        "event/reader",
+        "event/sources"
+      ],
+      "requests": []
+    },
+    {
+      "name": "a work without a history has an honest empty screen",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "down",
+        "right",
+        "ok",
+        "right",
+        "right",
+        "ok",
+        "down",
+        "ok",
+        "back"
+      ],
+      "trace": [
+        "home/shelf steel-sky",
+        "home/shelf orbit",
+        "details/play",
+        "details/copies",
+        "details/story",
+        "history/events",
+        "history/events",
+        "history/events",
+        "details/story"
+      ],
+      "requests": []
+    },
+    {
+      "name": "sources belong to the host",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "down",
+        "ok",
+        "right",
+        "ok"
+      ],
+      "trace": [
+        "home/shelf steel-sky",
+        "details/play",
+        "details/copies",
+        "details/copies"
+      ],
+      "requests": [
+        {
+          "action": "open_sources",
+          "workId": "steel-sky",
+          "key": ""
+        }
+      ]
+    },
+    {
+      "name": "Home returns from anywhere and Back there is a system request",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "down",
+        "ok",
+        "down",
+        "ok",
+        "home",
+        "back"
+      ],
+      "trace": [
+        "home/shelf steel-sky",
+        "details/play",
+        "details/highlights paper-to-pixels",
+        "event/reader",
+        "home/play",
+        "home/play"
+      ],
+      "requests": [
+        {
+          "action": "open_system"
+        }
+      ]
+    },
+    {
+      "name": "an empty library starts on Add sources",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/empty.json",
+      "inputs": [
+        "ok",
+        "up",
+        "play"
+      ],
+      "trace": [
+        "home/shelf",
+        "home/nav home",
+        "home/nav home"
+      ],
+      "requests": [
+        {
+          "action": "add_sources"
+        }
+      ]
+    },
+    {
+      "name": "focus that loops through disabled controls stays put",
+      "theme": "themes/stadia.theme.json",
+      "projection": "fixtures/projections/empty.json",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/6/nav",
+          "value": {
+            "right": "play"
+          }
+        },
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/nav/right",
+          "value": "play"
+        }
+      ],
+      "inputs": [
+        "right"
+      ],
+      "trace": [
+        "home/shelf"
+      ],
+      "requests": []
+    },
+    {
+      "name": "column theme uses a vertical list",
+      "theme": "themes/column.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "down",
+        "down",
+        "ok",
+        "back",
+        "right",
+        "ok"
+      ],
+      "trace": [
+        "home/list lantern",
+        "home/list orbit",
+        "details/play",
+        "home/list orbit",
+        "home/view",
+        "details/play"
+      ],
+      "requests": []
+    },
+    {
+      "name": "column theme reaches the same event",
+      "theme": "themes/column.theme.json",
+      "projection": "fixtures/projections/mixed.json",
+      "inputs": [
+        "ok",
+        "down",
+        "ok",
+        "back",
+        "back"
+      ],
+      "trace": [
+        "details/play",
+        "details/highlights paper-to-pixels",
+        "event/reader",
+        "details/highlights paper-to-pixels",
+        "home/list steel-sky"
+      ],
+      "requests": []
+    }
+  ]
+}

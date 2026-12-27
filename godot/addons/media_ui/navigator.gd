@@ -1,0 +1,410 @@
+class_name MediaNavigator
+extends RefCounted
+## Moves focus and routes through a theme. It draws nothing, so a trace needs no renderer.
+##
+## Screens are opened by ID: `home`, `games`, `movies`, `details`, `history` and `event`. The host
+## handles every other destination. Nothing here starts a game: `press` returns requests instead.
+
+const DIRECTIONS: Array[String] = ["left", "right", "up", "down"]
+const NEEDS_WORK: Array[String] = ["launch_selection", "open_details", "open_sources"]
+
+var library: MediaLibraryView
+var screen: String
+var focus: String
+var work: String
+var event: String
+## True while focus is on the filter row above a collection.
+var in_filters: bool = false
+## Pages of overflowing text per reader node, set by whatever lays the text out.
+var reader_pages: Dictionary[String, int] = {}
+
+var _theme: Dictionary
+var _nodes: Dictionary[String, Dictionary] = {}
+var _keys: Dictionary[String, String] = {}
+var _filters: Dictionary[String, String] = {}
+var _pages: Dictionary[String, int] = {}
+var _last_read: Dictionary[String, String] = {}
+var _stack: Array[Dictionary] = []
+var _requests: Array[Dictionary] = []
+
+
+func _init(theme: Dictionary, view: MediaLibraryView) -> void:
+	_theme = theme
+	library = view
+	work = view.initial_selection()
+	_show_screen(str(theme["entry"]))
+
+
+## Applies one remote key and returns the requests it made, oldest first.
+func press(input: String) -> Array[Dictionary]:
+	_requests = []
+	if input in DIRECTIONS:
+		_move(input)
+	else:
+		match input:
+			"ok":
+				_activate()
+			"back":
+				_back()
+			"home":
+				_open(str(_theme["entry"]))
+			"play":
+				_play()
+			_:
+				_request(input)
+	return _requests
+
+
+func node(id: String) -> Dictionary:
+	return _nodes.get(id, {})
+
+
+func screen_nodes() -> Array[Dictionary]:
+	var nodes: Array[Dictionary] = []
+	nodes.assign(_nodes.values())
+	return nodes
+
+
+func filter_of(id: String) -> String:
+	return _filters.get(_slot(id), "all")
+
+
+func page_of(id: String) -> int:
+	return mini(_pages.get(_slot(id), 0), reader_pages.get(id, 0))
+
+
+func items_of(id: String) -> Array[Dictionary]:
+	var target: Dictionary = node(id)
+	if target.get("kind") == "navigation":
+		var found: Array[Dictionary] = []
+		for item: Dictionary in target["items"]:
+			found.append({"key": item["destination"], "title": item["label"]})
+		return found
+	return library.items(str(target.get("bind", "")), work, event, filter_of(id))
+
+
+## The remembered item in a list control, or an empty string for any other control.
+func key_of(id: String) -> String:
+	var keys: Array[String] = _item_keys(id)
+	if keys.is_empty():
+		return ""
+	var target: Dictionary = node(id)
+	var key: String = _keys.get(_slot(id), "")
+	if target.get("bind") == "history.events":
+		key = event
+	elif target.get("updateSelection", false):
+		key = work
+	elif key.is_empty() and target.get("bind") == "history.chapters":
+		key = library.chapter_of(work, event)
+	elif key.is_empty() and target["kind"] == "navigation":
+		key = screen
+	return key if keys.has(key) else keys[0]
+
+
+## What activating the focused control would act on.
+func focused_key() -> String:
+	return filter_of(focus) if in_filters else key_of(focus)
+
+
+func is_disabled(id: String) -> bool:
+	var target: Dictionary = node(id)
+	if target.get("kind") == "gallery":
+		return items_of(id).is_empty()
+	if target.get("kind") != "button":
+		return false
+	var action: String = target["action"]
+	if action in NEEDS_WORK:
+		return work.is_empty()
+	if action == "open_event":
+		return event.is_empty()
+	if action == "play_event":
+		return not library.event(event).has("playWorkId")
+	return false
+
+
+## Where to come back to, by content rather than position.
+func anchor() -> Dictionary:
+	var place: Dictionary = {"route": screen, "role": focus, "workId": work}
+	var history: String = library.history_of(work)
+	if screen in ["history", "event"] and not history.is_empty():
+		place["historyId"] = history
+		place["eventId"] = event
+	return place
+
+
+func _move(direction: String) -> void:
+	if _move_inside(direction):
+		return
+	var target: String = _neighbor(focus, direction)
+	var seen: Dictionary[String, bool] = {focus: true}
+	while not target.is_empty() and is_disabled(target) and not seen.has(target):
+		seen[target] = true
+		target = _neighbor(target, direction)
+	if not target.is_empty() and not seen.has(target):
+		_focus_on(target)
+		in_filters = direction == "down" and _has_filters(target)
+
+
+func _move_inside(direction: String) -> bool:
+	var target: Dictionary = node(focus)
+	var step: int = 1 if direction in ["right", "down"] else -1
+	var sideways: bool = direction in ["left", "right"]
+	if target["kind"] == "reader":
+		var page: int = page_of(focus) + step
+		if sideways or page < 0 or page > reader_pages.get(focus, 0):
+			return false
+		_pages[_slot(focus)] = page
+		return true
+	if in_filters:
+		return _move_in_filters(direction, step, sideways)
+	var keys: Array[String] = _item_keys(focus)
+	var columns: int = target.get("columns", maxi(keys.size(), 1))
+	var index: int = keys.find(key_of(focus))
+	@warning_ignore("integer_division")
+	var row: int = index / columns
+	if sideways:
+		var next: int = index + step
+		@warning_ignore("integer_division")
+		if index < 0 or next < 0 or next >= keys.size() or next / columns != row:
+			return false
+		_remember(keys[next])
+		return true
+	if direction == "up" and row <= 0 and _has_filters(focus):
+		in_filters = true
+		return true
+	@warning_ignore("integer_division")
+	var last_row: int = (keys.size() - 1) / columns
+	if index < 0 or row + step < 0 or row + step > last_row:
+		return false
+	_remember(keys[mini(index + step * columns, keys.size() - 1)])
+	return true
+
+
+func _move_in_filters(direction: String, step: int, sideways: bool) -> bool:
+	if direction == "down":
+		_focus_on(focus)
+		return true
+	if not sideways:
+		return false
+	var names: Array[String] = MediaLibraryView.FILTERS.keys()
+	var next: int = names.find(filter_of(focus)) + step
+	if next >= 0 and next < names.size():
+		_filters[_slot(focus)] = names[next]
+	return true
+
+
+func _activate() -> void:
+	if in_filters:
+		_focus_on(focus)
+		return
+	var target: Dictionary = node(focus)
+	var key: String = key_of(focus)
+	if target["kind"] == "navigation":
+		_open(key)
+		return
+	if target["kind"] == "collection" and key.is_empty():
+		if library.is_empty():
+			_request("add_sources")
+		return
+	var action: String = target.get("action", "")
+	match action:
+		"":
+			pass
+		"launch_selection":
+			_launch(action, work)
+		"play_event":
+			_launch_event(action)
+		"open_details":
+			if _is_work_list(target):
+				work = key
+			_push("details")
+		"open_next":
+			var next: String = library.next_after(work)
+			if next.is_empty():
+				_push("games")
+			else:
+				# Back returns to the work that was selected before.
+				_push("details", next)
+		"open_history":
+			var history: String = library.history_of(work)
+			_push("history", work, _last_read.get(history, library.first_event(work)))
+		"open_event":
+			var opened: String = event if key.is_empty() else key
+			_last_read[library.history_of(work)] = opened
+			_push("event", work, opened)
+		"select_chapter":
+			_select_chapter(key)
+		"open_home", "open_games", "open_movies":
+			_open(action.trim_prefix("open_"))
+		_:
+			_request(action, {"workId": work, "key": key})
+
+
+func _play() -> void:
+	if screen == "event" and library.event(event).has("playWorkId"):
+		_launch_event("play_event")
+	elif not work.is_empty():
+		_launch("launch_selection", work)
+
+
+func _launch_event(action: String) -> void:
+	var source: Dictionary = library.event(event)
+	_launch(action, str(source["playWorkId"]), str(source.get("editionId", "")))
+
+
+func _launch(action: String, target: String, edition: String = "") -> void:
+	var details: Dictionary = {"workId": target, "returnTo": anchor()}
+	if not edition.is_empty():
+		details["editionId"] = edition
+	_request(action, details)
+
+
+func _select_chapter(chapter: String) -> void:
+	event = library.first_event(work, chapter)
+	for id: String in _nodes:
+		if _nodes[id].get("bind") == "history.events":
+			_focus_on(id)
+			return
+
+
+## Opens a primary destination. Back from it always returns to the entry screen.
+func _open(destination: String) -> void:
+	if not _has_screen(destination):
+		_request("open_" + destination)
+	elif destination == _theme["entry"]:
+		_stack.clear()
+		_show_screen(destination)
+	elif _stack.is_empty():
+		_push(destination)
+	else:
+		_stack.resize(1)
+		_show_screen(destination)
+
+
+func _push(route: String, next_work: String = work, next_event: String = event) -> void:
+	if not _has_screen(route):
+		_request("open_" + route, {"workId": next_work})
+		return
+	_stack.append({
+		"screen": screen,
+		"focus": focus,
+		"work": work,
+		"event": event,
+		"in_filters": in_filters,
+		"keys": _keys.duplicate(),
+		"pages": _pages.duplicate(),
+	})
+	work = next_work
+	event = next_event
+	_show_screen(route)
+
+
+func _back() -> void:
+	if _stack.is_empty():
+		_request("open_system")
+		return
+	var previous: Dictionary = _stack.pop_back()
+	work = previous["work"]
+	event = previous["event"]
+	_keys = previous["keys"]
+	_pages = previous["pages"]
+	_load_screen(str(previous["screen"]))
+	focus = previous["focus"]
+	in_filters = previous["in_filters"]
+
+
+func _show_screen(id: String) -> void:
+	_load_screen(id)
+	for slot: String in _keys.keys():
+		if slot.begins_with(id + "/"):
+			_keys.erase(slot)
+	for slot: String in _pages.keys():
+		if slot.begins_with(id + "/"):
+			_pages.erase(slot)
+	in_filters = false
+	_focus_on(_first_enabled(str(_screen(id)["initial"])))
+
+
+func _load_screen(id: String) -> void:
+	screen = id
+	reader_pages.clear()
+	_nodes.clear()
+	for item: Dictionary in _screen(id)["nodes"]:
+		_nodes[item["id"]] = item
+
+
+## The initial control, or the nearest one that works. Tries controls below it first.
+func _first_enabled(initial: String) -> String:
+	var pending: Array[String] = [initial]
+	var seen: Dictionary[String, bool] = {}
+	while not pending.is_empty():
+		var id: String = pending.pop_front()
+		if seen.has(id):
+			continue
+		if not is_disabled(id):
+			return id
+		seen[id] = true
+		for direction: String in ["down", "right", "up", "left"]:
+			var next: String = _neighbor(id, direction)
+			if not next.is_empty():
+				pending.append(next)
+	return initial
+
+
+func _focus_on(id: String) -> void:
+	focus = id
+	in_filters = false
+	var key: String = key_of(id)
+	if not key.is_empty():
+		_remember(key)
+
+
+func _remember(key: String) -> void:
+	_keys[_slot(focus)] = key
+	var target: Dictionary = node(focus)
+	if target.get("bind") == "history.events":
+		event = key
+	if target.get("updateSelection", false) and _is_work_list(target):
+		work = key
+
+
+func _item_keys(id: String) -> Array[String]:
+	var keys: Array[String] = []
+	if node(id).get("kind") in ["collection", "gallery", "navigation"]:
+		for item: Dictionary in items_of(id):
+			keys.append(item["key"])
+	return keys
+
+
+func _neighbor(id: String, direction: String) -> String:
+	var nav: Dictionary = node(id).get("nav", {})
+	return nav.get(direction, "")
+
+
+func _has_filters(id: String) -> bool:
+	return node(id).get("filterHeader", false)
+
+
+func _slot(id: String) -> String:
+	return "%s/%s" % [screen, id]
+
+
+func _screen(id: String) -> Dictionary:
+	for candidate: Dictionary in _theme["screens"]:
+		if candidate["id"] == id:
+			return candidate
+	return {}
+
+
+func _has_screen(id: String) -> bool:
+	return not _screen(id).is_empty()
+
+
+func _request(action: String, details: Dictionary = {}) -> void:
+	var request: Dictionary = {"action": action}
+	request.merge(details)
+	_requests.append(request)
+
+
+static func _is_work_list(target: Dictionary) -> bool:
+	return str(target.get("bind", "")).begins_with("library.")

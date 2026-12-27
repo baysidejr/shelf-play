@@ -6,6 +6,7 @@ config_version=5
 
 config/name="Shelf Play"
 config/features=PackedStringArray("4.8")
+run/main_scene="res://tv/main.tscn"
 
 [debug]
 

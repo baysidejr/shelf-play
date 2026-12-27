@@ -6,7 +6,27 @@ A living-room home screen for a household's games and films. The design is in
 [docs/design/Media-Center-Design.md](docs/design/Media-Center-Design.md), and its
 [delivery plan](docs/design/Media-Center-Design.md#delivery-plan) sets the order of work.
 
-This is milestone M0: the shared data contracts and their checks. There is no screen to look at yet.
+Milestone M1 is under way. The TV screens draw from theme files and work with a remote, using a made-up
+library. Nothing launches a real game yet.
+
+## See it on screen
+
+Run `tools/install-godot.sh`, which downloads the pinned Godot into `.tools/` and prints its path.
+Then import the project once and start it, using that path for `godot`:
+
+```sh
+godot --headless --path godot --import
+godot --path godot
+godot --path godot -- --theme=column --library=empty --reduced-motion
+```
+
+Use the arrow keys, Enter for OK and Escape for Back.
+
+To measure how fast focus responds, run this on the media PC. The target is a p95 under 50 ms.
+
+```sh
+godot --path godot --script res://tests/measure_focus.gd
+```
 
 ## Check your changes
 
@@ -34,7 +54,8 @@ run `cargo run -p contract-gen` and commit everything it writes.
 
 The theme rules are written twice, in `crates/theme-model/src/validate.rs` and
 `godot/addons/media_ui/theme_validator.gd`. A new rule needs a case in
-`fixtures/conformance/theme-cases.json`, which both must pass.
+`fixtures/conformance/theme-cases.json`, which both must pass. Focus and Back rules have their own
+cases in `fixtures/conformance/navigation-cases.json`.
 
 ## Layout
 
@@ -45,4 +66,6 @@ The theme rules are written twice, in `crates/theme-model/src/validate.rs` and
 | `crates/theme-model` | Theme documents and their validation |
 | `crates/contract-gen` | The generator |
 | `crates/toolchain-check` | Proof that the pinned SQLx and MCP SDK versions work |
-| `godot` | The Godot project, with the shared `media_ui` add-on |
+| `godot/addons/media_ui` | Draws a theme and moves focus. The TV app and Theme Studio share it |
+| `godot/tv` | The TV app |
+| `godot/tests` | Checks, the focus timer and a screenshot tool |
