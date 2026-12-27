@@ -1,14 +1,11 @@
 extends SceneTree
-## Builds the Stadia Home screen in Theme Studio from a blank page, using its pointer and fields,
-## and checks that the result matches the example. Then a second client edits the same theme.
+## Builds Stadia's Home, Details and event screens in Theme Studio from a blank page, using its
+## pointer and fields, and checks that they match the example. A second client edits the same theme,
+## and the finished theme runs from Home to an event and back.
 ## Run: godot --headless --path godot --script res://tests/run_studio.gd
 ## Needs a build of studio-core. Add `-- <png>` with a renderer to save pictures along the way.
 
 const TIME_LIMIT: float = 60.0
-## Controls in the order they are placed, front last.
-const ORDER: Array[String] = [
-	"nav", "art", "title", "play", "heading", "all", "shelf", "next", "story", "disc", "cart",
-]
 
 var _failures: int = 0
 var _studio: Studio = Studio.new()
@@ -32,9 +29,15 @@ func _initialize() -> void:
 	await _studio.create_project("stadia")
 	_expect(_studio.project != null, "a project opens")
 	await _check_blank_page()
-	await _build_home()
+	await _build("home")
+	_check_order()
+	await _settle()
 	await _check_undo()
 	await _check_second_writer(workspace)
+	for id: String in ["details", "event"]:
+		_studio.add_screen(id)
+		await _settle()
+		await _build(id)
 	await _check_trial()
 	await _other.close()
 	await _studio.client.close()
@@ -53,35 +56,34 @@ func _check_blank_page() -> void:
 	_expect(_nodes().is_empty(), "undo works before the first save")
 
 
-func _build_home() -> void:
-	var goal: Dictionary = _example()["screens"][0]
-	for id: String in ORDER:
-		var wanted: Dictionary = StudioMerge.find(goal["nodes"], id)
+## Controls are placed in the example's order, front last.
+func _build(screen: String) -> void:
+	var goal: Dictionary = StudioMerge.find(_example()["screens"], screen)
+	for wanted: Dictionary in goal["nodes"]:
+		var id: String = wanted["id"]
 		_studio.add_node(str(wanted["kind"]))
 		await _settle()
 		_edit_line("id", id)
 		_fill_in(wanted)
 		await _settle()
-	await _picture("built")
-	_check_order(goal)
 	# The links come last, because both ends must exist.
-	for id: String in ORDER:
-		var wanted: Dictionary = StudioMerge.find(goal["nodes"], id)
+	for wanted: Dictionary in goal["nodes"]:
+		var id: String = wanted["id"]
 		var nav: Dictionary = wanted.get("nav", {})
 		for direction: String in nav:
 			await _drag_link(id, direction, str(nav[direction]))
-	_studio.select("play")
+	_studio.select(str(goal["initial"]))
 	_check("initial").button_pressed = true
 	await _settle()
-	await _picture("linked")
+	await _picture(screen)
 	var built: Dictionary = _screen()
 	for node: Dictionary in goal["nodes"]:
 		var made: Variant = StudioMerge.find(built["nodes"], str(node["id"]))
 		_expect(made == node, "%s matches the example:\n  %s\n  %s" % [node["id"], made, node])
-	_expect(built == goal, "Home matches the example")
-	_expect(_studio.project.issues.is_empty(), "Home has no problems")
-	_expect(_studio.project.is_saved(), "Home is saved")
-	print("Built Home in %d revisions" % _studio.project.head)
+	_expect(built == goal, "%s matches the example" % screen)
+	_expect(_studio.project.issues.is_empty(), "%s has no problems" % screen)
+	_expect(_studio.project.is_saved(), "%s is saved" % screen)
+	print("Built %s by revision %d" % [screen, _studio.project.head])
 
 
 ## Sets every property through the inspector.
@@ -123,9 +125,7 @@ func _fill_in(wanted: Dictionary) -> void:
 			_expect(key == "nav", "%s has no leftover %s" % [wanted["id"], key])
 
 
-func _check_order(goal: Dictionary) -> void:
-	var order: Array[String] = StudioMerge.ids(_screen()["nodes"])
-	_expect(order == StudioMerge.ids(goal["nodes"]), "layers are in order: %s" % [order])
+func _check_order() -> void:
 	_studio.reorder("play", -1)
 	_expect(StudioMerge.ids(_screen()["nodes"]).find("play") == 2, "play moves back")
 	_studio.reorder("play", 1)
@@ -188,9 +188,22 @@ func _check_trial() -> void:
 	await process_frame
 	await _picture("trial")
 	var trial: MediaThemeView = _studio._trial
+	var asked: Array[String] = []
+	trial.requested.connect(func(request: Dictionary) -> void: asked.append(request["action"]))
+	# Open a card, then its third highlight, press Play there and go back.
+	for input: String in ["down", "ok", "down", "right", "right", "ok"]:
+		trial.press(input)
+	_expect(trial.navigator.screen == "event", "a highlight opens its event")
+	_expect(trial.navigator.event == "freeware", "it is the chosen event")
+	await _picture("trial-event")
 	for input: String in ["down", "ok"]:
 		trial.press(input)
-	_expect(trial.navigator.focus == "shelf", "the theme runs with its own links")
+	_expect(asked == ["play_event"], "Play is only recorded: %s" % [asked])
+	for input: String in ["back", "back"]:
+		trial.press(input)
+	var nav: MediaNavigator = trial.navigator
+	var place: Array[String] = [nav.screen, nav.focus, nav.focused_key()]
+	_expect(place == ["home", "shelf", "steel-sky"], "Back returns to the same card: %s" % [place])
 	_studio.stop_trying()
 
 
@@ -283,7 +296,7 @@ func _nodes() -> Array:
 
 
 func _screen() -> Dictionary:
-	return _studio.project.document["screens"][0]
+	return StudioMerge.find(_studio.project.document["screens"], _studio.screen)
 
 
 func _node(id: String) -> Dictionary:
@@ -294,7 +307,13 @@ func _example() -> Dictionary:
 	var path: String = ProjectSettings.globalize_path("res://").path_join(
 		"../themes/stadia.theme.json"
 	)
-	return StudioClient.whole_numbers(JSON.parse_string(FileAccess.get_file_as_string(path)))
+	var theme: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	for screen: Dictionary in theme["screens"]:
+		for node: Dictionary in screen["nodes"]:
+			# Studio leaves this out, because off is the default.
+			if node.get("updateSelection") == false:
+				node.erase("updateSelection")
+	return StudioClient.whole_numbers(theme)
 
 
 func _picture(name_of: String) -> void:
