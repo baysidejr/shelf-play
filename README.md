@@ -6,8 +6,10 @@ A living-room home screen for a household's games and films. The design is in
 [docs/design/Media-Center-Design.md](docs/design/Media-Center-Design.md), and its
 [delivery plan](docs/design/Media-Center-Design.md#delivery-plan) sets the order of work.
 
-Milestone M1 is under way. The TV screens draw from theme files and work with a remote, using a made-up
-library. Nothing launches a real game yet.
+Milestone M1 is built. A theme can be made in Theme Studio or by an AI client, and it works with a remote
+from Home to an event in a game's history and back, using a made-up library. Two checks are left, both
+on the real media PC: building Home by hand, and how fast focus responds. Nothing launches a real game
+yet.
 
 ## See it on screen
 

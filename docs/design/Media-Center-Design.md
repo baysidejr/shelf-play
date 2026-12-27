@@ -884,6 +884,8 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. Each ticket is
 | MC-08 | MC-05, MC-07 | Recreate the same Home through MCP from an empty document. Compare content, focus and render. File reusable SDK gaps before expanding the theme. |
 | MC-09 | MC-08 | Build the Details and event screens in Studio and again through MCP. Open one event, intercept Play and use Back to return to the same card. This completes the M1 demonstration. |
 
+**M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
+
 ### Qualification and open decisions
 
 | Unknown | Recommended default | Evidence that settles it |
