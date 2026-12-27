@@ -7,6 +7,9 @@ const TEXT: Color = Color.WHITE
 const MUTED_TEXT: Color = Color("#c4c4c4")
 const OUTER_STROKE: Color = Color("#000000")
 const OUTER_STROKE_WIDTH: int = 2
+const CORNER_STEPS: int = 8
+## Darkens a picture under text. White text on it is readable even over a white picture.
+const SCRIM: Color = Color(0.0, 0.0, 0.0, 0.72)
 ## Normal-size text needs at least this contrast.
 const MIN_CONTRAST: float = 4.5
 
@@ -26,6 +29,7 @@ var easing: Tween.EaseType = Tween.EASE_OUT
 var regular: Font = ThemeDB.fallback_font
 var bold: Font
 var glow: GradientTexture2D
+var art: MediaArtCache
 
 
 func _init(theme: Dictionary, reduced_motion: bool, larger_text: float = 1.0) -> void:
@@ -82,6 +86,17 @@ func surface(canvas: CanvasItem, rect: Rect2, color: Color, radius: int) -> void
 	canvas.draw_style_box(box, rect)
 
 
+## Fills a rectangle with a picture that already has its shape.
+func picture(
+	canvas: CanvasItem, rect: Rect2, texture: Texture2D, radius: int, alpha: float = 1.0
+) -> void:
+	var points: PackedVector2Array = _rounded(rect, minf(radius, minf(rect.size.x, rect.size.y) / 2.0))
+	var spots: PackedVector2Array = []
+	for point: Vector2 in points:
+		spots.append((point - rect.position) / rect.size)
+	canvas.draw_colored_polygon(points, Color(1.0, 1.0, 1.0, alpha), spots, texture)
+
+
 ## A light ring with a dark edge, so it stays visible over any artwork.
 func ring(canvas: CanvasItem, rect: Rect2, radius: int) -> void:
 	_outline(canvas, rect, radius, focus_width + OUTER_STROKE_WIDTH, OUTER_STROKE)
@@ -116,6 +131,21 @@ static func paragraph(
 	block.alignment = alignment
 	block.add_string(value, font, size)
 	return block
+
+
+static func _rounded(rect: Rect2, radius: float) -> PackedVector2Array:
+	if radius < 1.0:
+		return [rect.position, Vector2(rect.end.x, rect.position.y), rect.end,
+			Vector2(rect.position.x, rect.end.y)]
+	var points: PackedVector2Array = []
+	var inner: Rect2 = rect.grow(-radius)
+	var centers: Array[Vector2] = [inner.end, Vector2(inner.position.x, inner.end.y),
+		inner.position, Vector2(inner.end.x, inner.position.y)]
+	for corner: int in 4:
+		for step: int in CORNER_STEPS + 1:
+			var angle: float = (corner + float(step) / CORNER_STEPS) * PI / 2.0
+			points.append(centers[corner] + Vector2.from_angle(angle) * radius)
+	return points
 
 
 static func _outline(

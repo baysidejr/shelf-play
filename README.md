@@ -49,8 +49,8 @@ your AI to create or change a theme, and give it the project's name. Its edits a
 makes them, and Undo reverts them. It can walk through a theme with remote keys and look at pictures of
 it, always with a made-up library. It can't install a theme or start a game.
 
-To let it use your own pictures, put PNG, JPEG or WebP files in the workspace's `assets` folder. Name
-them like `box-art.png`, with lower-case letters, digits and hyphens. For an AI that may only look,
+It may use the pictures that you add in Theme Studio: select an Image and choose **Add a picture**. That
+copies the file into the workspace's `assets` folder, which holds everything a theme may name. For an AI that may only look,
 add `--grant read` to the end of the command.
 
 ## Check your changes

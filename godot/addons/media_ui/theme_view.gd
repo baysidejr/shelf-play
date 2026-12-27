@@ -10,6 +10,8 @@ const MAX_TIMINGS: int = 1000
 const LARGE_TEXT: float = 1.3
 
 var navigator: MediaNavigator
+## Set before `open` to show other pictures than the samples.
+var art: MediaArtCache
 ## Microseconds from each input to the end of the frame that shows its result, newest last.
 var timings: Array[int] = []
 
@@ -34,6 +36,9 @@ func open(
 	var canvas: Array = theme["canvas"]
 	size = Vector2(float(canvas[0]), float(canvas[1]))
 	_style = MediaThemeStyle.new(theme, reduced_motion, text_scale)
+	if art == null:
+		art = sample_art("")
+	_style.art = art
 	navigator = MediaNavigator.new(theme, MediaLibraryView.new(projection))
 	_shown = ""
 	_update()
@@ -51,6 +56,12 @@ static func sample(name_of: String) -> Dictionary:
 	var root: String = ProjectSettings.globalize_path("res://").path_join("..")
 	var file: String = root.path_join("fixtures/projections/%s.json" % name_of)
 	return JSON.parse_string(FileAccess.get_file_as_string(file))
+
+
+## Pictures for the samples, and for a theme whose own pictures are in `assets`.
+static func sample_art(assets: String) -> MediaArtCache:
+	var root: String = ProjectSettings.globalize_path("res://").path_join("..")
+	return MediaArtCache.new(assets, root.path_join("fixtures/art"))
 
 
 func start_on(screen: String) -> void:

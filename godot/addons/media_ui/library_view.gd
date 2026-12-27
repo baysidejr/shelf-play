@@ -48,6 +48,10 @@ func title_of(work: String) -> String:
 	return _by_id[work]["title"] if _by_id.has(work) else ""
 
 
+func art_of(work: String) -> String:
+	return _text_or_empty(_by_id[work]["artId"]) if _by_id.has(work) else ""
+
+
 func history_of(work: String) -> String:
 	return _text_or_empty(_by_id[work]["historyId"]) if _by_id.has(work) else ""
 
@@ -108,7 +112,8 @@ func items(bind: String, work: String, event_id: String, filter: String = "all")
 					found.append(_event_item(str(item["id"]), item))
 		"event.artifacts":
 			for artifact: Dictionary in event(event_id).get("artifacts", []):
-				found.append({"key": artifact["id"], "title": artifact["caption"], "subtitle": ""})
+				found.append({"key": artifact["id"], "title": artifact["caption"], "subtitle": "",
+					"art": artifact["assetId"]})
 	return found
 
 
@@ -164,6 +169,7 @@ func _work_item(card: Dictionary) -> Dictionary:
 		"title": card["title"],
 		"subtitle": "" if card["available"] else "Not installed",
 		"badges": names,
+		"art": _text_or_empty(card["artId"]),
 	}
 
 

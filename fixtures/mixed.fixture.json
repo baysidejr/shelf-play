@@ -25,7 +25,7 @@
         "title": "Beneath a Steel Sky",
         "sortTitle": "beneath a steel sky",
         "summary": "Robert Foster escapes his captors and returns to Union City with his robot friend Joey.",
-        "artId": null
+        "artId": "steel-sky-art"
       },
       {
         "id": "orbit",
@@ -33,7 +33,7 @@
         "title": "Orbit • synthetic example",
         "sortTitle": "orbit",
         "summary": "A made-up station builder with one edition installed and one missing.",
-        "artId": null
+        "artId": "orbit-art"
       },
       {
         "id": "lantern",
@@ -41,7 +41,7 @@
         "title": "Lantern • synthetic example",
         "sortTitle": "lantern",
         "summary": "A made-up puzzle game installed from GOG without a client.",
-        "artId": null
+        "artId": "lantern-art"
       },
       {
         "id": "harbor",
@@ -49,7 +49,7 @@
         "title": "The Harbor • synthetic film",
         "sortTitle": "harbor",
         "summary": "A made-up film saved as a local file.",
-        "artId": null
+        "artId": "harbor-art"
       }
     ],
     "editions": [

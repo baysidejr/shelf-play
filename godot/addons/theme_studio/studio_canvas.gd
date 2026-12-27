@@ -31,6 +31,8 @@ const ARROWS: Dictionary[String, Vector2] = {
 	"up": Vector2.UP, "down": Vector2.DOWN, "left": Vector2.LEFT, "right": Vector2.RIGHT
 }
 
+## Pictures for the page. Set before `show_screen`.
+var art: MediaArtCache
 var show_links: bool = true:
 	set(value):
 		show_links = value
@@ -92,6 +94,9 @@ func show_screen(
 	_others = others
 	_stranded = stranded
 	var style: MediaThemeStyle = MediaThemeStyle.new(document, false)
+	style.art = art
+	# Every edit redraws the page, so pictures appear at once instead of fading in each time.
+	style.fade_seconds = 0.0
 	_back.color = style.background
 	var opened: Dictionary = document.duplicate()
 	opened["entry"] = screen_id

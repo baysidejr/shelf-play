@@ -77,6 +77,7 @@ func start(workspace: String) -> void:
 		_started = false
 		_welcome.text = problem
 		return
+	await _list_pictures()
 	var projects: Array[Dictionary] = await _list_projects()
 	if projects.is_empty():
 		_welcome.text = "Choose New to start a theme."
@@ -290,6 +291,7 @@ func try_it() -> void:
 		_say("Fix the problems listed below first.")
 		return
 	_trial = MediaThemeView.new()
+	_trial.art = canvas.art
 	_stage.add_child(_trial)
 	canvas.hide()
 	_try.text = "Stop"
@@ -348,11 +350,12 @@ func _set_on_node(id: String, path: Array, value: Variant) -> void:
 	edit(func(document: Dictionary) -> void:
 		var node: Dictionary = StudioMerge.find(_screen_of(document)["nodes"], id)
 		_assign(node, path, value)
-		if node["kind"] == "text" and value != null:
-			# Text is either fixed or bound.
+		# Text and pictures are either fixed or bound.
+		var fixed: String = {"text": "label", "image": "assetId"}.get(node["kind"], "")
+		if not fixed.is_empty() and value != null:
 			if path == ["bind"]:
-				node.erase("label")
-			elif path == ["label"]:
+				node.erase(fixed)
+			elif path == [fixed]:
 				node.erase("bind"))
 
 
@@ -376,6 +379,40 @@ func _on_renamed(id: String) -> void:
 		_replace_links(target["nodes"], old, id)
 		if target["initial"] == old:
 			target["initial"] = id)
+
+
+## Copies a picture into the workspace, which approves it, and uses it in the selected control.
+func add_picture(path: String) -> void:
+	var directory: String = client.assets_directory()
+	DirAccess.make_dir_recursive_absolute(directory)
+	var id: String = StudioKit.free_id(StudioKit.to_id(path.get_file().get_basename()).left(60),
+		inspector.assets)
+	var target: String = directory.path_join("%s.%s" % [id, path.get_extension().to_lower()])
+	if DirAccess.copy_absolute(path, target) != OK:
+		_say("That picture could not be copied.")
+		return
+	await _list_pictures()
+	_set_on_node(selected, ["assetId"], id)
+
+
+func _choose_picture() -> void:
+	var dialog: FileDialog = FileDialog.new()
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	dialog.use_native_dialog = true
+	dialog.filters = ["*.png, *.jpg, *.jpeg, *.webp ; Pictures"]
+	dialog.file_selected.connect(func(path: String) -> void:
+		dialog.queue_free()
+		add_picture(path))
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(900, 600))
+
+
+## Also forgets loaded pictures, because a file may have been replaced.
+func _list_pictures() -> void:
+	inspector.assets = await client.assets()
+	canvas.art = MediaThemeView.sample_art(client.assets_directory())
 
 
 func _start_here() -> void:
@@ -690,6 +727,7 @@ func _build_work_area() -> void:
 	inspector.name_entered.connect(_on_renamed)
 	inspector.started_here.connect(_start_here)
 	inspector.arranged.connect(arrange)
+	inspector.picture_wanted.connect(_choose_picture)
 	scroll.add_child(inspector)
 
 

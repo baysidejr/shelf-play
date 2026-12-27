@@ -39,6 +39,7 @@ static func create(node: Dictionary, look: MediaThemeStyle, nav: MediaNavigator)
 
 
 func _ready() -> void:
+	style.art.arrived.connect(queue_redraw)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if MediaThemeCatalog.DATA["components"][data["kind"]]["focusable"]:
 		focus_mode = Control.FOCUS_ALL
@@ -89,6 +90,12 @@ func is_focused() -> bool:
 
 func bound_text() -> String:
 	return navigator.library.text(str(data.get("bind", "")), navigator.work, navigator.event)
+
+
+## The picture for a rectangle of this control, once it is ready.
+func picture(source: String, id: String, extent: Vector2) -> Texture2D:
+	var zoom: Vector2 = get_viewport_transform().get_scale() * get_global_transform().get_scale()
+	return style.art.picture(source, id, Vector2i((extent * zoom).ceil()))
 
 
 func radius() -> int:

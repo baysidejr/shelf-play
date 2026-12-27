@@ -2,7 +2,7 @@
 //! `cargo test -p theme-mcp --test preview -- --ignored`
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use rmcp::model::{CallToolRequestParams, CallToolResult, Tool};
@@ -19,6 +19,7 @@ fn sample(path: &str) -> Value {
 
 /// A real client, connected to a new workspace. It checks every reply against the tool's schema.
 struct Client {
+    directory: PathBuf,
     session: RunningService<RoleClient, ()>,
     tools: Vec<Tool>,
     operations: AtomicU32,
@@ -34,6 +35,7 @@ impl Client {
         let transport = TokioChildProcess::new(command).unwrap();
         let session = ().serve(transport).await.unwrap();
         Self {
+            directory,
             tools: session.list_all_tools().await.unwrap(),
             session,
             operations: AtomicU32::new(0),
@@ -151,6 +153,52 @@ async fn a_client_can_walk_through_and_see_a_theme() {
         // The clock is fixed, so the same request always draws the same picture.
         let (again, _) = client.call("studio_preview", look).await;
         assert!(picture(&again) == picture(&reply));
+    }
+    client.session.cancel().await.unwrap();
+}
+
+/// A picture that a person approved appears in a preview, and nothing else does.
+#[tokio::test]
+#[ignore = "needs Godot and an imported project"]
+async fn a_preview_shows_approved_pictures() {
+    let client = Client::start("pictures").await;
+    let assets = client.directory.join("assets");
+    fs::create_dir_all(&assets).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    fs::copy(
+        root.join("fixtures/art/orbit-art.webp"),
+        assets.join("box.webp"),
+    )
+    .unwrap();
+
+    let mut document = sample("themes/stadia.theme.json");
+    client.create("pictures").await;
+    let bound = json!([{"op": "set_document", "document": document}]);
+    let bound = client.apply("pictures", 0, bound).await;
+    let art = document["screens"][0]["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|node| node["id"] == "art")
+        .unwrap();
+    let art = art.as_object_mut().unwrap();
+    art.remove("bind");
+    art.insert("assetId".into(), "box".into());
+    let fixed = json!([{"op": "set_document", "document": document}]);
+    let fixed = client.apply("pictures", bound, fixed).await;
+
+    let look = |revision: u64, fixture: &str| {
+        json!({
+            "projectId": "pictures", "revision": revision, "fixture": fixture,
+            "screenId": "home", "width": 1280, "height": 720, "timeMs": 500
+        })
+    };
+    let (without, seen) = client.call("studio_preview", look(bound, "no-art")).await;
+    if has_pictures(&seen) {
+        let (with_library, _) = client.call("studio_preview", look(bound, "mixed")).await;
+        let (with_theme, _) = client.call("studio_preview", look(fixed, "no-art")).await;
+        assert!(picture(&without) != picture(&with_library), "library art");
+        assert!(picture(&without) != picture(&with_theme), "theme art");
     }
     client.session.cancel().await.unwrap();
 }

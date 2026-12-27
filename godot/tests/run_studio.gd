@@ -42,6 +42,7 @@ func _initialize() -> void:
 	await _check_trial()
 	await _check_group()
 	await _check_motion()
+	await _check_picture()
 	await _check_screen_names()
 	await _check_copy()
 	await _other.close()
@@ -263,6 +264,24 @@ func _check_motion() -> void:
 	await _picture("motion")
 	_studio.select("title")
 	_expect(not _studio._motion.editable, "text has no focus motion")
+
+
+func _check_picture() -> void:
+	_studio.select("art")
+	var root_path: String = ProjectSettings.globalize_path("res://").path_join("..")
+	await _studio.add_picture(root_path.path_join("fixtures/art/orbit-art.webp"))
+	await _settle()
+	_expect(_node("art").get("assetId") == "orbit-art", "the new picture is used")
+	_expect(not _node("art").has("bind"), "it replaces the binding")
+	while _studio.canvas.art.is_busy():
+		await process_frame
+	await _picture("picture")
+	var reply: Dictionary = await _studio.client.run("studio_validate", {
+		"projectId": "stadia", "revision": _studio.project.head, "fixture": "mixed"
+	})
+	_expect(reply["valid"], "the service approves it: %s" % [reply["issues"]])
+	await _studio.project.undo()
+	_expect(_node("art").has("bind"), "undo brings the binding back")
 
 
 func _check_screen_names() -> void:

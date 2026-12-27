@@ -163,7 +163,7 @@ Use `mixed` first. From the starting Play control, sending Down, OK, Down, OK, B
 | `no-edition` | Target a missing release | Explicit alternative choice |
 | `missing-artifact` | Inject an unavailable image into the fake event projection | Caption remains readable |
 
-`large-text` draws all text 1.3 times larger. The samples have no artwork yet and never use the network, so `no-art` and `offline` look like `mixed` for now.
+`large-text` draws all text 1.3 times larger. No sample ever uses the network, so `offline` looks like `mixed`. `timeMs` starts once every picture has loaded.
 
 Each simulated step lists its intents as an action and a work, such as `launch_selection steel-sky`. A simulation or preview of a screen other than the entry starts as if the viewer had just opened it. `timeMs` counts from that moment.
 

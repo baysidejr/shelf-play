@@ -488,7 +488,7 @@ impl Workspace {
         let mut issues = self.issues(Kind::Theme, &document)?;
         issues.truncate(MAX_ISSUES);
         let job = json!({
-            "document": document, "fixture": input.fixture, "screenId": input.screen_id,
+            "assets": self.assets, "document": document, "fixture": input.fixture, "screenId": input.screen_id,
             "width": input.width, "height": input.height, "timeMs": input.time_ms,
         });
         let (mut result, frame) = self.previewer.run(&job, true).await?;
@@ -507,7 +507,7 @@ impl Workspace {
             .theme(input.project_id, input.revision, &input.screen_id)
             .await?;
         let job = json!({
-            "document": document, "fixture": input.fixture, "screenId": input.screen_id,
+            "assets": self.assets, "document": document, "fixture": input.fixture, "screenId": input.screen_id,
             "inputs": input.inputs,
         });
         let (result, _) = self.previewer.run(&job, false).await?;

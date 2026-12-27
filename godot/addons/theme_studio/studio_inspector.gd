@@ -9,9 +9,14 @@ signal name_entered(id: String)
 signal started_here
 ## How to arrange the selected controls: an edge for `StudioKit.aligned`, `across` or `down`.
 signal arranged(how: String)
+## The designer wants to add a picture and use it here.
+signal picture_wanted
 
 const LABEL_WIDTH: float = 130.0
 const RECT_NAMES: Array[String] = ["X", "Y", "Width", "Height"]
+
+## Pictures that `assetId` may name.
+var assets: Array[String] = []
 
 var _source: Dictionary = {}
 ## What the current rows were built for. Rows stay in place while this is unchanged, so an edit
@@ -26,7 +31,7 @@ var _showing: bool = false
 ## `focusable` holds the IDs that a focus link may point to.
 func show_node(node: Dictionary, focusable: Array[String], is_initial: bool) -> void:
 	var items: Array = node.get("items", [])
-	if _keep([node["id"], node["kind"], node.keys(), items.size(), focusable, is_initial], node):
+	if _keep([node["id"], node["kind"], node.keys(), items.size(), focusable, is_initial, assets], node):
 		return
 	var kind: String = node["kind"]
 	var kit: Dictionary = StudioKit.KINDS[kind]
@@ -179,12 +184,18 @@ func _add_field(path: Array, field: Dictionary, offered: Array = []) -> void:
 			control = _check(path)
 		"color":
 			control = _color(path, required)
+		"id":
+			control = _choice(path, assets, true, false)
 		"enum":
 			var all: Array = MediaThemeCatalog.DATA["enums"][field["of"]]
 			control = _choice(path, all if offered.is_empty() else offered, not required)
 	var name_of: String = "/".join(path.map(str))
 	_editors[name_of] = control
-	_add_row(StudioKit.words(str(path[-1])), control, str(field["doc"]))
+	_add_row("Picture" if path == ["assetId"] else StudioKit.words(str(path[-1])), control,
+		str(field["doc"]))
+	if path == ["assetId"]:
+		add_child(_button("Add a picture…", "Copies a PNG, JPEG or WebP file into this workspace",
+			func() -> void: picture_wanted.emit()))
 
 
 func _add_arrangement(names: Dictionary[String, String]) -> void:

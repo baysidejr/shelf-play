@@ -1,0 +1,119 @@
+@tool
+class_name MediaArtCache
+extends RefCounted
+## Loads pictures by name, off the main thread, at the size they are drawn.
+##
+## A view asks for the picture it shows now, each time it draws. A late picture is therefore never
+## drawn in the wrong place: it only lands in the cache.
+
+## A picture is ready, or turned out to be unreadable.
+signal arrived
+
+## Pictures from the theme's package, and from the library.
+const THEME: String = "theme"
+const LIBRARY: String = "library"
+const EXTENSIONS: Array[String] = ["webp", "png", "jpg", "jpeg"]
+const MAX_BYTES: int = 128 * 1024 * 1024
+const MAX_PIXELS: int = 16 * 1024 * 1024
+## Older requests are for screens that the viewer has already left.
+const MAX_WAITING: int = 24
+
+var _directories: Dictionary[String, String]
+## Least recently used first. Unreadable pictures are kept as `null`, so they load only once.
+var _ready: Dictionary[String, Texture2D] = {}
+var _bytes: int = 0
+## Newest last.
+var _waiting: Array[Dictionary] = []
+var _loading: String = ""
+
+
+func _init(theme_directory: String, library_directory: String) -> void:
+	_directories = {THEME: theme_directory, LIBRARY: library_directory}
+
+
+## The picture cropped to `extent`, or `null` while it is loading and when there is none.
+func picture(source: String, id: String, extent: Vector2i) -> Texture2D:
+	if id.is_empty() or extent.x < 1 or extent.y < 1:
+		return null
+	var key: String = "%s/%s/%dx%d" % [source, id, extent.x, extent.y]
+	if _ready.has(key):
+		var found: Texture2D = _ready[key]
+		_ready.erase(key)
+		_ready[key] = found
+		return found
+	if key != _loading:
+		var waiting: int = _waiting.find_custom(
+			func(request: Dictionary) -> bool: return request["key"] == key)
+		if waiting >= 0:
+			_waiting.remove_at(waiting)
+		elif _waiting.size() >= MAX_WAITING:
+			_waiting.pop_front()
+		_waiting.append({"key": key, "source": source, "id": id, "extent": extent})
+		_next()
+	return null
+
+
+func is_busy() -> bool:
+	return not _loading.is_empty()
+
+
+## Loads one picture on a worker thread. A test can replace this to finish in another order.
+func _start(request: Dictionary) -> void:
+	WorkerThreadPool.add_task(func() -> void:
+		var directory: String = _directories[request["source"]]
+		var image: Image = _load(directory, str(request["id"]), request["extent"])
+		_finish.call_deferred(str(request["key"]), image))
+
+
+func _finish(key: String, image: Image) -> void:
+	var texture: Texture2D = null
+	if image != null:
+		texture = ImageTexture.create_from_image(image)
+		_bytes += image.get_data_size()
+	_ready[key] = texture
+	while _bytes > MAX_BYTES and _ready.size() > 1:
+		var oldest: String = _ready.keys()[0]
+		if _ready[oldest] != null:
+			var size: Vector2i = _ready[oldest].get_size()
+			_bytes -= size.x * size.y * 4
+		_ready.erase(oldest)
+	_loading = ""
+	_next()
+	arrived.emit()
+
+
+func _next() -> void:
+	if not _loading.is_empty() or _waiting.is_empty():
+		return
+	# The newest request is the one on screen.
+	var request: Dictionary = _waiting.pop_back()
+	_loading = request["key"]
+	_start(request)
+
+
+static func _load(directory: String, id: String, extent: Vector2i) -> Image:
+	for extension: String in EXTENSIONS:
+		var path: String = directory.path_join("%s.%s" % [id, extension])
+		if not FileAccess.file_exists(path):
+			continue
+		var image: Image = Image.new()
+		if image.load(path) != OK or image.is_empty():
+			return null
+		if image.get_width() * image.get_height() > MAX_PIXELS:
+			return null
+		return _cover(image, extent)
+	return null
+
+
+## Crops to the shape of `extent`, around the middle, and shrinks to it. Never enlarges.
+static func _cover(image: Image, extent: Vector2i) -> Image:
+	var size: Vector2 = image.get_size()
+	var zoom: float = maxf(extent.x / size.x, extent.y / size.y)
+	var crop: Vector2i = Vector2i((Vector2(extent) / zoom).round()).clamp(
+		Vector2i.ONE, image.get_size()
+	)
+	var result: Image = image.get_region(Rect2i((image.get_size() - crop) / 2, crop))
+	result.convert(Image.FORMAT_RGBA8)
+	if zoom < 1.0:
+		result.resize(extent.x, extent.y, Image.INTERPOLATE_LANCZOS)
+	return result

@@ -66,6 +66,9 @@ func _draw_cell(rect: Rect2, item: Dictionary, is_current: bool) -> void:
 	style.surface(self, rect, fill(style.card.lightened(0.12) if is_current else style.card),
 		radius())
 	var inner: Rect2 = rect.grow(-PADDING)
+	var art: Texture2D = picture(MediaArtCache.LIBRARY, str(item.get("art", "")), rect.size)
+	if art != null:
+		inner = _draw_art(rect, art, item)
 	var title_size: int = font_size(26 if rect.size.x > 320.0 else 22)
 	var badges: Array = item.get("badges", [])
 	var footer: float = 40.0 if not badges.is_empty() else 0.0
@@ -81,6 +84,21 @@ func _draw_cell(rect: Rect2, item: Dictionary, is_current: bool) -> void:
 		style.bold)
 	if not badges.is_empty():
 		_draw_badges(Rect2(inner.position.x, inner.end.y - 32.0, inner.size.x, 32.0), badges)
+
+
+## Covers the cell and returns the darkened part that the text goes in.
+func _draw_art(rect: Rect2, art: Texture2D, item: Dictionary) -> Rect2:
+	style.picture(self, rect, art, radius())
+	var text: float = style.bold.get_height(font_size(26 if rect.size.x > 320.0 else 22)) + 28.0
+	if not item.get("badges", []).is_empty():
+		text += 44.0
+	if not str(item.get("subtitle", "")).is_empty():
+		text += 36.0
+	var band: Rect2 = rect
+	band.position.y = maxf(rect.position.y, rect.end.y - text)
+	band.end.y = rect.end.y
+	style.surface(self, band, MediaThemeStyle.SCRIM, radius())
+	return band.grow_individual(-PADDING, -14.0, -PADDING, -14.0)
 
 
 func _draw_badges(rect: Rect2, badges: Array) -> void:

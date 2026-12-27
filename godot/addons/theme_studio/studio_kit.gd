@@ -20,7 +20,7 @@ const KINDS: Dictionary = {
 	"image": {
 		"title": "Image",
 		"start": {"rect": [640, 360, 640, 360], "preset": "cover", "bind": "selection.backdrop"},
-		"fields": ["bind", "preset", "radius"],
+		"fields": ["bind", "assetId", "preset", "radius"],
 		"preset": ["cover"],
 		"bind": ["selection.backdrop"],
 	},
@@ -152,6 +152,13 @@ static func free_id(base: String, taken: Array[String]) -> String:
 
 static func is_id(text: String) -> bool:
 	return RegEx.create_from_string("\\A[a-z][a-z0-9-]{0,63}\\z").search(text) != null
+
+
+## A valid ID made from any text, such as a file name.
+static func to_id(text: String) -> String:
+	var plain: String = RegEx.create_from_string("[^a-z0-9]+").sub(text.to_lower(), "-", true)
+	plain = RegEx.create_from_string("^[^a-z]+").sub(plain, "").left(64).trim_suffix("-")
+	return "picture" if plain.is_empty() else plain
 
 
 static func words(name: String) -> String:
