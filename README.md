@@ -57,7 +57,8 @@ AI that may only look, add `--grant read` to the end of the command.
 
 Choose **Export**, or ask your AI to. Studio opens every screen with each sample library first, and then
 packs the theme and its pictures into one `.mctheme` file in the workspace's `packages` folder.
-Installing one on a TV is not built yet.
+The code that checks and installs a package is in `crates/installer`. The TV app can't use it until the
+library service exists, which is the next milestone.
 
 ## Check your changes
 

@@ -26,6 +26,8 @@ var _bytes: int = 0
 ## Newest last.
 var _waiting: Array[Dictionary] = []
 var _loading: String = ""
+## The running load, or -1.
+var _task: int = -1
 
 
 func _init(theme_directory: String, library_directory: String) -> void:
@@ -60,10 +62,32 @@ func is_busy() -> bool:
 
 ## Loads one picture on a worker thread. A test can replace this to finish in another order.
 func _start(request: Dictionary) -> void:
-	WorkerThreadPool.add_task(func() -> void:
-		var directory: String = _directories[request["source"]]
+	# The theme can close during a load, so the task never touches the cache itself.
+	var cache: WeakRef = weakref(self)
+	var directory: String = _directories[request["source"]]
+	_task = WorkerThreadPool.add_task(func() -> void:
 		var image: Image = _load(directory, str(request["id"]), request["extent"])
-		_finish.call_deferred(str(request["key"]), image))
+		_deliver.bind(cache, str(request["key"]), image).call_deferred())
+
+
+static func _deliver(cache: WeakRef, key: String, image: Image) -> void:
+	var target: MediaArtCache = cache.get_ref()
+	if target != null:
+		target._wait()
+		target._finish(key, image)
+
+
+## Godot needs this once for each task, and must not shut down during one.
+func _wait() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+
+
+func _notification(what: int) -> void:
+	# Methods can't be called on an object that is going away.
+	if what == NOTIFICATION_PREDELETE and _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
 
 
 func _finish(key: String, image: Image) -> void:

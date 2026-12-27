@@ -1,6 +1,6 @@
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use imagesize::ImageType;
 use serde_json::Value;
@@ -8,11 +8,11 @@ use sha2::{Digest, Sha256};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, System, ZipWriter};
 
-use crate::PackageError;
 use crate::manifest::{Entry, Kind, MANIFEST, Manifest, required_capabilities};
+use crate::{PackageError, names};
 
 /// Also the limit for the manifest.
-const MAX_DOCUMENT_BYTES: usize = 1024 * 1024;
+pub(crate) const MAX_DOCUMENT_BYTES: usize = 1024 * 1024;
 const MAX_PIXELS: usize = 16 * 1024 * 1024;
 
 /// A picture to pack.
@@ -52,12 +52,12 @@ pub fn write(
         None,
     )];
     for asset in assets {
-        check_picture(asset)?;
-        files.push((entry(asset)?, Some(asset)));
+        let entry = entry(asset)?;
+        names::check(kind, &entry.path)?;
+        check_picture(&entry.path, &asset.path)?;
+        files.push((entry, Some(asset)));
     }
     files.sort_by(|(a, _), (b, _)| a.path.cmp(&b.path));
-    check_size(kind, files.iter().map(|(entry, _)| entry))?;
-
     let manifest = Manifest {
         kind,
         package_id: id.into(),
@@ -69,6 +69,7 @@ pub fn write(
         document: kind.document().into(),
         files: files.iter().map(|(entry, _)| entry.clone()).collect(),
     };
+    check_size(kind, &manifest.files)?;
     let listing = serde_json::to_vec_pretty(&manifest).map_err(std::io::Error::from)?;
     if listing.len() > MAX_DOCUMENT_BYTES {
         return Err(PackageError::refused(MANIFEST, "It is larger than 1 MiB."));
@@ -100,32 +101,33 @@ pub fn write(
     Ok(manifest)
 }
 
-fn check_picture(asset: &Asset) -> Result<(), PackageError> {
-    let expected = match asset.name.rsplit_once('.') {
+/// `name` is only for its extension and for messages.
+pub(crate) fn check_picture(name: &str, path: &Path) -> Result<(), PackageError> {
+    let expected = match name.rsplit_once('.') {
         Some((_, "png")) => ImageType::Png,
         Some((_, "jpg" | "jpeg")) => ImageType::Jpeg,
         Some((_, "webp")) => ImageType::Webp,
         _ => {
             let reason = "Only PNG, JPEG and WebP pictures can be packed.";
-            return Err(PackageError::refused(&asset.name, reason));
+            return Err(PackageError::refused(name, reason));
         }
     };
-    let mut reader = BufReader::new(File::open(&asset.path)?);
+    let mut reader = BufReader::new(File::open(path)?);
     if imagesize::reader_type(&mut reader).ok() != Some(expected) {
         let reason = "Its content is not the type of picture that its name says.";
-        return Err(PackageError::refused(&asset.name, reason));
+        return Err(PackageError::refused(name, reason));
     }
     reader.rewind()?;
     let size = imagesize::reader_size(reader)
-        .map_err(|_| PackageError::refused(&asset.name, "It is damaged."))?;
+        .map_err(|_| PackageError::refused(name, "It is damaged."))?;
     if size.width == 0 || size.height == 0 || size.width.saturating_mul(size.height) > MAX_PIXELS {
         let reason = "Pictures can have up to 16 megapixels.";
-        return Err(PackageError::refused(&asset.name, reason));
+        return Err(PackageError::refused(name, reason));
     }
     Ok(())
 }
 
-fn check_size<'a>(kind: Kind, files: impl Iterator<Item = &'a Entry>) -> Result<(), PackageError> {
+pub(crate) fn check_size(kind: Kind, files: &[Entry]) -> Result<(), PackageError> {
     // The manifest is a file too.
     let (mut count, mut total) = (1, 0_u64);
     for file in files {
@@ -162,7 +164,7 @@ pub fn digest(file: impl Read) -> std::io::Result<String> {
 }
 
 /// Returns the length and SHA-256 of what was copied.
-fn copy(mut from: impl Read, to: &mut impl Write) -> std::io::Result<(u64, String)> {
+pub(crate) fn copy(mut from: impl Read, to: &mut impl Write) -> std::io::Result<(u64, String)> {
     let mut hash = Sha256::new();
     let mut length = 0;
     let mut buffer = vec![0; 64 * 1024];
@@ -184,7 +186,6 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use std::io::Cursor;
-    use std::path::Path;
 
     use super::*;
 
@@ -270,7 +271,7 @@ mod tests {
         ] {
             let result = pack(&[art(name, file)]);
             assert!(
-                matches!(result, Err(PackageError::Refused { file, .. }) if file == name),
+                matches!(result, Err(PackageError::Refused { file, .. }) if file == format!("assets/{name}")),
                 "{name}"
             );
         }

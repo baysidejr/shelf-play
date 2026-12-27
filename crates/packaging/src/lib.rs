@@ -5,9 +5,12 @@
 //! gives the same bytes, on every system.
 
 mod manifest;
+mod names;
+mod read;
 mod write;
 
 pub use manifest::{Entry, Kind, MANIFEST, Manifest};
+pub use read::{Unpacked, unpack};
 pub use write::{Asset, digest, write};
 
 /// Why a package can't be made or trusted.
