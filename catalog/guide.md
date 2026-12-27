@@ -28,7 +28,9 @@ so every change names the revision it was based on. Nothing here can install a t
    `launch_selection steel-sky`. Nothing is started.
 8. Use `studio_preview` to see a screen. `timeMs` counts from when the screen opens, so 500 shows it
    at rest. Look at the picture. Check at least `mixed`, `empty`, `long-title` and `large-text`.
-9. When the person is happy with the design, `studio_export` packs that revision into one file in the
+9. To see a history, preview or simulate its own project on `home`, `details`, `history` or `event`.
+   It appears in the built-in theme, with its game selected.
+10. When the person is happy with the design, `studio_export` packs that revision into one file in the
    workspace. It refuses if anything is left to fix. It doesn't install the file, and neither can you.
 
 ## Layout
@@ -41,6 +43,14 @@ so every change names the revision it was based on. Nothing here can install a t
 - Actions open screens by ID: `home`, `games`, `movies`, `details`, `history` and `event`.
 - Text is either fixed with `label` or bound with `bind`.
 - `assetId` must come from the `assets` topic. A person adds files there. You can't.
+
+## Histories
+
+- An event needs a source for what it says. Cite pages you have read, and never invent a source, a
+  quotation or a date. If nobody knows the day, use a coarser `precision`, or `unknown` with a null date.
+- Text is plain. HTML tags are refused.
+- Keep the IDs of chapters and events when you reword or reorder them. Each viewer's place depends on
+  them.
 
 ## Report
 

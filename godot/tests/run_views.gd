@@ -91,7 +91,7 @@ class SlowArt:
 ## Pictures that arrive in the wrong order never end up under another title.
 func _check_late_pictures() -> void:
 	var view: MediaThemeView = MediaThemeView.new()
-	var art: SlowArt = SlowArt.new("", "")
+	var art: SlowArt = SlowArt.new([], [])
 	view.art = art
 	root.add_child(view)
 	view.open(_read("themes/stadia.theme.json"), _read("fixtures/projections/mixed.json"), true)
@@ -127,7 +127,7 @@ func _check_unreadable_pictures() -> void:
 	broken.close()
 	var good: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
 	good.save_png(directory.path_join("good.png"))
-	var art: MediaArtCache = MediaArtCache.new(directory, "")
+	var art: MediaArtCache = MediaArtCache.new([directory], [])
 	for id: String in ["missing", "broken", "good"]:
 		_expect(art.picture(MediaArtCache.THEME, id, Vector2i(32, 16)) == null, "%s waits" % id)
 	while art.is_busy():

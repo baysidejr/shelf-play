@@ -42,10 +42,19 @@ It opens Theme Studio in its own window. The same tools appear as a **Theme Stud
 `godot/` in the Godot editor. Your themes are saved outside the repository, in Godot's data folder for
 this project. To try it, follow [Build the Home screen](docs/build-home.md).
 
+### Write a game's history
+
+Open the **Stories** tab. Choose **New**, or **Import** to paste or open a history as JSON. Import says
+what to fix, field by field, before anything comes in. `stories/steel-story.json` is a complete example.
+
+The TV in the middle shows the event you are writing. **Compare** lists what changed between two saved
+revisions. Edits that aren't valid yet are kept as a draft, also after you close Studio. **Export** packs
+the history and its pictures into one `.mchistory` file.
+
 ### Let an AI design with you
 
 Choose **Connect AI** in Theme Studio and run the command it shows for Claude Code or Codex. Then ask
-your AI to create or change a theme, and give it the project's name. Its edits appear in Studio as it
+your AI to create or change a theme or a history, and give it the project's name. Its edits appear in Studio as it
 makes them, and Undo reverts them. It can walk through a theme with remote keys and look at pictures of
 it, always with a made-up library. It can't install a theme or start a game.
 

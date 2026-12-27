@@ -7,6 +7,7 @@ pub mod client;
 mod diff;
 mod document;
 mod error;
+mod import;
 mod package;
 mod preview;
 pub mod server;

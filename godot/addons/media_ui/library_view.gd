@@ -44,6 +44,11 @@ func is_empty() -> bool:
 	return _cards.is_empty()
 
 
+## A history can be shown for a game that the library does not have. It has a card but no details.
+func has_work(work: String) -> bool:
+	return _details.has(work)
+
+
 func title_of(work: String) -> String:
 	return _by_id[work]["title"] if _by_id.has(work) else ""
 

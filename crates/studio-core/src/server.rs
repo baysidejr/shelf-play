@@ -7,6 +7,7 @@
 //! | `POST /v1/tools/{tool}` | Run a tool. The body is its arguments and the reply is its result |
 //! | `GET /v1/projects` | List the projects for a project browser |
 //! | `GET /v1/assets` | List the approved assets |
+//! | `POST /v1/histories/check` | Check a history without saving it. The body holds its JSON as `text` |
 //! | `GET /v1/changes?after=N` | Wait for changes by any client |
 //!
 //! Every reply is JSON with an `ok` field. A refused tool call is still HTTP 200.
@@ -111,6 +112,7 @@ pub async fn serve(
         .route("/v1/tools/{tool}", post(run_tool))
         .route("/v1/projects", get(projects))
         .route("/v1/assets", get(assets))
+        .route("/v1/histories/check", post(check_history))
         .route("/v1/changes", get(changes))
         .fallback(async || refuse(StatusCode::NOT_FOUND, "NOT_FOUND", "There is nothing here."))
         .layer(DefaultBodyLimit::max(MAX_BODY))
@@ -249,6 +251,30 @@ async fn assets(State(service): State<Arc<Service>>, headers: HeaderMap) -> Resp
     match service.workspace.assets() {
         Ok(assets) => Json(json!({"ok": true, "assets": assets})).into_response(),
         Err(error) => envelope(StatusCode::OK, &error),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Import {
+    text: String,
+}
+
+async fn check_history(
+    State(service): State<Arc<Service>>,
+    headers: HeaderMap,
+    body: Result<Json<Import>, JsonRejection>,
+) -> Response {
+    if let Err(refusal) = service.reader(&headers) {
+        return refusal;
+    }
+    match body {
+        Ok(Json(import)) => {
+            let mut reply = json!(crate::import::check(&import.text));
+            reply["ok"] = true.into();
+            Json(reply).into_response()
+        }
+        Err(error) => bad_body(&error),
     }
 }
 

@@ -107,7 +107,7 @@ impl Projection {
                 .collect(),
             histories: stories
                 .iter()
-                .map(|story| (story.id.clone(), history(story)))
+                .map(|story| (story.id.clone(), HistoryView::new(story)))
                 .collect(),
             devices: fixture.devices,
             recent,
@@ -184,20 +184,22 @@ fn next(library: &Library, order: &[&Id], current: &Id) -> Option<Id> {
         .map(|id| (*id).clone())
 }
 
-fn history(story: &Story) -> HistoryView {
-    HistoryView {
-        title: story.title.clone(),
-        introduction: story.introduction.clone(),
-        chapters: story.chapters.clone(),
-        event_count: story.events().count(),
-        highlights: story
-            .highlights()
-            .into_iter()
-            .map(|event| Highlight {
-                event_id: event.id.clone(),
-                title: event.title.clone(),
-                display_date: event.display_date.clone(),
-            })
-            .collect(),
+impl HistoryView {
+    pub fn new(story: &Story) -> Self {
+        Self {
+            title: story.title.clone(),
+            introduction: story.introduction.clone(),
+            chapters: story.chapters.clone(),
+            event_count: story.events().count(),
+            highlights: story
+                .highlights()
+                .into_iter()
+                .map(|event| Highlight {
+                    event_id: event.id.clone(),
+                    title: event.title.clone(),
+                    display_date: event.display_date.clone(),
+                })
+                .collect(),
+        }
     }
 }

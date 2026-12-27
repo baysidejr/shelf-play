@@ -46,9 +46,15 @@ func open(
 
 
 ## Opens the theme on a sample library, with the display settings that the sample stands for.
-func open_sample(theme: Dictionary, name_of: String) -> Array[Dictionary]:
+## `history` replaces the sample's own. See `with_history`.
+func open_sample(
+	theme: Dictionary, name_of: String, history: Dictionary = {}
+) -> Array[Dictionary]:
 	var text_scale: float = LARGE_TEXT if name_of == "large-text" else 1.0
-	return open(theme, sample(name_of), name_of == "reduced-motion", text_scale)
+	var projection: Dictionary = sample(name_of)
+	if not history.is_empty() and name_of != "no-story":
+		projection = with_history(projection, name_of, history)
+	return open(theme, projection, name_of == "reduced-motion", text_scale)
 
 
 ## The samples live beside the Godot project, so this runs from a source checkout.
@@ -58,14 +64,52 @@ static func sample(name_of: String) -> Dictionary:
 	return JSON.parse_string(FileAccess.get_file_as_string(file))
 
 
+## Puts a draft into a sample library and selects its game. `history` has the draft's `id`, its
+## `workId`, and `view`, which is what the TV gets.
+static func with_history(
+	projection: Dictionary, name_of: String, history: Dictionary
+) -> Dictionary:
+	var result: Dictionary = projection.duplicate(true)
+	var view: Dictionary = history["view"].duplicate(true)
+	for chapter: Dictionary in view["chapters"]:
+		for event: Dictionary in chapter["events"]:
+			_spoil(event, name_of)
+	result["histories"] = {history["id"]: view}
+	var work: String = history["workId"]
+	var known: bool = false
+	for card: Dictionary in result["cards"]:
+		card["historyId"] = history["id"] if card["id"] == work else null
+		known = known or card["id"] == work
+	if not known:
+		result["cards"].append({
+			"id": work, "kind": "game", "title": work.capitalize(), "providers": [],
+			"available": false, "artId": null, "historyId": history["id"],
+		})
+	result["recent"].erase(work)
+	result["recent"].push_front(work)
+	result["selection"] = work
+	return result
+
+
+## Two samples stand for something that is missing.
+static func _spoil(event: Dictionary, name_of: String) -> void:
+	if name_of == "no-edition" and event.has("playWorkId"):
+		event["editionId"] = "missing-edition"
+	elif name_of == "missing-artifact":
+		for artifact: Dictionary in event["artifacts"]:
+			artifact["assetId"] = "missing-image"
+
+
 ## Pictures for the samples, and for a theme whose own pictures are in `assets`.
 static func sample_art(assets: String) -> MediaArtCache:
 	var root: String = ProjectSettings.globalize_path("res://").path_join("..")
-	return MediaArtCache.new(assets, root.path_join("fixtures/art"))
+	var samples: String = root.path_join("fixtures/art")
+	# A draft history also uses pictures from `assets`.
+	return MediaArtCache.new([assets], [samples, assets])
 
 
-func start_on(screen: String) -> void:
-	navigator.start_on(screen)
+func start_on(screen: String, event: String = "") -> void:
+	navigator.start_on(screen, event)
 	_update()
 
 
