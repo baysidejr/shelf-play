@@ -6,6 +6,7 @@
 //! | `DELETE /v1/session` | End that session |
 //! | `POST /v1/tools/{tool}` | Run a tool. The body is its arguments and the reply is its result |
 //! | `GET /v1/projects` | List the projects for a project browser |
+//! | `GET /v1/assets` | List the approved assets |
 //! | `GET /v1/changes?after=N` | Wait for changes by any client |
 //!
 //! Every reply is JSON with an `ok` field. A refused tool call is still HTTP 200.
@@ -109,6 +110,7 @@ pub async fn serve(
         .route("/v1/session", post(start_session).delete(end_session))
         .route("/v1/tools/{tool}", post(run_tool))
         .route("/v1/projects", get(projects))
+        .route("/v1/assets", get(assets))
         .route("/v1/changes", get(changes))
         .fallback(async || refuse(StatusCode::NOT_FOUND, "NOT_FOUND", "There is nothing here."))
         .layer(DefaultBodyLimit::max(MAX_BODY))
@@ -240,6 +242,16 @@ async fn projects(State(service): State<Arc<Service>>, headers: HeaderMap) -> Re
     }
 }
 
+async fn assets(State(service): State<Arc<Service>>, headers: HeaderMap) -> Response {
+    if let Err(refusal) = service.reader(&headers) {
+        return refusal;
+    }
+    match service.workspace.assets() {
+        Ok(assets) => Json(json!({"ok": true, "assets": assets})).into_response(),
+        Err(error) => envelope(StatusCode::OK, &error),
+    }
+}
+
 async fn changes(
     State(service): State<Arc<Service>>,
     headers: HeaderMap,
@@ -272,7 +284,7 @@ impl Service {
         if caller.grants.contains(&crate::Grant::Read) {
             return Ok(());
         }
-        let error = StudioError::new("NOT_GRANTED", "This needs the read grant.");
+        let error = StudioError::new("FORBIDDEN", "This needs the read grant.");
         Err(envelope(StatusCode::OK, &error))
     }
 }

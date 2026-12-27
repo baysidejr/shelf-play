@@ -34,6 +34,24 @@ pub enum Code {
     UnsupportedProperty,
 }
 
+impl Code {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::BadReference => "BAD_REFERENCE",
+            Self::DuplicateId => "DUPLICATE_ID",
+            Self::FocusUnreachable => "FOCUS_UNREACHABLE",
+            Self::InvalidValue => "INVALID_VALUE",
+            Self::MissingProperty => "MISSING_PROPERTY",
+            Self::OutOfBounds => "OUT_OF_BOUNDS",
+            Self::UnknownAction => "UNKNOWN_ACTION",
+            Self::UnknownBinding => "UNKNOWN_BINDING",
+            Self::UnknownComponent => "UNKNOWN_COMPONENT",
+            Self::UnknownProperty => "UNKNOWN_PROPERTY",
+            Self::UnsupportedProperty => "UNSUPPORTED_PROPERTY",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {

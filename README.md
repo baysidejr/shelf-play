@@ -40,6 +40,16 @@ It opens Theme Studio in its own window. The same tools appear as a **Theme Stud
 `godot/` in the Godot editor. Your themes are saved outside the repository, in Godot's data folder for
 this project. To try it, follow [Build the Home screen](docs/build-home.md).
 
+### Let an AI design with you
+
+Choose **Connect AI** in Theme Studio and run the command it shows for Claude Code or Codex. Then ask
+your AI to create or change a theme, and give it the project's name. Its edits appear in Studio as it
+makes them, and Undo reverts them. It can't install a theme or start a game.
+
+To let it use your own pictures, put PNG, JPEG or WebP files in the workspace's `assets` folder. Name
+them like `box-art.png`, with lower-case letters, digits and hyphens. For an AI that may only look,
+add `--grant read` to the end of the command.
+
 ## Check your changes
 
 Install [Rust](https://rustup.rs), then run this from the repository. On Windows, use Git Bash.
@@ -77,6 +87,7 @@ cases in `fixtures/conformance/navigation-cases.json`.
 | `crates/contracts` | What screens receive, and the fixtures that stand in for a real library |
 | `crates/theme-model` | Theme documents and their validation |
 | `crates/studio-core` | The authoring service that Theme Studio and AI clients edit projects through |
+| `crates/theme-mcp` | The MCP server that connects AI clients to the authoring service |
 | `crates/contract-gen` | The generator |
 | `crates/toolchain-check` | Proof that the pinned SQLx and MCP SDK versions work |
 | `godot/addons/media_ui` | Draws a theme and moves focus. The TV app and Theme Studio share it |

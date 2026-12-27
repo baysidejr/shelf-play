@@ -1,0 +1,21 @@
+[package]
+name = "theme-mcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rmcp = { workspace = true, features = ["server", "transport-io"] }
+serde_json.workspace = true
+studio-core = { path = "../studio-core" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
+
+[dev-dependencies]
+jsonschema.workspace = true
+rmcp = { workspace = true, features = ["client", "transport-child-process"] }
+tokio = { workspace = true, features = ["process"] }

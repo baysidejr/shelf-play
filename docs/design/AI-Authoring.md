@@ -1,7 +1,7 @@
 # Theme Studio · Authoring guide for AI clients
 
-**Target contract v1 · Design stage**  
-This guide defines the desired behavior of the future MCP server. The examples are inputs to test against once a server exists. The kit includes no binary, live endpoint, real hardware integration or deployment command.
+**Target contract v1**  
+The server is `crates/theme-mcp`. It serves describe, create, read, apply, diff, validate and revert. `studio_preview`, `studio_simulate` and `studio_export` are not built yet, so it doesn't list them. The parts of this guide that use them describe the target.
 
 ## Give your assistant this brief
 
@@ -11,17 +11,19 @@ When modifying an existing project, replace the creation instruction with “Rea
 
 ## Connection and discovery
 
-Once the bridge is built and trusted, the local client starts it as a child process. The host configures the workspace. Example for a future Codex CLI installation on a Unix-like system, using illustrative absolute paths that must resolve on that machine.
+The local client starts the server as a child process. **Connect AI** in Theme Studio shows these commands with the right paths filled in. Add `--grant read` to stop a client from editing.
 
 ```sh
+claude mcp add --scope user theme-studio -- /opt/media-center/theme-mcp --workspace /home/designer/MediaDrafts
 codex mcp add theme-studio -- /opt/media-center/theme-mcp --workspace /home/designer/MediaDrafts
-codex mcp list
 ```
+
+The server's tests run full tool sessions with the official Rust SDK client, on both protocol 2026-07-28 and the older `initialize` handshake. Claude Code 2.1.358 connects to it. No session has been run from Codex yet.
 
 Windows clients use the equivalent installed executable and owner-approved workspace. The CLI registration is local to that client. It does not connect a remote web session automatically. See [Codex MCP configuration](https://developers.openai.com/codex/mcp/), [MCP transport](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) and [MCP tool semantics](https://modelcontextprotocol.io/specification/2026-07-28/server/tools).
 
 1. Let the client handle protocol negotiation, metadata and JSON-RPC IDs. Discover tools and optional resources. Read `studio://guide/start` or request `studio_describe` with `{"topic":"start"}`. The server's advertised schema governs the actual session.
-2. Fetch `capabilities`, `components`, `actions`, `fixtures` and the applicable `theme-schema` or `history-schema`. Verify supported versions. Use tools-only discovery if the client has no resource picker.
+2. Fetch `capabilities`, `components`, `actions`, `fixtures`, `assets` and the applicable `theme-schema` or `history-schema`. Verify supported versions. Use tools-only discovery if the client has no resource picker.
 3. Create a draft with a fresh ID or read a named existing project. A zero revision's document is null until the first complete `set_document`. Revision numbers are independent of schema version and exported package version.
 4. Work on one explicit project and revision at a time. A standalone example under `themes/` or `stories/` is an input document. Calling an MCP tool takes a `name` and `arguments` object. Do not paste the full catalog as arguments.
 5. Use `studio_validate` before any render. Fix structural errors first, then export blockers. Test at least one normal and one empty or degraded state. Always inspect the resulting diff against the user's request.
@@ -164,6 +166,8 @@ Use `mixed` first. From the starting Play control, sending Down, OK, Down, OK, B
 Simulation and validation run without graphics. For pixels, use a real Godot renderer with fixed fixture time. Wait for asset readiness and `RenderingServer.frame_post_draw`, then read the viewport. Compare focus geometry first and use reviewed reference images per renderer and font version. Never assert a screenshot passed from a semantic trace alone.
 
 ## Error handling and handoff
+
+A failed tool call has one of the codes in `studio_describe` topic `errors`. When that is `INVALID_DOCUMENT`, each issue's message starts with its own code, such as `OUT_OF_BOUNDS:`.
 
 | Code | Recovery |
 |---|---|

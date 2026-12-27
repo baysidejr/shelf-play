@@ -259,7 +259,7 @@ async fn refuses_reused_ids_and_missing_grants() {
     let reused = put(1, "write", &node(&theme, "play"));
     assert_eq!(
         code(editor.call("studio_apply", &reused).await),
-        "OPERATION_REUSED"
+        "KEY_REUSED"
     );
     let again = json!({"projectId": "stadia", "kind": "history", "operationId": "again"});
     assert_eq!(
@@ -296,10 +296,7 @@ async fn refuses_reused_ids_and_missing_grants() {
     let reader = client(&directory, "viewer", &[Grant::Read]).await;
     assert_eq!(head(&reader).await["revision"], 1);
     let edit = put(1, "denied", &node(&theme, "play"));
-    assert_eq!(
-        code(reader.call("studio_apply", &edit).await),
-        "NOT_GRANTED"
-    );
+    assert_eq!(code(reader.call("studio_apply", &edit).await), "FORBIDDEN");
 }
 
 #[tokio::test]
@@ -418,6 +415,7 @@ async fn replies_match_the_published_schemas() {
         "studio_read",
         "studio_apply",
         "studio_diff",
+        "studio_validate",
         "studio_revert",
     ];
     let mut last = Value::Null;
@@ -444,4 +442,43 @@ async fn replies_match_the_published_schemas() {
     let mut reply = json!(stale.unwrap_err());
     reply["ok"] = false.into();
     check("studio_apply", &reply);
+}
+
+#[tokio::test]
+async fn validation_reports_what_blocks_an_export() {
+    let directory = workspace("validate");
+    fs::create_dir_all(directory.join("assets")).unwrap();
+    for name in ["shelf-art.png", "Not An ID.png", "script.sh"] {
+        fs::write(directory.join("assets").join(name), "bytes").unwrap();
+    }
+    let client = client(&directory, "assistant", EDIT).await;
+    let assets = client.assets().await.unwrap();
+    assert_eq!(assets.len(), 1);
+    assert_eq!(
+        (assets[0].asset_id.as_str(), assets[0].bytes),
+        ("shelf-art", 5)
+    );
+
+    let validate = async |revision: u32| {
+        let request = json!({"projectId": "stadia", "revision": revision, "fixture": "mixed"});
+        client.call("studio_validate", &request).await.unwrap()
+    };
+    start_stadia(&client).await;
+    assert_eq!(validate(0).await["valid"], false);
+    assert_eq!(validate(1).await["valid"], true);
+
+    let mut art = node(&head(&client).await["document"], "art");
+    art.as_object_mut().unwrap().remove("bind");
+    for (base, id, valid) in [(1, "shelf-art", true), (2, "lost-art", false)] {
+        art["assetId"] = id.into();
+        client
+            .call("studio_apply", &put(base, id, &art))
+            .await
+            .unwrap();
+        assert_eq!(validate(base + 1).await["valid"], valid, "{id}");
+    }
+    assert_eq!(
+        validate(3).await["issues"][0]["path"],
+        "/screens/0/nodes/1/assetId"
+    );
 }

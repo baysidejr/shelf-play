@@ -1,5 +1,5 @@
 use std::fs::{File, TryLockError};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::de::DeserializeOwned;
@@ -12,7 +12,7 @@ use tokio::sync::{Mutex, watch};
 use crate::change::Change;
 use crate::diff::{Difference, changed_ids, diff};
 use crate::document::{Kind, digest, has_errors, normalize};
-use crate::{Problem, StudioError};
+use crate::{Asset, Problem, StudioError, assets};
 
 const MAX_CHANGES: usize = 64;
 const MAX_REVISION: u32 = i32::MAX as u32;
@@ -115,6 +115,24 @@ struct Compare {
     to_revision: u32,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Validate {
+    project_id: String,
+    revision: u32,
+    #[serde(rename = "fixture")]
+    _fixture: theme_model::Fixture,
+}
+
+/// Whether a revision could be exported, and what stands in the way.
+#[derive(Serialize)]
+struct Report {
+    #[serde(flatten)]
+    saved: Saved,
+    valid: bool,
+    issues: Vec<Problem>,
+}
+
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Direction {
@@ -135,6 +153,7 @@ struct Revert {
 pub struct Workspace {
     db: Mutex<SqliteConnection>,
     latest: watch::Sender<i64>,
+    assets: PathBuf,
     _lock: File,
 }
 
@@ -208,6 +227,7 @@ impl Workspace {
         Ok(Self {
             db: Mutex::new(db),
             latest: watch::Sender::new(latest),
+            assets: directory.join("assets"),
             _lock: lock,
         })
     }
@@ -215,7 +235,7 @@ impl Workspace {
     /// Runs one authoring tool. Every editor goes through here.
     pub async fn call(&self, caller: &Caller, tool: &str, arguments: Value) -> Result<Value> {
         let needed = match tool {
-            "studio_read" | "studio_diff" => Grant::Read,
+            "studio_read" | "studio_diff" | "studio_validate" => Grant::Read,
             "studio_create" | "studio_apply" | "studio_revert" => Grant::Edit,
             _ => {
                 let message = format!("The authoring service has no tool named {tool:?}.");
@@ -224,7 +244,7 @@ impl Workspace {
         };
         if !caller.grants.contains(&needed) {
             let message = format!("{tool} needs a grant that this client was not given.");
-            return Err(StudioError::new("NOT_GRANTED", message));
+            return Err(StudioError::new("FORBIDDEN", message));
         }
         let request = normalize(arguments.clone()).to_string();
         let caller = &caller.name;
@@ -235,6 +255,7 @@ impl Workspace {
                 let changes = self.compare(parse(arguments)?).await?;
                 reply(json!({ "changes": changes }))
             }
+            "studio_validate" => reply(self.validate(parse(arguments)?).await?),
             "studio_apply" => reply(self.apply(caller, &request, parse(arguments)?).await?),
             _ => reply(self.revert(caller, &request, parse(arguments)?).await?),
         }
@@ -285,6 +306,17 @@ impl Workspace {
                 })
             })
             .collect()
+    }
+
+    /// The files that a person has approved for use in themes.
+    pub fn assets(&self) -> Result<Vec<Asset>> {
+        assets::list(&self.assets).map_err(|error| {
+            eprintln!("studio-core: the assets directory is unreadable: {error}");
+            StudioError {
+                retryable: true,
+                ..StudioError::new("STORAGE_FAILED", "The approved assets could not be listed.")
+            }
+        })
     }
 
     /// Where to start listening from.
@@ -358,6 +390,34 @@ impl Workspace {
         let from = load(&mut db, &input.project_id, input.from_revision).await?;
         let to = load(&mut db, &input.project_id, input.to_revision).await?;
         Ok(diff(kind, &from.document, &to.document))
+    }
+
+    async fn validate(&self, input: Validate) -> Result<Report> {
+        let mut db = self.db.lock().await;
+        let (kind, _) = project(&mut db, &input.project_id).await?;
+        let stored = load(&mut db, &input.project_id, input.revision).await?;
+        drop(db);
+        let mut issues = if stored.document.is_null() {
+            vec![Problem::error(
+                "",
+                "This project has no document yet.",
+                "Send a complete document with set_document.",
+            )]
+        } else {
+            let mut issues = kind.problems(&stored.document);
+            issues.extend(assets::missing(&stored.document, &self.assets()?));
+            issues
+        };
+        issues.truncate(256);
+        Ok(Report {
+            saved: Saved {
+                project_id: input.project_id,
+                revision: input.revision,
+                digest: stored.digest,
+            },
+            valid: issues.is_empty(),
+            issues,
+        })
     }
 
     async fn apply(&self, caller: &str, request: &str, input: Apply) -> Result<Applied> {
@@ -623,7 +683,7 @@ async fn receipt<T: DeserializeOwned>(
         (row.try_get("tool")?, row.try_get("request")?);
     if first_tool != tool || first_request != request {
         return Err(StudioError::new(
-            "OPERATION_REUSED",
+            "KEY_REUSED",
             format!("{operation:?} already named a different request. Choose a new operation ID."),
         ));
     }
