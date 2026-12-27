@@ -43,6 +43,7 @@ func _initialize() -> void:
 	await _check_group()
 	await _check_motion()
 	await _check_picture()
+	await _check_export()
 	await _check_screen_names()
 	await _check_copy()
 	await _other.close()
@@ -282,6 +283,24 @@ func _check_picture() -> void:
 	_expect(reply["valid"], "the service approves it: %s" % [reply["issues"]])
 	await _studio.project.undo()
 	_expect(_node("art").has("bind"), "undo brings the binding back")
+
+
+func _check_export() -> void:
+	_studio.select("art")
+	_studio._set_on_node("art", ["assetId"], "orbit-art")
+	await _settle()
+	var path: String = await _studio.export_package()
+	_expect(path.get_file() == "stadia-%d.mctheme" % _studio.project.head, "it is named: " + path)
+	var package: ZIPReader = ZIPReader.new()
+	_expect(package.open(path) == OK, "Godot can open the package")
+	_expect(package.get_files() == PackedStringArray(
+		["manifest.json", "assets/orbit-art.webp", "theme.json"]), "it holds only what is used")
+	var packed: Dictionary = JSON.parse_string(package.read_file("theme.json").get_string_from_utf8())
+	# Parsing turns every number into a float, so do that to both.
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(_studio.project.document))
+	_expect(packed == saved, "it holds the saved theme")
+	package.close()
+	await _studio.project.undo()
 
 
 func _check_screen_names() -> void:

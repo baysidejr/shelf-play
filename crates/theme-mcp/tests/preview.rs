@@ -157,6 +157,52 @@ async fn a_client_can_walk_through_and_see_a_theme() {
     client.session.cancel().await.unwrap();
 }
 
+#[tokio::test]
+#[ignore = "needs Godot and an imported project"]
+async fn a_theme_exports_once_every_sample_works() {
+    let client = Client::start("export").await;
+    let assets = client.directory.join("assets");
+    fs::create_dir_all(&assets).unwrap();
+    let mut document = sample("themes/stadia.theme.json");
+    client.create("stadia").await;
+    let write = json!([{"op": "set_document", "document": document}]);
+    let good = client.apply("stadia", 0, write).await;
+    let export = |revision: u64, operation: &str| {
+        json!({
+            "projectId": "stadia", "revision": revision, "operationId": operation
+        })
+    };
+    let done = client.ok("studio_export", export(good, "pack")).await;
+    assert_eq!(done["packageId"], "stadia");
+    let package = client.directory.join("packages/stadia-1.mctheme");
+    let first = fs::read(&package).unwrap();
+    client.ok("studio_export", export(good, "again")).await;
+    assert!(fs::read(&package).unwrap() == first);
+
+    // Play is disabled when there is nothing to play, so an empty library leaves no way in.
+    let home = &mut document["screens"][0];
+    home["initial"] = "play".into();
+    home["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|node| node["id"] == "play");
+    home["nodes"][0].as_object_mut().unwrap().remove("nav");
+    let write = json!([{"op": "set_document", "document": document}]);
+    let stuck = client.apply("stadia", good, write).await;
+    let (_, refused) = client.call("studio_export", export(stuck, "stuck")).await;
+    assert_eq!(refused["code"], "PACKAGE_INVALID", "{refused}");
+    assert_eq!(refused["issues"][0]["path"], "/screens/0");
+    assert!(
+        refused["issues"][0]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with("NO_FOCUS")
+    );
+    let left = fs::read_dir(client.directory.join("packages")).unwrap();
+    assert_eq!(left.count(), 1, "nothing else was written");
+    client.session.cancel().await.unwrap();
+}
+
 /// A picture that a person approved appears in a preview, and nothing else does.
 #[tokio::test]
 #[ignore = "needs Godot and an imported project"]

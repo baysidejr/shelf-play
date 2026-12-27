@@ -444,6 +444,57 @@ async fn replies_match_the_published_schemas() {
     check("studio_apply", &reply);
 }
 
+/// AC-17. Theme exports also run the samples, so `theme-mcp/tests/preview.rs` covers those.
+#[tokio::test]
+async fn two_workspaces_export_the_same_history() {
+    let everything = &[Grant::Read, Grant::Edit, Grant::Export];
+    let mut replies = vec![];
+    let mut packages = vec![];
+    for name in ["export-here", "export-there"] {
+        let directory = workspace(name);
+        let client = client(&directory, "assistant", everything).await;
+        for call in sample("fixtures/mcp/story.mcp-calls.json")
+            .as_array()
+            .unwrap()
+        {
+            let tool = call["name"].as_str().unwrap();
+            if ["studio_create", "studio_apply", "studio_export"].contains(&tool) {
+                let reply = client.call(tool, &call["arguments"]).await.unwrap();
+                if tool == "studio_export" {
+                    let again = client.call(tool, &call["arguments"]).await.unwrap();
+                    assert_eq!(again, reply, "a retry changes nothing");
+                    replies.push(reply);
+                }
+            }
+        }
+        let read = json!({"projectId": "steel-story"});
+        let read = client.call("studio_read", &read).await.unwrap();
+        assert_eq!(read["revision"], 1, "an export is not an edit");
+        let package = directory.join("packages/steel-story-1.mchistory");
+        packages.push(fs::read(package).unwrap());
+
+        let reuse = json!({
+            "projectId": "steel-story", "revision": 0, "operationId": "pack-story"
+        });
+        assert_eq!(
+            code(client.call("studio_export", &reuse).await),
+            "KEY_REUSED"
+        );
+        let blank = json!({"projectId": "steel-story", "revision": 0, "operationId": "blank"});
+        let refused = client.call("studio_export", &blank).await.unwrap_err();
+        assert_eq!(refused.code, "PACKAGE_INVALID");
+        assert_eq!(refused.issues.len(), 1);
+    }
+    assert!(packages[0] == packages[1]);
+    assert_eq!(replies[0], replies[1]);
+    // If only one system disagrees, something about that system got in. A change to the story, the
+    // manifest or the exporter version changes this for all of them.
+    assert_eq!(
+        replies[0]["packageDigest"],
+        "106ff1d0e3e41dd03cf2e22db566f7a33b45690b620f3d2369f4cbd741ef0299"
+    );
+}
+
 #[tokio::test]
 async fn validation_reports_what_blocks_an_export() {
     let directory = workspace("validate");

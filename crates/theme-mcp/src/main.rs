@@ -1,4 +1,6 @@
-//! `theme-mcp --workspace <directory> [--grant read|edit]`
+//! `theme-mcp --workspace <directory> [--grant read|edit|export]`
+//!
+//! Each grant includes the ones before it. `export` is the default.
 //!
 //! A local MCP client starts this program and talks to it over stdin and stdout. It passes tool
 //! calls to the authoring service that Theme Studio also uses.
@@ -18,7 +20,7 @@ use crate::bridge::Bridge;
 #[tokio::main]
 async fn main() -> ExitCode {
     let Some((workspace, grants)) = options() else {
-        eprintln!("Usage: theme-mcp --workspace <directory> [--grant read|edit]");
+        eprintln!("Usage: theme-mcp --workspace <directory> [--grant read|edit|export]");
         return ExitCode::from(2);
     };
     if !workspace.is_dir() {
@@ -41,14 +43,15 @@ async fn main() -> ExitCode {
 
 fn options() -> Option<(PathBuf, Vec<Grant>)> {
     let mut workspace = None;
-    let mut grants = vec![Grant::Read, Grant::Edit];
+    let mut grants = vec![Grant::Read, Grant::Edit, Grant::Export];
     let mut arguments = std::env::args_os().skip(1);
     while let Some(name) = arguments.next() {
         let value = arguments.next()?;
         match (name.to_str()?, value.to_str()) {
             ("--workspace", _) => workspace = Some(value.into()),
             ("--grant", Some("read")) => grants = vec![Grant::Read],
-            ("--grant", Some("edit")) => {}
+            ("--grant", Some("edit")) => grants = vec![Grant::Read, Grant::Edit],
+            ("--grant", Some("export")) => {}
             _ => return None,
         }
     }

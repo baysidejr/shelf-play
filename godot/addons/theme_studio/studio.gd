@@ -36,6 +36,7 @@ var _message: Label = Label.new()
 var _undo: Button
 var _redo: Button
 var _try: Button
+var _export: Button
 var _motion: HSlider = HSlider.new()
 var _copy: Button
 var _stage: Control = Control.new()
@@ -119,6 +120,25 @@ func copy_project(id: String) -> void:
 	await open_project(id)
 
 
+## Packs the saved theme into one file and returns its path, or nothing if something is left to fix.
+func export_package() -> String:
+	if not project.is_saved():
+		_say("Fix the problems listed below first.")
+		return ""
+	var revision: int = project.head
+	_say("Trying every sample library…")
+	var reply: Dictionary = await client.run("studio_export", {
+		"projectId": project.id, "revision": revision, "operationId": StudioProject._operation()
+	})
+	if not reply["ok"]:
+		var issues: Array = reply["issues"]
+		_say(reply["message"] if issues.is_empty() else str(issues[0]["message"]))
+		return ""
+	var file: String = "%s-%d.mctheme" % [reply["packageId"], revision]
+	_say("Exported %s. Nothing is installed yet." % file)
+	return client.packages_directory().path_join(file)
+
+
 func open_project(id: String) -> void:
 	stop_trying()
 	if project != null:
@@ -136,6 +156,7 @@ func open_project(id: String) -> void:
 		_copy.disabled = false
 		_redo.disabled = false
 		_try.disabled = false
+		_export.disabled = false
 		await _list_projects()
 
 
@@ -673,6 +694,13 @@ func _build_toolbar() -> void:
 	links.button_pressed = true
 	links.toggled.connect(func(on: bool) -> void: canvas.show_links = on)
 	bar.add_child(links)
+	_export = _button("Export", "Pack this theme into one file to install on a TV", func() -> void:
+		_export.disabled = true
+		var path: String = await export_package()
+		_export.disabled = false
+		if not path.is_empty():
+			OS.shell_show_in_file_manager(path))
+	bar.add_child(_export)
 	bar.add_child(_button("Connect AI", "Let an AI client edit these themes with you", _show_ai_setup))
 	_message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_message.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

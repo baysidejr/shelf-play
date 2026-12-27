@@ -28,6 +28,8 @@ so every change names the revision it was based on. Nothing here can install a t
    `launch_selection steel-sky`. Nothing is started.
 8. Use `studio_preview` to see a screen. `timeMs` counts from when the screen opens, so 500 shows it
    at rest. Look at the picture. Check at least `mixed`, `empty`, `long-title` and `large-text`.
+9. When the person is happy with the design, `studio_export` packs that revision into one file in the
+   workspace. It refuses if anything is left to fix. It doesn't install the file, and neither can you.
 
 ## Layout
 

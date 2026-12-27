@@ -50,8 +50,14 @@ makes them, and Undo reverts them. It can walk through a theme with remote keys 
 it, always with a made-up library. It can't install a theme or start a game.
 
 It may use the pictures that you add in Theme Studio: select an Image and choose **Add a picture**. That
-copies the file into the workspace's `assets` folder, which holds everything a theme may name. For an AI that may only look,
-add `--grant read` to the end of the command.
+copies the file into the workspace's `assets` folder, which holds everything a theme may name. For an
+AI that may only look, add `--grant read` to the end of the command.
+
+### Export a theme
+
+Choose **Export**, or ask your AI to. Studio opens every screen with each sample library first, and then
+packs the theme and its pictures into one `.mctheme` file in the workspace's `packages` folder.
+Installing one on a TV is not built yet.
 
 ## Check your changes
 

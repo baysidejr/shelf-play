@@ -70,7 +70,7 @@ fn content(result: &CallToolResult) -> &Value {
     result.structured_content.as_ref().unwrap()
 }
 
-/// The kit's worked example, without the export that doesn't exist yet.
+/// The kit's worked example, by a client that may not export. `preview.rs` exports with Godot.
 #[tokio::test]
 async fn a_client_can_write_and_correct_a_theme() {
     let directory = workspace("theme");
@@ -82,12 +82,14 @@ async fn a_client_can_write_and_correct_a_theme() {
         .unwrap()
     {
         let name = step["name"].as_str().unwrap();
-        let Some(tool) = tools.iter().find(|tool| tool.name == name) else {
-            continue;
-        };
+        let tool = tools.iter().find(|tool| tool.name == name).unwrap();
         let result = call(&session, name, step["arguments"].clone()).await;
         if ["studio_preview", "studio_simulate"].contains(&name) {
             assert_eq!(content(&result)["code"], "PREVIEW_UNAVAILABLE");
+            continue;
+        }
+        if name == "studio_export" {
+            assert_eq!(content(&result)["code"], "FORBIDDEN");
             continue;
         }
         assert_ne!(result.is_error, Some(true), "{result:?}");
@@ -139,7 +141,7 @@ async fn refusals_are_structured_and_say_what_to_do() {
     assert!(explained["issues"]["OUT_OF_BOUNDS"].is_string());
 
     // Something that isn't a tool is a protocol error, not a result.
-    for name in ["studio_export", "shell"] {
+    for name in ["studio_install", "shell"] {
         let request = CallToolRequestParams::new(name);
         let Err(ServiceError::McpError(error)) = session.call_tool(request).await else {
             panic!("{name} was accepted")
