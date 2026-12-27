@@ -1,0 +1,689 @@
+{
+  "base": "themes/stadia.theme.json",
+  "cases": [
+    {
+      "name": "unchanged",
+      "edits": [],
+      "issues": []
+    },
+    {
+      "name": "accessible name on a button",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/accessibleName",
+          "value": "Play the selected game"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "unknown document property",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/script",
+          "value": "run.gd"
+        }
+      ],
+      "issues": [
+        {
+          "code": "UNKNOWN_PROPERTY",
+          "severity": "error",
+          "path": "/script"
+        }
+      ]
+    },
+    {
+      "name": "unknown node property",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/command",
+          "value": "steam"
+        }
+      ],
+      "issues": [
+        {
+          "code": "UNKNOWN_PROPERTY",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/command"
+        }
+      ]
+    },
+    {
+      "name": "unknown property with a slash in its name",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/a~1b",
+          "value": 1
+        }
+      ],
+      "issues": [
+        {
+          "code": "UNKNOWN_PROPERTY",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/a~1b"
+        }
+      ]
+    },
+    {
+      "name": "missing document title",
+      "edits": [
+        {
+          "op": "remove",
+          "path": "/title"
+        }
+      ],
+      "issues": [
+        {
+          "code": "MISSING_PROPERTY",
+          "severity": "error",
+          "path": "/title"
+        }
+      ]
+    },
+    {
+      "name": "button without an action",
+      "edits": [
+        {
+          "op": "remove",
+          "path": "/screens/0/nodes/3/action"
+        }
+      ],
+      "issues": [
+        {
+          "code": "MISSING_PROPERTY",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/action"
+        }
+      ]
+    },
+    {
+      "name": "collection without columns",
+      "edits": [
+        {
+          "op": "remove",
+          "path": "/screens/0/nodes/6/columns"
+        }
+      ],
+      "issues": [
+        {
+          "code": "MISSING_PROPERTY",
+          "severity": "error",
+          "path": "/screens/0/nodes/6/columns"
+        }
+      ]
+    },
+    {
+      "name": "unknown component",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/1/kind",
+          "value": "webview"
+        }
+      ],
+      "issues": [
+        {
+          "code": "UNKNOWN_COMPONENT",
+          "severity": "error",
+          "path": "/screens/0/nodes/1/kind"
+        }
+      ]
+    },
+    {
+      "name": "unknown action",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/action",
+          "value": "run_command"
+        }
+      ],
+      "issues": [
+        {
+          "code": "UNKNOWN_ACTION",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/action"
+        }
+      ]
+    },
+    {
+      "name": "unknown binding",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/1/bind",
+          "value": "library.paths"
+        }
+      ],
+      "issues": [
+        {
+          "code": "UNKNOWN_BINDING",
+          "severity": "error",
+          "path": "/screens/0/nodes/1/bind"
+        }
+      ]
+    },
+    {
+      "name": "unknown preset",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/preset",
+          "value": "sparkle"
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/preset"
+        }
+      ]
+    },
+    {
+      "name": "malformed ID",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/id",
+          "value": "Play Button"
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/id"
+        }
+      ]
+    },
+    {
+      "name": "malformed color",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/style/accent",
+          "value": "red"
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/style/accent"
+        }
+      ]
+    },
+    {
+      "name": "fractional size",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/style/corner",
+          "value": 8.5
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/style/corner"
+        }
+      ]
+    },
+    {
+      "name": "number out of range",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/opacity",
+          "value": 101
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/opacity"
+        }
+      ]
+    },
+    {
+      "name": "empty label",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/label",
+          "value": ""
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/label"
+        }
+      ]
+    },
+    {
+      "name": "label length counts characters",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/label",
+          "value": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "label one character too long",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/label",
+          "value": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/label"
+        }
+      ]
+    },
+    {
+      "name": "text where a flag belongs",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/6/updateSelection",
+          "value": "yes"
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/screens/0/nodes/6/updateSelection"
+        }
+      ]
+    },
+    {
+      "name": "short rectangle",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/rect",
+          "value": [
+            0,
+            0,
+            10
+          ]
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/rect"
+        }
+      ]
+    },
+    {
+      "name": "rectangle starting off the canvas",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/rect",
+          "value": [
+            1920,
+            0,
+            10,
+            10
+          ]
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/rect"
+        }
+      ]
+    },
+    {
+      "name": "newer schema version",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/schemaVersion",
+          "value": 2
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/schemaVersion"
+        }
+      ]
+    },
+    {
+      "name": "different canvas",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/canvas",
+          "value": [
+            1280,
+            720
+          ]
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/canvas"
+        }
+      ]
+    },
+    {
+      "name": "no screens",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens",
+          "value": []
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/screens"
+        }
+      ]
+    },
+    {
+      "name": "style is not an object",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/style",
+          "value": []
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/style"
+        }
+      ]
+    },
+    {
+      "name": "several shape errors at once",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/style/accent",
+          "value": "red"
+        },
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/action",
+          "value": "run_command"
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/style/accent"
+        },
+        {
+          "code": "UNKNOWN_ACTION",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/action"
+        }
+      ]
+    },
+    {
+      "name": "accessible name on a collection",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/6/accessibleName",
+          "value": "Shelf"
+        }
+      ],
+      "issues": [
+        {
+          "code": "UNSUPPORTED_PROPERTY",
+          "severity": "error",
+          "path": "/screens/0/nodes/6/accessibleName"
+        }
+      ]
+    },
+    {
+      "name": "filter header on a button",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/filterHeader",
+          "value": true
+        }
+      ],
+      "issues": [
+        {
+          "code": "UNSUPPORTED_PROPERTY",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/filterHeader"
+        }
+      ]
+    },
+    {
+      "name": "filter header on recent items",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/6/filterHeader",
+          "value": true
+        }
+      ],
+      "issues": [
+        {
+          "code": "UNSUPPORTED_PROPERTY",
+          "severity": "error",
+          "path": "/screens/0/nodes/6/filterHeader"
+        }
+      ]
+    },
+    {
+      "name": "fixed and bound image",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/1/assetId",
+          "value": "poster"
+        }
+      ],
+      "issues": [
+        {
+          "code": "UNSUPPORTED_PROPERTY",
+          "severity": "error",
+          "path": "/screens/0/nodes/1/assetId"
+        }
+      ]
+    },
+    {
+      "name": "missing entry screen",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/entry",
+          "value": "lobby"
+        }
+      ],
+      "issues": [
+        {
+          "code": "BAD_REFERENCE",
+          "severity": "error",
+          "path": "/entry"
+        }
+      ]
+    },
+    {
+      "name": "duplicate screen",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/2/id",
+          "value": "games"
+        }
+      ],
+      "issues": [
+        {
+          "code": "DUPLICATE_ID",
+          "severity": "error",
+          "path": "/screens/2/id"
+        }
+      ]
+    },
+    {
+      "name": "duplicate node",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/4/id",
+          "value": "title"
+        }
+      ],
+      "issues": [
+        {
+          "code": "DUPLICATE_ID",
+          "severity": "error",
+          "path": "/screens/0/nodes/4/id"
+        }
+      ]
+    },
+    {
+      "name": "focus starts on an image",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/initial",
+          "value": "art"
+        }
+      ],
+      "issues": [
+        {
+          "code": "BAD_REFERENCE",
+          "severity": "error",
+          "path": "/screens/0/initial"
+        }
+      ]
+    },
+    {
+      "name": "direction to a missing control",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/nav/right",
+          "value": "gone"
+        }
+      ],
+      "issues": [
+        {
+          "code": "BAD_REFERENCE",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/nav/right"
+        }
+      ]
+    },
+    {
+      "name": "direction to plain text",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/nav/right",
+          "value": "title"
+        }
+      ],
+      "issues": [
+        {
+          "code": "BAD_REFERENCE",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/nav/right"
+        }
+      ]
+    },
+    {
+      "name": "off the right edge",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/rect",
+          "value": [
+            1900,
+            474,
+            120,
+            120
+          ]
+        }
+      ],
+      "issues": [
+        {
+          "code": "OUT_OF_BOUNDS",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/rect"
+        }
+      ]
+    },
+    {
+      "name": "off the bottom edge",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/rect",
+          "value": [
+            668,
+            1000,
+            120,
+            120
+          ]
+        }
+      ],
+      "issues": [
+        {
+          "code": "OUT_OF_BOUNDS",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/rect"
+        }
+      ]
+    },
+    {
+      "name": "isolated control is a warning",
+      "edits": [
+        {
+          "op": "remove",
+          "path": "/screens/0/nodes/9/nav/down"
+        }
+      ],
+      "issues": [
+        {
+          "code": "FOCUS_UNREACHABLE",
+          "severity": "warning",
+          "path": "/screens/0/nodes/10"
+        }
+      ]
+    }
+  ]
+}
