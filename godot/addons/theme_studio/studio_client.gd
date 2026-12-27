@@ -87,6 +87,20 @@ func projects() -> Array[Dictionary]:
 	return found
 
 
+## The IDs of the pictures that a theme may name.
+func assets() -> Array[String]:
+	var reply: Dictionary = await _send(HTTPClient.METHOD_GET, "/assets", _headers())
+	var found: Array[String] = []
+	for asset: Dictionary in reply.get("assets", []):
+		found.append(asset["assetId"])
+	return found
+
+
+## Where the designer's own pictures go.
+func assets_directory() -> String:
+	return _workspace.path_join("assets")
+
+
 ## The newest build of a program in this checkout, or the path in a variable such as `STUDIO_CORE`.
 static func find_program(program: String) -> String:
 	var chosen: String = OS.get_environment(program.to_upper().replace("-", "_"))

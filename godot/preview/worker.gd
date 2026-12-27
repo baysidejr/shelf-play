@@ -28,6 +28,11 @@ func _initialize() -> void:
 		var stage: SubViewport = _stage(job)
 		stage.add_child(view)
 		_open(view, job)
+		# Controls ask for their pictures when they draw. The clock starts once all have arrived.
+		await process_frame
+		while view.art.is_busy():
+			await process_frame
+		await process_frame
 		view.advance(float(job["timeMs"]) / 1000.0)
 		await process_frame
 		RenderingServer.force_draw()
@@ -60,6 +65,7 @@ func _stage(job: Dictionary) -> SubViewport:
 
 
 func _open(view: MediaThemeView, job: Dictionary) -> void:
+	view.art = MediaThemeView.sample_art(str(job["assets"]))
 	view.open_sample(job["document"], str(job["fixture"]))
 	view.start_on(str(job["screenId"]))
 

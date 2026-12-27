@@ -19,6 +19,8 @@ func _initialize() -> void:
 		for library: String in ["mixed", "empty"]:
 			await _walk(theme, library)
 	await _check_paging()
+	_check_late_pictures()
+	await _check_unreadable_pictures()
 	_check_issues()
 	_check_contrast()
 	if _failures == 0:
@@ -72,6 +74,71 @@ func _check_paging() -> void:
 	_expect(view.navigator.focus == "sources", "the last page leads out of the reader")
 	await process_frame
 	view.free()
+
+
+## Holds every picture until the test hands it over.
+class SlowArt:
+	extends MediaArtCache
+	var held: Array[Dictionary] = []
+
+	func _start(request: Dictionary) -> void:
+		held.append(request)
+		# Let the next request start, as if there were several loaders.
+		_loading = ""
+
+
+## Pictures that arrive in the wrong order never end up under another title.
+func _check_late_pictures() -> void:
+	var view: MediaThemeView = MediaThemeView.new()
+	var art: SlowArt = SlowArt.new("", "")
+	view.art = art
+	root.add_child(view)
+	view.open(_read("themes/stadia.theme.json"), _read("fixtures/projections/mixed.json"), true)
+	var asked: Array[Dictionary] = []
+	view.requested.connect(func(request: Dictionary) -> void: asked.append(request))
+	var backdrop: MediaLayerView = view.get_node("art")
+	view.press("down")
+	for input: String in ["", "right", "right"]:
+		if not input.is_empty():
+			view.press(input)
+		# Headless runs never draw, so ask the way drawing does.
+		backdrop.current_picture()
+	var picture: Image = Image.create(8, 8, false, Image.FORMAT_RGBA8)
+	var held: Array[Dictionary] = art.held.duplicate()
+	held.reverse()
+	_expect(held.size() >= 3, "each work asks for its picture: %d" % held.size())
+	for request: Dictionary in held:
+		art._finish(str(request["key"]), picture)
+		var shown: String = backdrop.shown_picture()
+		_expect(shown in ["", "library/lantern-art"], "only the last work shows: %s" % shown)
+	_expect(backdrop.shown_picture() == "library/lantern-art", "its picture arrives")
+	view.press("play")
+	_expect(asked[0]["workId"] == "lantern", "Play means the work on screen")
+	view.free()
+
+
+## A missing or broken picture is asked for once, and leaves the neutral surface.
+func _check_unreadable_pictures() -> void:
+	var directory: String = OS.get_user_data_dir().path_join("unreadable-pictures")
+	DirAccess.make_dir_recursive_absolute(directory)
+	var broken: FileAccess = FileAccess.open(directory.path_join("broken.png"), FileAccess.WRITE)
+	broken.store_string("not a picture")
+	broken.close()
+	var good: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	good.save_png(directory.path_join("good.png"))
+	var art: MediaArtCache = MediaArtCache.new(directory, "")
+	for id: String in ["missing", "broken", "good"]:
+		_expect(art.picture(MediaArtCache.THEME, id, Vector2i(32, 16)) == null, "%s waits" % id)
+	while art.is_busy():
+		await process_frame
+	for id: String in ["missing", "broken"]:
+		_expect(art.picture(MediaArtCache.THEME, id, Vector2i(32, 16)) == null, "%s stays empty" % id)
+	_expect(not art.is_busy(), "unreadable pictures are not loaded again")
+	var texture: Texture2D = art.picture(MediaArtCache.THEME, "good", Vector2i(32, 16))
+	_expect(texture != null and texture.get_size() == Vector2(32, 16), "a good one is cropped")
+	for name: String in ["broken.png", "good.png"]:
+		DirAccess.remove_absolute(directory.path_join(name))
+	DirAccess.remove_absolute(directory)
 
 
 func _check_issues() -> void:

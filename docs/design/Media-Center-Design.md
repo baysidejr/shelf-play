@@ -651,6 +651,8 @@ Speed is a release criterion. These are **proposed budgets**, all unmeasured. Es
 
 ### Resource policy
 
+Each control asks for the picture it stands for whenever it draws, so a late picture can only land in the cache. Pictures are cropped and shrunk to the size they are drawn at.
+
 Set an initial GPU texture budget of 128 MiB for static UI art and a 32 MiB decoded staging queue. A 3840 × 2160 RGBA8 texture alone uses about 31.6 MiB before mipmaps. Keep at most two full-resolution backgrounds during a fade. Request card-sized images for cards. Retain only visible cells and up to one adjacent viewport. Decode outside the render loop, upload within the per-frame budget and abandon stale requests. Record cold-cache misses separately.
 
 If frame time degrades, disable blur and glow, then parallax and crossfades, then lower the backdrop resolution while keeping text and focus at output resolution. Never defer input feedback. Report degraded mode. A degraded run is not a native-quality pass. Suspend idle video and nonessential timers when covered. Benchmark Godot low-processor behavior on each target before accepting the idle targets.

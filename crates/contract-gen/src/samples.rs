@@ -9,8 +9,8 @@ const LONG_TITLE: usize = 150;
 
 /// What a screen receives for the sample library `name`.
 ///
-/// Four of them match `mixed`: `large-text` and `reduced-motion` change how a theme is drawn, the
-/// samples have no artwork yet, and nothing in a sample uses the network.
+/// Three of them match `mixed`: `large-text` and `reduced-motion` change how a theme is drawn, and
+/// nothing in a sample uses the network.
 pub fn projection(name: &str, mut fixture: Fixture, mut stories: Vec<Story>) -> Result<Projection> {
     fixture.id = Id::try_from(name)?;
     match name {
