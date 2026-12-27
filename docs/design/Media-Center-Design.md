@@ -78,7 +78,7 @@ The TV player, preview and Studio canvas share one component registry and render
 
 ### Dependency rules
 
-Organize a Cargo workspace around `domain`, `contracts`, `application`, `storage-sqlite`, `adapters/*`, `media-core`, `theme-model`, `studio-core` and `theme-mcp`. Keep one Godot project under `godot/`, with `tv`, `studio` and `preview` folders and a shared `addons/media_ui` package. Godot cannot share an add-on between projects without copies or symbolic links, and links are unreliable on Windows. Keep `schemas/`, `fixtures/`, `themes/`, `stories/` and `docs/` alongside them.
+Organize a Cargo workspace around `domain`, `contracts`, `application`, `storage-sqlite`, `adapters/*`, `media-core`, `theme-model`, `packaging`, `studio-core` and `theme-mcp`. Keep one Godot project under `godot/`, with `tv`, `studio` and `preview` folders and a shared `addons/media_ui` package. Godot cannot share an add-on between projects without copies or symbolic links, and links are unreliable on Windows. Keep `schemas/`, `fixtures/`, `themes/`, `stories/` and `docs/` alongside them.
 
 Domain types depend on no provider, database, web server or Godot class. Application ports include `CatalogReader`, `InstallProbe`, `Launcher`, `Player`, `DeviceMonitor`, `HistoryStore`, `JobRunner` and `AssetStore`. OS and vendor adapters implement those ports. The binary binds them. Keep provider authentication and process arguments inside the adapter. Enforce dependency direction with CI checks on Cargo metadata and Godot imports.
 
@@ -234,7 +234,7 @@ Bindings resolve only catalog entries such as `selection.title`, `library.games`
 5. Promote by same-volume atomic rename and pointer update. If startup fails twice before the first usable frame, quarantine that revision and load recovery UI. Reinstalling a corrected revision clears quarantine after validation. Keep all library and history data.
 6. Pin the runtime contract and record which SDK version exported the package. On a document migration, save the original, migrate a copy, show a diff, validate and let the owner activate it. A newer unsupported major gets an explicit error. Identical input and exporter version produce a deterministic manifest and asset ordering.
 
-Manifest fields are `kind`, `packageId`, `packageVersion`, `schemaVersion`, `minRuntime`, `requiredCapabilities[]`, `document` and sorted `files[{path,bytes,sha256}]` covering the document and assets. Omit the manifest itself from this inventory. Exclude timestamps and absolute paths from deterministic content. The installer verifies the archive again even if Studio created it.
+Manifest fields are `kind`, `packageId`, `packageVersion`, `schemaVersion`, `exporter`, `minRuntime`, `requiredCapabilities[]`, `document` and sorted `files[{path,bytes,sha256}]` covering the document and assets. `packageId` is the Studio project's ID and `packageVersion` is the exported revision, so a newer export always has a higher version. A capability is named by its list in `schemas/capabilities.json`, such as `actions.open_history`. Omit the manifest itself from this inventory. The archive is a ZIP file without compression, with the manifest first. Pictures are compressed already, and this way the bytes don't depend on a compression library. Exclude timestamps and absolute paths from deterministic content. The installer verifies the archive again even if Studio created it.
 
 ## AI authoring
 
@@ -255,7 +255,7 @@ Target the [2026-07-28 protocol](https://modelcontextprotocol.io/specification/2
 | `studio_preview` | Above plus `screenId, width, height, timeMs` | Render a fixed-clock frame. Return bounds, current focus and an MCP image block or a specific unavailable result. |
 | `studio_simulate` | Project, revision, fixture, `screenId, inputs[]` | Per-step route, focused node, selected key and intercepted intents. Never launch an app. |
 | `studio_revert` | Project, expected head, operation ID, `direction` | Undo or redo one whole batch into a new monotonic revision. No history rewrite. |
-| `studio_export` | Project, revision, operation ID | Revalidate all release fixtures. Produce a workspace-scoped package ID, digest and report. No activation. |
+| `studio_export` | Project, revision, operation ID | Revalidate the revision and open each screen on all release fixtures. Produce a workspace-scoped package ID, digest and report. No activation. |
 
 Provide discoverable resources at `studio://guide/start`, `studio://catalog/components`, `studio://schema/theme/1`, `studio://schema/history/1`, `studio://fixtures/mixed`, `studio://recipes/stadia` and `studio://errors`. Mirror essential content through `studio_describe` for tools-only clients. Include optional prompts `create_theme`, `repair_navigation` and `review_history`. Document properties with type, units, allowed values, defaults, binding shape, examples and error codes. Ship the docs in the SDK so a disconnected author can use them.
 

@@ -1,7 +1,7 @@
 # Theme Studio · Authoring guide for AI clients
 
 **Target contract v1**  
-The server is `crates/theme-mcp`. It serves describe, create, read, apply, diff, validate, preview, simulate and revert. `studio_export` is not built yet, so it doesn't list it. The parts of this guide that use it describe the target.
+The server is `crates/theme-mcp`. It serves every tool in this guide.
 
 ## Give your assistant this brief
 
@@ -11,7 +11,7 @@ When modifying an existing project, replace the creation instruction with “Rea
 
 ## Connection and discovery
 
-The local client starts the server as a child process. **Connect AI** in Theme Studio shows these commands with the right paths filled in. Add `--grant read` to stop a client from editing.
+The local client starts the server as a child process. **Connect AI** in Theme Studio shows these commands with the right paths filled in. A client may edit and export. Add `--grant edit` to stop it from exporting, or `--grant read` to stop both. An export only writes to the workspace's `packages` folder.
 
 ```sh
 claude mcp add --scope user theme-studio -- /opt/media-center/theme-mcp --workspace /home/designer/MediaDrafts
@@ -24,7 +24,7 @@ Windows clients use the equivalent installed executable and owner-approved works
 
 1. Let the client handle protocol negotiation, metadata and JSON-RPC IDs. Discover tools and optional resources. Read `studio://guide/start` or request `studio_describe` with `{"topic":"start"}`. The server's advertised schema governs the actual session.
 2. Fetch `capabilities`, `components`, `actions`, `fixtures`, `assets` and the applicable `theme-schema` or `history-schema`. Verify supported versions. Use tools-only discovery if the client has no resource picker.
-3. Create a draft with a fresh ID or read a named existing project. A zero revision's document is null until the first complete `set_document`. Revision numbers are independent of schema version and exported package version.
+3. Create a draft with a fresh ID or read a named existing project. A zero revision's document is null until the first complete `set_document`. Revision numbers are independent of the schema version. An exported package uses its revision as its version.
 4. Work on one explicit project and revision at a time. A standalone example under `themes/` or `stories/` is an input document. Calling an MCP tool takes a `name` and `arguments` object. Do not paste the full catalog as arguments.
 5. Use `studio_validate` before any render. Fix structural errors first, then export blockers. Test at least one normal and one empty or degraded state. Always inspect the resulting diff against the user's request.
 

@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 contracts = { path = "crates/contracts" }
 domain = { path = "crates/domain" }
+packaging = { path = "crates/packaging" }
 
 jsonschema = { version = "0.68.0", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }

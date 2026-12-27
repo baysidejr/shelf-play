@@ -2,7 +2,8 @@ extends SceneTree
 ## Draws one frame of a theme, or steps through it with remote keys, then exits. It uses made-up
 ## data and only records what a theme asks for. `studio-core` starts it.
 ## Run: godot --path godot --script res://preview/worker.gd -- <job.json> <result.json> [<png>]
-## The job holds a tool's arguments and a `document`. Only a picture needs a renderer.
+## The job holds a tool's arguments and a `document`, or a `document` and the `fixtures` to try it on.
+## Only a picture needs a renderer.
 
 const PAGE: Vector2 = Vector2(1920.0, 1080.0)
 
@@ -20,7 +21,10 @@ func _initialize() -> void:
 	await process_frame
 	var view: MediaThemeView = MediaThemeView.new()
 	var result: Dictionary
-	if picture.is_empty():
+	if job.has("fixtures"):
+		root.add_child(view)
+		result = {"failed": _failures(view, job)}
+	elif picture.is_empty():
 		root.add_child(view)
 		_open(view, job)
 		result = {"trace": _trace(view, job["inputs"])}
@@ -68,6 +72,21 @@ func _open(view: MediaThemeView, job: Dictionary) -> void:
 	view.art = MediaThemeView.sample_art(str(job["assets"]))
 	view.open_sample(job["document"], str(job["fixture"]))
 	view.start_on(str(job["screenId"]))
+
+
+## The screens where nothing takes focus on some sample library.
+func _failures(view: MediaThemeView, job: Dictionary) -> Array[Dictionary]:
+	var failed: Array[Dictionary] = []
+	var screens: Array = job["document"]["screens"]
+	view.art = MediaThemeView.sample_art(str(job["assets"]))
+	for fixture: String in job["fixtures"]:
+		for index: int in screens.size():
+			var id: String = screens[index]["id"]
+			view.open_sample(job["document"], fixture)
+			view.start_on(id)
+			if view.navigator.screen != id or view.navigator.is_disabled(view.navigator.focus):
+				failed.append({"fixture": fixture, "path": "/screens/%d" % index})
+	return failed
 
 
 func _trace(view: MediaThemeView, inputs: Array) -> Array[Dictionary]:

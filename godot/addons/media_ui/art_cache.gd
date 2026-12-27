@@ -12,7 +12,8 @@ signal arrived
 ## Pictures from the theme's package, and from the library.
 const THEME: String = "theme"
 const LIBRARY: String = "library"
-const EXTENSIONS: Array[String] = ["webp", "png", "jpg", "jpeg"]
+## If two files share an ID, the first of these counts, here and in `studio-core`.
+const EXTENSIONS: Array[String] = ["jpeg", "jpg", "png", "webp"]
 const MAX_BYTES: int = 128 * 1024 * 1024
 const MAX_PIXELS: int = 16 * 1024 * 1024
 ## Older requests are for screens that the viewer has already left.

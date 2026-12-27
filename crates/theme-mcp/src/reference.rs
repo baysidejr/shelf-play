@@ -12,17 +12,10 @@ static CATALOG: LazyLock<Value> =
 static VOCABULARY: LazyLock<Value> =
     LazyLock::new(|| parse(include_str!("../../../catalog/vocabulary.json")));
 
-/// It needs the packager, which doesn't exist yet.
-const NOT_YET: &str = "studio_export";
-
 pub static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     let mut published = parse(include_str!("../../../schemas/mcp-tools.json"));
-    let tools: Vec<Tool> = serde_json::from_value(published["tools"].take())
-        .expect("the published tools match the protocol");
-    tools
-        .into_iter()
-        .filter(|tool| tool.name != NOT_YET)
-        .collect()
+    serde_json::from_value(published["tools"].take())
+        .expect("the published tools match the protocol")
 });
 
 /// Resource address, `studio_describe` topic and title.

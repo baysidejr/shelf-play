@@ -20,6 +20,18 @@ pub enum Component {
     Navigation,
 }
 
+impl Component {
+    pub const ALL: &[Self] = &[
+        Self::Image,
+        Self::Text,
+        Self::Button,
+        Self::Collection,
+        Self::Reader,
+        Self::Gallery,
+        Self::Navigation,
+    ];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Preset {
     #[serde(rename = "cover")]
@@ -48,6 +60,24 @@ pub enum Preset {
     Caption,
     #[serde(rename = "outline")]
     Outline,
+}
+
+impl Preset {
+    pub const ALL: &[Self] = &[
+        Self::Cover,
+        Self::TitlePlate,
+        Self::GlowCircle,
+        Self::Heading,
+        Self::Shelf,
+        Self::Poster,
+        Self::Status,
+        Self::Primary,
+        Self::TextList,
+        Self::TextReader,
+        Self::Gallery,
+        Self::Caption,
+        Self::Outline,
+    ];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +118,28 @@ pub enum Action {
     OpenHome,
 }
 
+impl Action {
+    pub const ALL: &[Self] = &[
+        Self::LaunchSelection,
+        Self::OpenNext,
+        Self::OpenGames,
+        Self::OpenMovies,
+        Self::OpenDetails,
+        Self::OpenSources,
+        Self::OpenHistory,
+        Self::OpenEvent,
+        Self::SelectChapter,
+        Self::OpenDisc,
+        Self::OpenCartridges,
+        Self::OpenSettings,
+        Self::PlayEvent,
+        Self::ShowSources,
+        Self::OpenArtifact,
+        Self::Shuffle,
+        Self::OpenHome,
+    ];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Binding {
     #[serde(rename = "selection.backdrop")]
@@ -126,6 +178,28 @@ pub enum Binding {
     EventArtifacts,
 }
 
+impl Binding {
+    pub const ALL: &[Self] = &[
+        Self::SelectionBackdrop,
+        Self::SelectionTitle,
+        Self::SelectionSummary,
+        Self::SelectionStory,
+        Self::SelectionNext,
+        Self::DeviceDisc,
+        Self::DeviceCartridge,
+        Self::LibraryRecent,
+        Self::LibraryGames,
+        Self::LibraryMovies,
+        Self::HistoryHighlights,
+        Self::HistoryChapters,
+        Self::HistoryEvents,
+        Self::HistoryTitle,
+        Self::EventTitle,
+        Self::EventBody,
+        Self::EventArtifacts,
+    ];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Destination {
     #[serde(rename = "home")]
@@ -142,6 +216,17 @@ pub enum Destination {
     Settings,
 }
 
+impl Destination {
+    pub const ALL: &[Self] = &[
+        Self::Home,
+        Self::Games,
+        Self::Movies,
+        Self::Disc,
+        Self::Cartridges,
+        Self::Settings,
+    ];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Glyph {
     #[serde(rename = "play")]
@@ -156,6 +241,16 @@ pub enum Glyph {
     Next,
 }
 
+impl Glyph {
+    pub const ALL: &[Self] = &[
+        Self::Play,
+        Self::Disc,
+        Self::Cartridge,
+        Self::Settings,
+        Self::Next,
+    ];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Curve {
     #[serde(rename = "linear")]
@@ -164,6 +259,14 @@ pub enum Curve {
     EaseOut,
     #[serde(rename = "ease-in-out")]
     EaseInOut,
+}
+
+impl Curve {
+    pub const ALL: &[Self] = &[
+        Self::Linear,
+        Self::EaseOut,
+        Self::EaseInOut,
+    ];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,12 +295,35 @@ pub enum Fixture {
     MissingArtifact,
 }
 
+impl Fixture {
+    pub const ALL: &[Self] = &[
+        Self::Mixed,
+        Self::Empty,
+        Self::NoArt,
+        Self::NoStory,
+        Self::Offline,
+        Self::ChangedCartridge,
+        Self::LargeText,
+        Self::ReducedMotion,
+        Self::NoEdition,
+        Self::LongTitle,
+        Self::MissingArtifact,
+    ];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EditableKind {
     #[serde(rename = "theme")]
     Theme,
     #[serde(rename = "history")]
     History,
+}
+
+impl EditableKind {
+    pub const ALL: &[Self] = &[
+        Self::Theme,
+        Self::History,
+    ];
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

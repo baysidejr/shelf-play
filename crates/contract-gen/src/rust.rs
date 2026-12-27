@@ -29,12 +29,17 @@ fn enumeration(out: &mut String, catalog: &Value, name: &str) {
         "\n#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]\npub enum {name} {{"
     )
     .unwrap();
-    for value in enum_values(catalog, &camel(&name)) {
-        let value = value.as_str().unwrap();
+    let values = enum_values(catalog, &camel(&name));
+    let values: Vec<_> = values.iter().map(|value| value.as_str().unwrap()).collect();
+    for value in &values {
         writeln!(out, "    #[serde(rename = \"{value}\")]").unwrap();
         writeln!(out, "    {},", pascal(value)).unwrap();
     }
-    out.push_str("}\n");
+    writeln!(out, "}}\n\nimpl {name} {{\n    pub const ALL: &[Self] = &[").unwrap();
+    for value in &values {
+        writeln!(out, "        Self::{},", pascal(value)).unwrap();
+    }
+    out.push_str("    ];\n}\n");
 }
 
 fn structure(out: &mut String, name: &str, fields: &Value) {

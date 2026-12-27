@@ -16,6 +16,7 @@ use base64::prelude::BASE64_STANDARD;
 
 use crate::diff::{Difference, changed_ids, diff};
 use crate::document::{Kind, digest, has_errors, normalize};
+use crate::package::Package;
 use crate::preview::Previewer;
 use crate::{Asset, Problem, StudioError, assets};
 
@@ -172,6 +173,25 @@ enum Input {
     Remove,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Export {
+    project_id: String,
+    revision: u32,
+    operation_id: String,
+}
+
+/// A package in the workspace. Nothing has been installed.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Exported {
+    #[serde(flatten)]
+    saved: Saved,
+    package_id: String,
+    package_digest: String,
+    issues: Vec<Problem>,
+}
+
 /// Whether a revision could be exported, and what stands in the way.
 #[derive(Serialize)]
 struct Report {
@@ -202,6 +222,7 @@ pub struct Workspace {
     db: Mutex<SqliteConnection>,
     latest: watch::Sender<i64>,
     assets: PathBuf,
+    packages: PathBuf,
     previewer: Previewer,
     _lock: File,
 }
@@ -214,8 +235,8 @@ struct Stored {
     redo_to: Option<u32>,
 }
 
-/// What an operation is about to write.
-struct Commit<'a> {
+/// One line of the journal.
+struct Entry<'a> {
     project: &'a str,
     operation: &'a str,
     caller: &'a str,
@@ -223,7 +244,6 @@ struct Commit<'a> {
     request: &'a str,
     parent: Option<u32>,
     revision: u32,
-    stored: Stored,
     changed_ids: &'a [String],
 }
 
@@ -277,6 +297,7 @@ impl Workspace {
             db: Mutex::new(db),
             latest: watch::Sender::new(latest),
             assets: directory.join("assets"),
+            packages: directory.join("packages"),
             previewer: Previewer::new(directory.join("preview")),
             _lock: lock,
         })
@@ -288,6 +309,7 @@ impl Workspace {
             "studio_read" | "studio_diff" | "studio_validate" | "studio_preview"
             | "studio_simulate" => Grant::Read,
             "studio_create" | "studio_apply" | "studio_revert" => Grant::Edit,
+            "studio_export" => Grant::Export,
             _ => {
                 let message = format!("The authoring service has no tool named {tool:?}.");
                 return Err(StudioError::new("UNKNOWN_TOOL", message));
@@ -310,6 +332,7 @@ impl Workspace {
             "studio_preview" => self.preview(parse(arguments)?).await,
             "studio_simulate" => self.simulate(parse(arguments)?).await,
             "studio_apply" => reply(self.apply(caller, &request, parse(arguments)?).await?),
+            "studio_export" => reply(self.export(caller, &request, parse(arguments)?).await?),
             _ => reply(self.revert(caller, &request, parse(arguments)?).await?),
         }
     }
@@ -322,7 +345,7 @@ impl Workspace {
         let mut db = self.db.lock().await;
         let rows = sqlx::query(
             "SELECT sequence, project_id, revision, caller, changed_ids FROM operations
-             WHERE sequence > ? ORDER BY sequence LIMIT ?",
+             WHERE sequence > ? AND tool <> 'studio_export' ORDER BY sequence LIMIT ?",
         )
         .bind(sequence)
         .bind(MAX_NOTICES)
@@ -400,7 +423,7 @@ impl Workspace {
             revision: 0,
             digest: digest(&Value::Null),
         };
-        let commit = Commit {
+        let entry = Entry {
             project,
             operation,
             caller,
@@ -408,15 +431,15 @@ impl Workspace {
             request,
             parent: None,
             revision: 0,
-            stored: Stored {
-                digest: saved.digest.clone(),
-                document: Value::Null,
-                undo_to: None,
-                redo_to: None,
-            },
             changed_ids: &[],
         };
-        let sequence = write(&mut tx, commit, &saved).await?;
+        let stored = Stored {
+            digest: saved.digest.clone(),
+            document: Value::Null,
+            undo_to: None,
+            redo_to: None,
+        };
+        let sequence = write(&mut tx, entry, stored, &saved).await?;
         tx.commit().await?;
         self.latest.send_replace(sequence);
         Ok(saved)
@@ -514,6 +537,94 @@ impl Workspace {
         about(&saved, result)
     }
 
+    /// Packs a revision that has nothing left to fix. It stays in the workspace.
+    async fn export(&self, caller: &str, request: &str, input: Export) -> Result<Exported> {
+        const TOOL: &str = "studio_export";
+        check_id("operationId", &input.operation_id)?;
+        let (id, operation) = (&input.project_id, &input.operation_id);
+        let mut db = self.db.lock().await;
+        let (kind, _) = project(&mut db, id).await?;
+        if let Some(done) = receipt(&mut db, id, operation, TOOL, request).await? {
+            return Ok(done);
+        }
+        let stored = load(&mut db, id, input.revision).await?;
+        // Editors can go on while the samples run. A revision never changes.
+        drop(db);
+        let mut issues = self.issues(kind, &stored.document)?;
+        if issues.is_empty() && kind == Kind::Theme {
+            issues = self.try_every_sample(&stored.document).await?;
+        }
+        issues.truncate(MAX_ISSUES);
+        if !issues.is_empty() {
+            return Err(StudioError {
+                issues,
+                ..StudioError::new("PACKAGE_INVALID", "This revision can't be exported yet.")
+            });
+        }
+
+        let mut db = self.db.lock().await;
+        let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
+        // The same request may have finished in the meantime.
+        if let Some(done) = receipt(&mut tx, id, operation, TOOL, request).await? {
+            return Ok(done);
+        }
+        let package = Package {
+            kind,
+            id: id.clone(),
+            version: input.revision,
+            document: stored.document,
+            assets: self.assets.clone(),
+            packages: self.packages.clone(),
+        };
+        let package_digest = tokio::task::spawn_blocking(move || package.write())
+            .await
+            .map_err(|error| StudioError::new("INTERNAL", error.to_string()))??;
+        let exported = Exported {
+            package_id: id.clone(),
+            package_digest,
+            issues,
+            saved: Saved {
+                project_id: id.clone(),
+                revision: input.revision,
+                digest: stored.digest,
+            },
+        };
+        let entry = Entry {
+            project: id,
+            operation,
+            caller,
+            tool: TOOL,
+            request,
+            parent: None,
+            revision: input.revision,
+            changed_ids: &[],
+        };
+        record(&mut tx, entry, &exported).await?;
+        tx.commit().await?;
+        Ok(exported)
+    }
+
+    /// Opens each screen on each sample library, and lists those where nothing takes focus.
+    async fn try_every_sample(&self, document: &Value) -> Result<Vec<Problem>> {
+        let job = json!({
+            "assets": self.assets, "document": document, "fixtures": theme_model::Fixture::ALL,
+        });
+        let (result, _) = self.previewer.run(&job, false).await?;
+        let failed = result["failed"].as_array().into_iter().flatten();
+        Ok(failed
+            .map(|failure| {
+                Problem::error(
+                    failure["path"].as_str().unwrap_or_default(),
+                    format!(
+                        "NO_FOCUS: Nothing takes focus here with the sample {}.",
+                        failure["fixture"]
+                    ),
+                    "Add a control that works without data, such as a button, and make it initial.",
+                )
+            })
+            .collect())
+    }
+
     /// A theme revision that has the screen `screen`.
     async fn theme(&self, id: String, revision: u32, screen: &str) -> Result<(Saved, Value)> {
         let mut db = self.db.lock().await;
@@ -579,7 +690,7 @@ impl Workspace {
             changed_ids: changed_ids(&diff(kind, &current.document, &candidate)),
             issues,
         };
-        let commit = Commit {
+        let entry = Entry {
             project: project_id,
             operation,
             caller,
@@ -587,15 +698,15 @@ impl Workspace {
             request,
             parent: Some(head),
             revision: applied.saved.revision,
-            stored: Stored {
-                digest: applied.saved.digest.clone(),
-                document: candidate,
-                undo_to: Some(head),
-                redo_to: None,
-            },
             changed_ids: &applied.changed_ids,
         };
-        let sequence = write(&mut tx, commit, &applied).await?;
+        let stored = Stored {
+            digest: applied.saved.digest.clone(),
+            document: candidate,
+            undo_to: Some(head),
+            redo_to: None,
+        };
+        let sequence = write(&mut tx, entry, stored, &applied).await?;
         tx.commit().await?;
         self.latest.send_replace(sequence);
         Ok(applied)
@@ -639,7 +750,7 @@ impl Workspace {
             revision: next(head)?,
             digest: stored.digest.clone(),
         };
-        let commit = Commit {
+        let entry = Entry {
             project: project_id,
             operation,
             caller,
@@ -647,10 +758,9 @@ impl Workspace {
             request,
             parent: Some(head),
             revision: saved.revision,
-            stored,
             changed_ids: &changed,
         };
-        let sequence = write(&mut tx, commit, &saved).await?;
+        let sequence = write(&mut tx, entry, stored, &saved).await?;
         tx.commit().await?;
         self.latest.send_replace(sequence);
         Ok(saved)
@@ -822,15 +932,16 @@ async fn receipt<T: DeserializeOwned>(
     stored_json(&row, "result").map(Some)
 }
 
+/// Adds a revision, makes it the head and records why.
 async fn write(
     db: &mut SqliteConnection,
-    commit: Commit<'_>,
+    entry: Entry<'_>,
+    stored: Stored,
     result: &impl Serialize,
 ) -> Result<i64> {
-    let Commit { stored, .. } = commit;
     sqlx::query("INSERT INTO revisions VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(commit.project)
-        .bind(commit.revision)
+        .bind(entry.project)
+        .bind(entry.revision)
         .bind(&stored.digest)
         .bind(stored.document.to_string())
         .bind(stored.undo_to)
@@ -838,10 +949,18 @@ async fn write(
         .execute(&mut *db)
         .await?;
     sqlx::query("UPDATE projects SET head = ? WHERE id = ?")
-        .bind(commit.revision)
-        .bind(commit.project)
+        .bind(entry.revision)
+        .bind(entry.project)
         .execute(&mut *db)
         .await?;
+    record(db, entry, result).await
+}
+
+async fn record(
+    db: &mut SqliteConnection,
+    entry: Entry<'_>,
+    result: &impl Serialize,
+) -> Result<i64> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |time| {
@@ -852,14 +971,14 @@ async fn write(
                                  revision, changed_ids, result, created_ms)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
-    .bind(commit.project)
-    .bind(commit.operation)
-    .bind(commit.caller)
-    .bind(commit.tool)
-    .bind(commit.request)
-    .bind(commit.parent)
-    .bind(commit.revision)
-    .bind(serde_json::to_string(commit.changed_ids).map_err(corrupt)?)
+    .bind(entry.project)
+    .bind(entry.operation)
+    .bind(entry.caller)
+    .bind(entry.tool)
+    .bind(entry.request)
+    .bind(entry.parent)
+    .bind(entry.revision)
+    .bind(serde_json::to_string(entry.changed_ids).map_err(corrupt)?)
     .bind(serde_json::to_string(result).map_err(corrupt)?)
     .bind(now)
     .execute(db)

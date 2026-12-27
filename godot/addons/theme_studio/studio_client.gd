@@ -101,6 +101,11 @@ func assets_directory() -> String:
 	return _workspace.path_join("assets")
 
 
+## Where finished packages go.
+func packages_directory() -> String:
+	return _workspace.path_join("packages")
+
+
 ## The newest build of a program in this checkout, or the path in a variable such as `STUDIO_CORE`.
 static func find_program(program: String) -> String:
 	var chosen: String = OS.get_environment(program.to_upper().replace("-", "_"))
