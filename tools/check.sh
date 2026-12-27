@@ -10,3 +10,4 @@ cargo test --workspace --locked
 godot="$(tools/install-godot.sh)"
 "$godot" --headless --path godot --import
 "$godot" --headless --path godot --script res://tests/run_contracts.gd
+"$godot" --headless --path godot --script res://tests/run_views.gd

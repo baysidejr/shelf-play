@@ -9,6 +9,7 @@ var _finished: bool = false
 func _initialize() -> void:
 	_check_conformance()
 	_check_themes()
+	_check_navigation()
 	_check_projection("mixed", 4)
 	_check_projection("empty", 0)
 	if _failures > 0:
@@ -51,6 +52,29 @@ func _check_themes() -> void:
 			_read("themes/%s.theme.json" % id)
 		)
 		_expect(issues.is_empty(), "%s has issues: %s" % [id, issues])
+
+
+func _check_navigation() -> void:
+	var cases: Array = _read("fixtures/conformance/navigation-cases.json")["cases"]
+	_expect(cases.size() > 0, "there are navigation cases")
+	for case: Dictionary in cases:
+		var theme: Dictionary = _read(str(case["theme"]))
+		for edit: Dictionary in case.get("edits", []):
+			_apply(theme, edit)
+		var library: MediaLibraryView = MediaLibraryView.new(_read(str(case["projection"])))
+		var navigator: MediaNavigator = MediaNavigator.new(theme, library)
+		var trace: Array[String] = []
+		var requests: Array[Dictionary] = []
+		for input: String in case["inputs"]:
+			requests.append_array(navigator.press(input))
+			var place: String = "%s/%s" % [navigator.screen, navigator.focus]
+			trace.append(("%s %s" % [place, navigator.focused_key()]).strip_edges())
+		_expect(trace == Array(case["trace"], TYPE_STRING, "", null), "%s: %s" % [case["name"], trace])
+		_expect(
+			JSON.stringify(requests, "", true) == JSON.stringify(case["requests"], "", true),
+			"%s: requested %s" % [case["name"], requests]
+		)
+	print("Ran %d navigation cases" % cases.size())
 
 
 func _check_projection(id: String, count: int) -> void:

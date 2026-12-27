@@ -138,6 +138,13 @@ The SDK generates its property inspector, AI reference and runtime parser from t
 | `launch_selection`, `play_event` | Request a brokered launch. In Studio append an intent to the trace. |
 | `shuffle` | Explicitly reorder candidates with the fixture seed. It cannot change profile theme rotation. |
 
+### Screens, focus and Back
+
+- Actions find their screen by ID: `home`, `games`, `movies`, `details`, `history` and `event`. If the theme has no such screen, the host receives the request instead.
+- Moving skips a disabled control and continues in the same direction. If nothing beyond it works, focus stays put.
+- Opening a primary destination leaves one step back to the entry screen. Back restores the exact control, item, filter and page. At the entry screen, Back opens the system sheet.
+- A launch request carries where to return to: the screen, control, work and event.
+
 ## Simulation and preview checklist
 
 Use `mixed` first. From the starting Play control, sending Down, OK, Down, OK, Back, Back must visit `home/shelf`, `details/play`, `details/highlights`, `event/reader`, `details/highlights` and `home/shelf` in that order. Each press returns a stable selected key. No external launch is expected. Repeat after a theme swap. A second run enters the third highlight and starts the instrumented Play action from the freeware event.

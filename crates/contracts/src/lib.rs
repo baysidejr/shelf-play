@@ -5,5 +5,5 @@ mod projection;
 
 pub use fixture::{ArtFallback, DeviceState, Devices, Fixture, FixtureError, LaunchAdapter};
 pub use projection::{
-    EditionSummary, Highlight, HistoryPreview, Projection, SourceSummary, WorkCard, WorkDetail,
+    EditionSummary, Highlight, HistoryView, Projection, SourceSummary, WorkCard, WorkDetail,
 };
