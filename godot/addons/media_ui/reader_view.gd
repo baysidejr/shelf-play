@@ -24,7 +24,7 @@ func refresh() -> void:
 
 func _draw() -> void:
 	var rect: Rect2 = Rect2(Vector2.ZERO, size)
-	style.surface(self, rect, fill(style.card), radius())
+	style.surface(self, rect, panel(style.card), radius())
 	var page: int = navigator.page_of(str(data["id"]))
 	var pages: int = navigator.reader_pages.get(str(data["id"]), 0)
 	var hidden: float = maxf(0.0, _block.get_size().y - _page_height())
@@ -34,7 +34,7 @@ func _draw() -> void:
 	for line: int in _block.get_line_count():
 		var height: float = _block.get_line_size(line).y
 		if y >= clip.position.y - 1.0 and y + height <= clip.end.y + 1.0:
-			_block.draw_line(get_canvas_item(), Vector2(clip.position.x, y), line, style.TEXT)
+			style.line(self, _block, line, Vector2(clip.position.x, y))
 		y += height
 	if pages > 0:
 		_draw_scrollbar(rect, page, pages)

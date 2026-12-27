@@ -106,6 +106,13 @@ func fill(fallback: Color) -> Color:
 	return Color(Color(str(data["fill"])) if data.has("fill") else fallback, opacity())
 
 
+## `fill` for a surface with text on it. A color chosen for this control is darkened if it must be.
+func panel(fallback: Color) -> Color:
+	var color: Color = fill(fallback)
+	return Color(MediaThemeStyle.readable(color, MediaThemeStyle.MUTED_TEXT), color.a) \
+		if data.has("fill") else color
+
+
 func opacity() -> float:
 	return float(data.get("opacity", 100)) / 100.0
 

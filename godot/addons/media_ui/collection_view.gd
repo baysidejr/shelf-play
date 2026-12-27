@@ -38,7 +38,7 @@ func _draw() -> void:
 		_draw_filters()
 	var area: Rect2 = _area()
 	if _items.is_empty():
-		style.surface(self, area, fill(style.card), radius())
+		style.surface(self, area, panel(style.card), radius())
 		style.text(self, area.grow(-PADDING), _empty_text(), font_size(28), style.bold, style.TEXT,
 			HORIZONTAL_ALIGNMENT_CENTER, true)
 		if _is_item_focused():
@@ -63,7 +63,7 @@ func _draw() -> void:
 
 
 func _draw_cell(rect: Rect2, item: Dictionary, is_current: bool) -> void:
-	style.surface(self, rect, fill(style.card.lightened(0.12) if is_current else style.card),
+	style.surface(self, rect, panel(MediaThemeStyle.raised(style.card) if is_current else style.card),
 		radius())
 	var inner: Rect2 = rect.grow(-PADDING)
 	var art: Texture2D = picture(MediaArtCache.LIBRARY, str(item.get("art", "")), rect.size)

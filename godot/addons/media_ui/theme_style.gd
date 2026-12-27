@@ -35,8 +35,10 @@ var art: MediaArtCache
 func _init(theme: Dictionary, reduced_motion: bool, larger_text: float = 1.0) -> void:
 	text_scale = larger_text
 	var style: Dictionary = theme["style"]
-	background = Color(str(style["background"]))
+	background = readable(Color(str(style["background"])), MUTED_TEXT)
 	card = Color(str(style["card"]))
+	while contrast(raised(card), MUTED_TEXT) < MIN_CONTRAST:
+		card = card.darkened(0.04)
 	accent = Color(str(style["accent"]))
 	focus = Color(str(style["focus"]))
 	focus_width = style["focusWidth"]
@@ -65,18 +67,28 @@ func _init(theme: Dictionary, reduced_motion: bool, larger_text: float = 1.0) ->
 	glow.fill_to = Vector2(1.0, 0.5)
 
 
-## The same hue, darkened until white text on it is readable.
-static func readable(color: Color) -> Color:
+## The same hue, darkened until light text on it is readable.
+static func readable(color: Color, on_it: Color = TEXT) -> Color:
 	var result: Color = color
-	while contrast_with_white(result) < MIN_CONTRAST:
+	while contrast(result, on_it) < MIN_CONTRAST:
 		result = result.darkened(0.04)
 	return result
 
 
-static func contrast_with_white(color: Color) -> float:
+## The surface of the current item in a list.
+static func raised(color: Color) -> Color:
+	return color.lightened(0.12)
+
+
+## The WCAG contrast ratio, from 1 to 21.
+static func contrast(one: Color, other: Color) -> float:
+	var lights: Array[float] = [_luminance(one), _luminance(other)]
+	return (lights.max() + 0.05) / (lights.min() + 0.05)
+
+
+static func _luminance(color: Color) -> float:
 	var linear: Color = color.srgb_to_linear()
-	var luminance: float = 0.2126 * linear.r + 0.7152 * linear.g + 0.0722 * linear.b
-	return 1.05 / (luminance + 0.05)
+	return 0.2126 * linear.r + 0.7152 * linear.g + 0.0722 * linear.b
 
 
 func surface(canvas: CanvasItem, rect: Rect2, color: Color, radius: int) -> void:
@@ -121,6 +133,11 @@ func text(
 	var offset: float = maxf(0.0, (rect.size.y - height) / 2.0) if centered else 0.0
 	block.draw(canvas.get_canvas_item(), rect.position + Vector2(0.0, offset), color)
 	return height
+
+
+## Draws one line of a paragraph.
+func line(canvas: CanvasItem, block: TextParagraph, index: int, at: Vector2) -> void:
+	block.draw_line(canvas.get_canvas_item(), at, index, TEXT)
 
 
 static func paragraph(

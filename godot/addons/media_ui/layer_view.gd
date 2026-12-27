@@ -69,7 +69,7 @@ func _draw() -> void:
 	var value: String = data.get("label", bound_text())
 	match data.get("preset"):
 		"title-plate":
-			style.surface(self, rect, fill(Color.BLACK), radius())
+			style.surface(self, rect, panel(Color.BLACK), radius())
 			var inner: Rect2 = rect.grow_individual(-PLATE_PADDING, 0.0, -PLATE_PADDING, 0.0)
 			style.text(self, inner, value, font_size(38), style.bold, style.TEXT,
 				HORIZONTAL_ALIGNMENT_LEFT, true)

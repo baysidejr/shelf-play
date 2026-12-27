@@ -11,12 +11,15 @@ godot="$(tools/install-godot.sh)"
 "$godot" --headless --path godot --import
 "$godot" --headless --path godot --script res://tests/run_contracts.gd
 "$godot" --headless --path godot --script res://tests/run_views.gd
+"$godot" --headless --path godot --script res://tests/run_routes.gd
 "$godot" --headless --path godot --script res://tests/run_studio.gd
 "$godot" --headless --path godot --script res://tests/run_stories.gd
 
 # Pictures need a renderer. The Linux runners have a virtual display, and Windows has none to rely on.
+contrast=("$godot" --path godot --script res://tests/run_contrast.gd)
 preview=(cargo test --locked -p theme-mcp --test preview -- --ignored)
 if [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null; then
+  xvfb-run --auto-servernum "${contrast[@]}"
   EXPECT_PICTURES=1 xvfb-run --auto-servernum "${preview[@]}"
 else
   "${preview[@]}"

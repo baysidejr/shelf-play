@@ -246,7 +246,7 @@ func _check_issues() -> void:
 func _check_contrast() -> void:
 	for color: String in ["#E53935", "#FFFFFF", "#FFEB3B", "#121212"]:
 		var readable: Color = MediaThemeStyle.readable(Color(color))
-		var contrast: float = MediaThemeStyle.contrast_with_white(readable)
+		var contrast: float = MediaThemeStyle.contrast(readable, Color.WHITE)
 		_expect(contrast >= MediaThemeStyle.MIN_CONTRAST, "%s is readable" % color)
 
 

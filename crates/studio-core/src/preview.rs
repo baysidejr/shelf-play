@@ -58,11 +58,7 @@ impl Previewer {
         job: &Value,
         picture: bool,
     ) -> Result<(Value, Vec<u8>), Box<dyn std::error::Error + Send + Sync>> {
-        let root = checkout().ok_or("the Godot project was not found beside this program")?;
-        let godot = match std::env::var_os("STUDIO_GODOT") {
-            Some(path) => path.into(),
-            None => root.join(GODOT),
-        };
+        let mut command = godot().ok_or("the Godot project was not found beside this program")?;
         // Starting empty means that an old result is never taken for a new one.
         match tokio::fs::remove_dir_all(&self.directory).await {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
@@ -73,7 +69,6 @@ impl Previewer {
             ["job.json", "result.json", "frame.png"].map(|name| self.directory.join(name));
         tokio::fs::write(&input, job.to_string()).await?;
 
-        let mut command = Command::new(godot);
         if picture {
             // Drawing needs a window. Keep it small and out of sight.
             command.args(["--resolution", "64x64", "--position", "-4000,-4000"]);
@@ -81,8 +76,6 @@ impl Previewer {
             command.arg("--headless");
         }
         command
-            .args(["--audio-driver", "Dummy", "--path"])
-            .arg(root.join("godot"))
             .args(["--script", "res://preview/worker.gd", "--"])
             .args([&input, &output]);
         if picture {
@@ -106,6 +99,17 @@ impl Previewer {
         };
         Ok((result, frame))
     }
+}
+
+/// Runs the pinned Godot, or the one in `STUDIO_GODOT`, on the project in this checkout.
+pub fn godot() -> Option<Command> {
+    let root = checkout()?;
+    let program = std::env::var_os("STUDIO_GODOT").map_or_else(|| root.join(GODOT), PathBuf::from);
+    let mut command = Command::new(program);
+    command
+        .args(["--audio-driver", "Dummy", "--path"])
+        .arg(root.join("godot"));
+    Some(command)
 }
 
 /// The source checkout that this program was built in.
