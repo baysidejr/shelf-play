@@ -1,3 +1,4 @@
+@tool
 class_name MediaLibraryView
 extends RefCounted
 ## Resolves theme bindings against a display projection. Themes never see the projection itself.

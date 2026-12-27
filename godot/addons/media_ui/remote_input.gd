@@ -1,3 +1,4 @@
+@tool
 class_name MediaRemoteInput
 extends RefCounted
 ## Turns keyboard, remote and controller events into the input names that themes understand.

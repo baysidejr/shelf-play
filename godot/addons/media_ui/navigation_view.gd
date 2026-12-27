@@ -1,3 +1,4 @@
+@tool
 class_name MediaNavigationView
 extends MediaNodeView
 ## The top bar. The current section stays underlined while focus is elsewhere.

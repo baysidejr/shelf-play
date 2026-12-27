@@ -1,0 +1,46 @@
+# Build the Home screen
+
+This is the hands-on test for milestone M1: build the Stadia Home screen in Theme Studio, starting from a
+blank page. Please don't copy the finished theme file. If something can't be done in Studio, or takes a
+trick, that is a finding worth reporting.
+
+1. Run `tools/studio.sh`, choose **New** and name the theme `stadia`.
+2. Add the controls below in order. Click one under **Add a control**, or drag it onto the page. Then set
+   its name, position and properties on the right. You can also drag a control or its corners. Dragging
+   snaps to 8 pixels, and holding Alt turns that off. The arrow keys move it by 1 pixel.
+3. Select a control and drag one of its orange arrows onto another control. That sets where the remote
+   goes. Dropping an arrow on an empty spot removes the link.
+4. Select `play` and turn on **Focus starts here**.
+5. Click an empty spot to see the theme's own settings. Set **Accent** to `#E53935`.
+6. Choose **Try it**. Arrows move, Enter is OK and Escape is Back.
+
+Studio saves each change by itself. The list under the page names anything that still needs fixing.
+
+## Controls
+
+| Name | Kind | X, Y, width, height | Properties |
+|---|---|---|---|
+| `nav` | Navigation bar | 80, 56, 1760, 64 | Items: Home, Games, Movies, Disc, Cartridges, Settings |
+| `art` | Image | 80, 152, 1296, 552 | Preset: Cover; Bind: Selection Backdrop; Radius: 8 |
+| `title` | Text | 80, 608, 1040, 96 | Preset: Title Plate; Bind: Selection Title; Font Size: 38; Fill: #000000; Opacity: 70; Radius: 16 |
+| `play` | Button | 668, 474, 120, 120 | Label: Play; Preset: Glow Circle; Action: Launch Selection |
+| `heading` | Text | 80, 728, 980, 56 | Label: Your Library; Preset: Heading |
+| `all` | Button | 1160, 728, 216, 56 | Label: See All; Preset: Primary; Action: Open Games |
+| `shelf` | Collection | 80, 800, 1296, 224 | Preset: Shelf; Bind: Library Recent; Action: Open Details; Columns: 3; Gap: 24; Update Selection: on |
+| `next` | Button | 1408, 152, 432, 208 | Label: Play next; Preset: Status; Bind: Selection Next; Action: Open Next |
+| `story` | Button | 1408, 384, 432, 192 | Label: Game history; Preset: Status; Bind: Selection Story; Action: Open History |
+| `disc` | Button | 1408, 600, 432, 200 | Label: Disc; Preset: Status; Bind: Device Disc; Action: Open Disc |
+| `cart` | Button | 1408, 824, 432, 200 | Label: Cartridge; Preset: Status; Bind: Device Cartridge; Action: Open Cartridges |
+
+## Focus links
+
+| From | Up | Down | Left | Right |
+|---|---|---|---|---|
+| `nav` |  | `play` |  |  |
+| `play` | `nav` | `shelf` |  | `next` |
+| `all` | `play` | `shelf` | `shelf` | `disc` |
+| `shelf` | `play` |  |  | `all` |
+| `next` | `nav` | `story` | `play` |  |
+| `story` | `next` | `disc` | `play` |  |
+| `disc` | `story` | `cart` | `all` |  |
+| `cart` | `disc` |  | `shelf` |  |

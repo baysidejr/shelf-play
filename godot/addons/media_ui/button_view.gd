@@ -1,3 +1,4 @@
+@tool
 class_name MediaButtonView
 extends MediaNodeView
 ## One action. A button with a binding also shows the bound value.

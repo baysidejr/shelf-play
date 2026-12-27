@@ -203,6 +203,10 @@ The acceptance test starts with an empty project and a layout sheet. Copying the
 
 Editor chrome, selection rectangles and transient drag positions are local. A completed drag, multi-select alignment, bulk reorder or AI batch commits one transaction. Preview while dragging uses an in-memory candidate. Escape discards it. Undo operates on the shared document revision. Godot's editor undo hook delegates to the service once, with a reentrancy guard. A remotely committed edit invalidates any local redo branch. Never apply an independent second undo stack.
 
+Theme Studio also runs in its own window with `tools/studio.sh`, using the same code as the editor plug-in. Edits save themselves as soon as the document is valid. A blank page has nothing that can take focus, so its first edits wait in the editor, and Undo steps through them there. When two writers change different properties, Studio merges them. When they change the same one, it asks the designer.
+
+MC-05 leaves out aligning and distributing several controls at once, renaming a screen, duplicating a project and the motion scrubber. M2 finishes them.
+
 ### The portable project
 
 The proposed `.mctheme` archive contains `theme.json`, a generated `manifest.json` and optional files under `assets/`. A separate `.mchistory` holds `history.json` and referenced local artifacts. Drafts remain editable JSON. Temporarily incomplete work lives in an editor buffer until it passes structural validation. Runtime caches and thumbnails can be deleted and regenerated. Neither archive includes credentials, databases, executables, Godot project files or absolute paths.
@@ -273,8 +277,9 @@ Studio and the MCP bridge both reach `studio-core` over HTTP on a random IPv4 lo
 2. `POST /v1/session` trades the secret for a session token that carries the caller's name and its `read`, `edit` and `export` grants. The service checks the grant on every call. `DELETE /v1/session` ends the session. A session also ends after an hour without use, and all of them end when the service restarts.
 3. `POST /v1/tools/{tool}` takes a tool's arguments and returns its result, with the same fields as MCP. A refused tool call is still HTTP 200, with `ok: false`.
 4. `GET /v1/changes?after=N` waits up to 20 seconds for commits by any client, then returns them or an empty list. An open editor asks again with the last sequence number it saw.
+5. `GET /v1/projects` lists the projects for Studio's project browser. AI clients name a project explicitly instead.
 
-The service refuses any request with an `Origin` header or the wrong `Host`, which keeps web pages out. The secret file is readable only by its owner on Linux and macOS. On Windows it has the workspace directory's permissions, so keep the workspace inside your user profile. Anyone who can read the workspace can already read the projects in it. The service exits after ten minutes without a request, and the next client starts it again.
+The service refuses any request with an `Origin` header or the wrong `Host`, which keeps web pages out. The secret file is readable only by its owner on Linux and macOS. On Windows it has the workspace directory's permissions, so keep the workspace inside your user profile. Anyone who can read the workspace can already read the projects in it. The service exits ten seconds after its last client leaves, or after ten minutes without a request. The next client starts it again.
 
 ### Worked AI edit
 

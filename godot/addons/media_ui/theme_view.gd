@@ -1,3 +1,4 @@
+@tool
 class_name MediaThemeView
 extends Control
 ## Draws a validated theme and routes remote input through its navigator.

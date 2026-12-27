@@ -12,4 +12,4 @@ mod workspace;
 
 pub use diff::Difference;
 pub use error::{Problem, StudioError};
-pub use workspace::{Applied, Caller, Grant, Notice, Saved, Snapshot, Workspace};
+pub use workspace::{Applied, Caller, Grant, Notice, Project, Saved, Snapshot, Workspace};

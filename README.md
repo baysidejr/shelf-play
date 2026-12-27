@@ -28,6 +28,18 @@ To measure how fast focus responds, run this on the media PC. The target is a p9
 godot --path godot --script res://tests/measure_focus.gd
 ```
 
+## Design a theme
+
+Install [Rust](https://rustup.rs), then run this from the repository. On Windows, use Git Bash.
+
+```sh
+tools/studio.sh
+```
+
+It opens Theme Studio in its own window. The same tools appear as a **Theme Studio** tab when you open
+`godot/` in the Godot editor. Your themes are saved outside the repository, in Godot's data folder for
+this project. To try it, follow [Build the Home screen](docs/build-home.md).
+
 ## Check your changes
 
 Install [Rust](https://rustup.rs), then run this from the repository. On Windows, use Git Bash.
@@ -68,5 +80,6 @@ cases in `fixtures/conformance/navigation-cases.json`.
 | `crates/contract-gen` | The generator |
 | `crates/toolchain-check` | Proof that the pinned SQLx and MCP SDK versions work |
 | `godot/addons/media_ui` | Draws a theme and moves focus. The TV app and Theme Studio share it |
+| `godot/addons/theme_studio` | Theme Studio |
 | `godot/tv` | The TV app |
 | `godot/tests` | Checks, the focus timer and a screenshot tool |

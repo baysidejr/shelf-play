@@ -1,3 +1,4 @@
+@tool
 class_name MediaThemeValidator
 extends RefCounted
 ## Applies the same rules as `crates/theme-model/src/validate.rs`, in the same order.

@@ -74,6 +74,15 @@ pub struct Notice {
     pub changed_ids: Vec<String>,
 }
 
+/// An entry in the project browser.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    pub project_id: String,
+    pub kind: String,
+    pub revision: u32,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Create {
@@ -253,6 +262,26 @@ impl Workspace {
                     revision: row.try_get("revision")?,
                     caller: row.try_get("caller")?,
                     changed_ids: stored_json(row, "changed_ids")?,
+                })
+            })
+            .collect()
+    }
+
+    /// Every project, most recently changed first.
+    pub async fn projects(&self) -> Result<Vec<Project>> {
+        let mut db = self.db.lock().await;
+        let rows = sqlx::query(
+            "SELECT id, kind, head FROM projects ORDER BY
+             (SELECT max(sequence) FROM operations WHERE project_id = id) DESC",
+        )
+        .fetch_all(&mut *db)
+        .await?;
+        rows.iter()
+            .map(|row| {
+                Ok(Project {
+                    project_id: row.try_get("id")?,
+                    kind: row.try_get("kind")?,
+                    revision: row.try_get("head")?,
                 })
             })
             .collect()
