@@ -65,7 +65,7 @@ impl From<Issue> for Problem {
         };
         Self {
             path: issue.path,
-            message: message.into(),
+            message: format!("{}: {message}", issue.code.name()),
             severity: issue.severity,
             repair: repair.into(),
         }

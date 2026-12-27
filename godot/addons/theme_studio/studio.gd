@@ -436,6 +436,37 @@ func _ask_about_conflict(paths: Array[String]) -> void:
 	dialog.popup_centered()
 
 
+func _show_ai_setup() -> void:
+	var dialog: AcceptDialog = AcceptDialog.new()
+	dialog.title = "Connect AI"
+	dialog.ok_button_text = "Close"
+	var rows: VBoxContainer = VBoxContainer.new()
+	var commands: Dictionary[String, String] = client.ai_commands()
+	if commands.is_empty():
+		rows.add_child(_title("Build the connector first: cargo build --release -p theme-mcp"))
+	else:
+		rows.add_child(_title(
+			"Run one of these in a terminal on this computer, then ask your AI to change a theme.\n"
+			+ "Its edits appear here as it makes them, and Undo reverts them."
+		))
+	for name_of: String in commands:
+		rows.add_child(_title(name_of))
+		var row: HBoxContainer = HBoxContainer.new()
+		var line: LineEdit = LineEdit.new()
+		line.text = commands[name_of]
+		line.editable = false
+		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(line)
+		row.add_child(_button("Copy", "Copy this command",
+			func() -> void: DisplayServer.clipboard_set(line.text)))
+		rows.add_child(row)
+	dialog.add_child(rows)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(760, 0))
+
+
 func _ask_for_name(title: String, start_with: String, apply: Callable) -> void:
 	var dialog: ConfirmationDialog = ConfirmationDialog.new()
 	var edit_name: LineEdit = LineEdit.new()
@@ -494,6 +525,7 @@ func _build_toolbar() -> void:
 	links.button_pressed = true
 	links.toggled.connect(func(on: bool) -> void: canvas.show_links = on)
 	bar.add_child(links)
+	bar.add_child(_button("Connect AI", "Let an AI client edit these themes with you", _show_ai_setup))
 	_message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_message.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	bar.add_child(_message)

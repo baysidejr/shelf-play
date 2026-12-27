@@ -55,7 +55,7 @@ fn references(document: &Value) -> Vec<Problem> {
             if !date_matches(event["date"].as_str(), precision) {
                 problems.push(Problem::error(
                     format!("{path}/date"),
-                    format!("This is not a real date with the precision {precision:?}."),
+                    format!("INVALID_DATE: This is not a real date with the precision {precision:?}."),
                     "Use YYYY for year, YYYY-MM for month, YYYY-MM-DD for day, or null for unknown.",
                 ));
             }
@@ -81,7 +81,7 @@ fn unique<'a>(
     if !seen.insert(id) {
         problems.push(Problem::error(
             format!("{path}/id"),
-            format!("The ID {id:?} is already in use."),
+            format!("DUPLICATE_ID: The ID {id:?} is already in use."),
             "Choose a different ID.",
         ));
     }

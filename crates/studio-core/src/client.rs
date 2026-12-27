@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::server::Endpoint;
-use crate::{Caller, Notice, Project, StudioError};
+use crate::{Asset, Caller, Notice, Project, StudioError};
 
 const START_LIMIT: Duration = Duration::from_secs(10);
 const REPLY_LIMIT: Duration = Duration::from_secs(30);
@@ -37,6 +37,11 @@ struct Changes {
 #[derive(Deserialize)]
 struct Projects {
     projects: Vec<Project>,
+}
+
+#[derive(Deserialize)]
+struct Assets {
+    assets: Vec<Asset>,
 }
 
 impl Client {
@@ -103,6 +108,12 @@ impl Client {
         let request = self.http.get(format!("{}/projects", self.base));
         let reply: Projects = send(request.bearer_auth(&self.token)).await?;
         Ok(reply.projects)
+    }
+
+    pub async fn assets(&self) -> Result<Vec<Asset>, StudioError> {
+        let request = self.http.get(format!("{}/assets", self.base));
+        let reply: Assets = send(request.bearer_auth(&self.token)).await?;
+        Ok(reply.assets)
     }
 
     /// Waits for changes by any client. Returns none if nothing happens for a while.

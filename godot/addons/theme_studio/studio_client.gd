@@ -36,7 +36,7 @@ func open(workspace: String) -> String:
 			_listen(_token)
 			return ""
 		if not started:
-			var program: String = find_program()
+			var program: String = find_program("studio-core")
 			if program.is_empty():
 				return "Build the authoring service first: cargo build --release -p studio-core"
 			if OS.create_process(program, ["--workspace", workspace]) < 0:
@@ -44,6 +44,19 @@ func open(workspace: String) -> String:
 			started = true
 		await get_tree().create_timer(RETRY_SECONDS).timeout
 	return "The authoring service did not start in time."
+
+
+## The commands that let an AI client on this computer edit the same workspace, by client name.
+## Empty when the program they start is not built.
+func ai_commands() -> Dictionary[String, String]:
+	var program: String = find_program("theme-mcp")
+	if program.is_empty():
+		return {}
+	var server: String = 'theme-studio -- "%s" --workspace "%s"' % [program, _workspace]
+	return {
+		"Claude Code": "claude mcp add --scope user " + server,
+		"Codex": "codex mcp add " + server,
+	}
 
 
 func close() -> void:
@@ -74,13 +87,13 @@ func projects() -> Array[Dictionary]:
 	return found
 
 
-## The newest build in this checkout, or the path in `STUDIO_CORE`.
-static func find_program() -> String:
-	var chosen: String = OS.get_environment("STUDIO_CORE")
+## The newest build of a program in this checkout, or the path in a variable such as `STUDIO_CORE`.
+static func find_program(program: String) -> String:
+	var chosen: String = OS.get_environment(program.to_upper().replace("-", "_"))
 	if not chosen.is_empty():
 		return chosen
 	var root: String = ProjectSettings.globalize_path("res://").path_join("../target").simplify_path()
-	var file: String = "studio-core.exe" if OS.get_name() == "Windows" else "studio-core"
+	var file: String = program + (".exe" if OS.get_name() == "Windows" else "")
 	var newest: int = 0
 	for profile: String in ["release", "debug"]:
 		var path: String = root.path_join(profile).path_join(file)

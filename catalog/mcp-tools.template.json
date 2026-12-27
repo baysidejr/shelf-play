@@ -18,7 +18,8 @@
               "history-schema",
               "stadia",
               "errors",
-              "start"
+              "start",
+              "assets"
             ]
           }
         },
