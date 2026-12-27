@@ -1,0 +1,91 @@
+{
+  "catalogVersion": 1,
+  "components": [
+    "image",
+    "text",
+    "button",
+    "collection",
+    "reader",
+    "gallery",
+    "navigation"
+  ],
+  "presets": [
+    "cover",
+    "title-plate",
+    "glow-circle",
+    "heading",
+    "shelf",
+    "poster",
+    "status",
+    "primary",
+    "text-list",
+    "text-reader",
+    "gallery",
+    "caption",
+    "outline"
+  ],
+  "actions": [
+    "launch_selection",
+    "open_next",
+    "open_games",
+    "open_movies",
+    "open_details",
+    "open_sources",
+    "open_history",
+    "open_event",
+    "select_chapter",
+    "open_disc",
+    "open_cartridges",
+    "open_settings",
+    "play_event",
+    "show_sources",
+    "open_artifact",
+    "shuffle",
+    "open_home"
+  ],
+  "bindings": [
+    "selection.backdrop",
+    "selection.title",
+    "selection.summary",
+    "selection.story",
+    "selection.next",
+    "device.disc",
+    "device.cartridge",
+    "library.recent",
+    "library.games",
+    "library.movies",
+    "history.highlights",
+    "history.chapters",
+    "history.events",
+    "history.title",
+    "event.title",
+    "event.body",
+    "event.artifacts"
+  ],
+  "navigation": [
+    "home",
+    "games",
+    "movies",
+    "disc",
+    "cartridges",
+    "settings"
+  ],
+  "fixtures": [
+    "mixed",
+    "empty",
+    "no-art",
+    "no-story",
+    "offline",
+    "changed-cartridge",
+    "large-text",
+    "reduced-motion",
+    "no-edition",
+    "long-title",
+    "missing-artifact"
+  ],
+  "editableKinds": [
+    "theme",
+    "history"
+  ],
+  "activation": false
+}

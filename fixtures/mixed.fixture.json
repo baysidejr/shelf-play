@@ -1,0 +1,164 @@
+{
+  "id": "mixed",
+  "clockMs": 0,
+  "profile": "demo",
+  "launchAdapter": "record-only",
+  "artFallback": "charcoal",
+  "devices": {
+    "disc": "empty",
+    "cartridge": "empty"
+  },
+  "selection": "steel-sky",
+  "recent": [
+    "steel-sky",
+    "orbit",
+    "lantern"
+  ],
+  "stories": [
+    "steel-story"
+  ],
+  "library": {
+    "works": [
+      {
+        "id": "steel-sky",
+        "kind": "game",
+        "title": "Beneath a Steel Sky",
+        "sortTitle": "beneath a steel sky",
+        "summary": "Robert Foster escapes his captors and returns to Union City with his robot friend Joey.",
+        "artId": null
+      },
+      {
+        "id": "orbit",
+        "kind": "game",
+        "title": "Orbit • synthetic example",
+        "sortTitle": "orbit",
+        "summary": "A made-up station builder with one edition installed and one missing.",
+        "artId": null
+      },
+      {
+        "id": "lantern",
+        "kind": "game",
+        "title": "Lantern • synthetic example",
+        "sortTitle": "lantern",
+        "summary": "A made-up puzzle game installed from GOG without a client.",
+        "artId": null
+      },
+      {
+        "id": "harbor",
+        "kind": "movie",
+        "title": "The Harbor • synthetic film",
+        "sortTitle": "harbor",
+        "summary": "A made-up film saved as a local file.",
+        "artId": null
+      }
+    ],
+    "editions": [
+      {
+        "id": "steel-classic",
+        "workId": "steel-sky",
+        "label": "Classic"
+      },
+      {
+        "id": "orbit-original",
+        "workId": "orbit",
+        "label": "Original"
+      },
+      {
+        "id": "orbit-anniversary",
+        "workId": "orbit",
+        "label": "Anniversary"
+      },
+      {
+        "id": "lantern-standard",
+        "workId": "lantern",
+        "label": "Standard"
+      },
+      {
+        "id": "harbor-feature",
+        "workId": "harbor",
+        "label": "Feature"
+      }
+    ],
+    "sources": [
+      {
+        "id": "gog-steel",
+        "editionId": "steel-classic",
+        "workId": "steel-sky",
+        "provider": "gog",
+        "externalId": "fixture-gog-steel"
+      },
+      {
+        "id": "steam-steel",
+        "editionId": "steel-classic",
+        "workId": "steel-sky",
+        "provider": "steam",
+        "externalId": "fixture-steam-steel"
+      },
+      {
+        "id": "steam-orbit-original",
+        "editionId": "orbit-original",
+        "workId": "orbit",
+        "provider": "steam",
+        "externalId": "fixture-steam-orbit-original"
+      },
+      {
+        "id": "steam-orbit-anniversary",
+        "editionId": "orbit-anniversary",
+        "workId": "orbit",
+        "provider": "steam",
+        "externalId": "fixture-steam-orbit-anniversary"
+      },
+      {
+        "id": "gog-lantern",
+        "editionId": "lantern-standard",
+        "workId": "lantern",
+        "provider": "gog",
+        "externalId": "fixture-gog-lantern"
+      },
+      {
+        "id": "file-harbor",
+        "editionId": "harbor-feature",
+        "workId": "harbor",
+        "provider": "file",
+        "externalId": "fixture-file-harbor"
+      }
+    ],
+    "installations": [
+      {
+        "id": "gog-steel-local",
+        "sourceId": "gog-steel",
+        "rootRef": "games",
+        "relativePath": "steel-sky/start",
+        "available": true
+      },
+      {
+        "id": "steam-steel-local",
+        "sourceId": "steam-steel",
+        "rootRef": "steam",
+        "relativePath": "steel-sky/start",
+        "available": true
+      },
+      {
+        "id": "orbit-anniversary-local",
+        "sourceId": "steam-orbit-anniversary",
+        "rootRef": "steam",
+        "relativePath": "orbit/start",
+        "available": true
+      },
+      {
+        "id": "lantern-local",
+        "sourceId": "gog-lantern",
+        "rootRef": "games",
+        "relativePath": "lantern/start",
+        "available": true
+      },
+      {
+        "id": "harbor-local",
+        "sourceId": "file-harbor",
+        "rootRef": "movies",
+        "relativePath": "harbor/feature.mkv",
+        "available": true
+      }
+    ]
+  }
+}

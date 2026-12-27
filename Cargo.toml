@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+contracts = { path = "crates/contracts" }
+domain = { path = "crates/domain" }
+
+jsonschema = { version = "0.68.0", default-features = false }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+thiserror = "2.0.24"
+
+# Checked together by crates/toolchain-check. Change these versions only when it passes.
+rmcp = { version = "=3.17.0", default-features = false }
+sqlx = { version = "=0.9.1", default-features = false }
+tokio = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = "deny"

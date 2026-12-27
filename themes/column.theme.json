@@ -1,0 +1,552 @@
+{
+  "schemaVersion": 1,
+  "id": "column",
+  "title": "Column • Alternate layout test",
+  "canvas": [
+    1920,
+    1080
+  ],
+  "style": {
+    "background": "#121212",
+    "card": "#2A2A2A",
+    "accent": "#E53935",
+    "focus": "#FFFFFF",
+    "focusWidth": 4,
+    "corner": 8
+  },
+  "motion": {
+    "liftPx": 0,
+    "focusMs": 200,
+    "fadeMs": 0,
+    "curve": "ease-out",
+    "reduced": "instant"
+  },
+  "entry": "home",
+  "screens": [
+    {
+      "id": "home",
+      "initial": "list",
+      "nodes": [
+        {
+          "id": "nav",
+          "kind": "navigation",
+          "rect": [
+            80,
+            56,
+            1760,
+            64
+          ],
+          "nav": {
+            "down": "list"
+          },
+          "items": [
+            {
+              "label": "Home",
+              "destination": "home"
+            },
+            {
+              "label": "Games",
+              "destination": "games"
+            },
+            {
+              "label": "Movies",
+              "destination": "movies"
+            },
+            {
+              "label": "Disc",
+              "destination": "disc"
+            },
+            {
+              "label": "Cartridges",
+              "destination": "cartridges"
+            },
+            {
+              "label": "Settings",
+              "destination": "settings"
+            }
+          ]
+        },
+        {
+          "id": "list",
+          "kind": "collection",
+          "rect": [
+            80,
+            152,
+            680,
+            872
+          ],
+          "preset": "text-list",
+          "bind": "library.games",
+          "action": "open_details",
+          "nav": {
+            "up": "nav",
+            "right": "view"
+          },
+          "columns": 1,
+          "gap": 24,
+          "updateSelection": true
+        },
+        {
+          "id": "art",
+          "kind": "image",
+          "rect": [
+            792,
+            152,
+            1048,
+            584
+          ],
+          "preset": "cover",
+          "bind": "selection.backdrop"
+        },
+        {
+          "id": "title",
+          "kind": "text",
+          "rect": [
+            792,
+            760,
+            1048,
+            120
+          ],
+          "preset": "heading",
+          "bind": "selection.title",
+          "fontSize": 38
+        },
+        {
+          "id": "view",
+          "kind": "button",
+          "rect": [
+            792,
+            912,
+            520,
+            112
+          ],
+          "label": "Open details",
+          "preset": "primary",
+          "action": "open_details",
+          "nav": {
+            "left": "list",
+            "up": "nav"
+          }
+        }
+      ]
+    },
+    {
+      "id": "games",
+      "initial": "grid",
+      "nodes": [
+        {
+          "id": "nav",
+          "kind": "navigation",
+          "rect": [
+            80,
+            56,
+            1760,
+            64
+          ],
+          "nav": {
+            "down": "grid"
+          },
+          "items": [
+            {
+              "label": "Home",
+              "destination": "home"
+            },
+            {
+              "label": "Games",
+              "destination": "games"
+            },
+            {
+              "label": "Movies",
+              "destination": "movies"
+            },
+            {
+              "label": "Disc",
+              "destination": "disc"
+            },
+            {
+              "label": "Cartridges",
+              "destination": "cartridges"
+            },
+            {
+              "label": "Settings",
+              "destination": "settings"
+            }
+          ]
+        },
+        {
+          "id": "grid",
+          "kind": "collection",
+          "rect": [
+            80,
+            152,
+            1760,
+            872
+          ],
+          "preset": "poster",
+          "bind": "library.games",
+          "action": "open_details",
+          "nav": {
+            "up": "nav"
+          },
+          "columns": 4,
+          "gap": 24,
+          "updateSelection": true,
+          "filterHeader": true
+        }
+      ]
+    },
+    {
+      "id": "movies",
+      "initial": "grid",
+      "nodes": [
+        {
+          "id": "nav",
+          "kind": "navigation",
+          "rect": [
+            80,
+            56,
+            1760,
+            64
+          ],
+          "nav": {
+            "down": "grid"
+          },
+          "items": [
+            {
+              "label": "Home",
+              "destination": "home"
+            },
+            {
+              "label": "Games",
+              "destination": "games"
+            },
+            {
+              "label": "Movies",
+              "destination": "movies"
+            },
+            {
+              "label": "Disc",
+              "destination": "disc"
+            },
+            {
+              "label": "Cartridges",
+              "destination": "cartridges"
+            },
+            {
+              "label": "Settings",
+              "destination": "settings"
+            }
+          ]
+        },
+        {
+          "id": "grid",
+          "kind": "collection",
+          "rect": [
+            80,
+            152,
+            1760,
+            872
+          ],
+          "preset": "poster",
+          "bind": "library.movies",
+          "action": "open_details",
+          "nav": {
+            "up": "nav"
+          },
+          "columns": 4,
+          "gap": 24,
+          "updateSelection": true
+        }
+      ]
+    },
+    {
+      "id": "details",
+      "initial": "play",
+      "nodes": [
+        {
+          "id": "cover",
+          "kind": "image",
+          "rect": [
+            80,
+            56,
+            640,
+            560
+          ],
+          "preset": "cover",
+          "bind": "selection.backdrop"
+        },
+        {
+          "id": "title",
+          "kind": "text",
+          "rect": [
+            760,
+            56,
+            1080,
+            120
+          ],
+          "preset": "heading",
+          "bind": "selection.title",
+          "fontSize": 38
+        },
+        {
+          "id": "summary",
+          "kind": "text",
+          "rect": [
+            760,
+            200,
+            1080,
+            260
+          ],
+          "preset": "heading",
+          "bind": "selection.summary",
+          "fontSize": 30
+        },
+        {
+          "id": "play",
+          "kind": "button",
+          "rect": [
+            760,
+            500,
+            324,
+            96
+          ],
+          "label": "Play",
+          "preset": "primary",
+          "action": "launch_selection",
+          "nav": {
+            "right": "copies",
+            "down": "highlights"
+          }
+        },
+        {
+          "id": "copies",
+          "kind": "button",
+          "rect": [
+            1108,
+            500,
+            324,
+            96
+          ],
+          "label": "Sources",
+          "preset": "primary",
+          "action": "open_sources",
+          "nav": {
+            "left": "play",
+            "right": "story",
+            "down": "highlights"
+          }
+        },
+        {
+          "id": "story",
+          "kind": "button",
+          "rect": [
+            1456,
+            500,
+            384,
+            96
+          ],
+          "label": "Full history",
+          "preset": "primary",
+          "action": "open_history",
+          "nav": {
+            "left": "copies",
+            "down": "highlights"
+          }
+        },
+        {
+          "id": "label",
+          "kind": "text",
+          "rect": [
+            80,
+            644,
+            1760,
+            64
+          ],
+          "label": "Highlights",
+          "preset": "heading"
+        },
+        {
+          "id": "highlights",
+          "kind": "collection",
+          "rect": [
+            80,
+            732,
+            1760,
+            292
+          ],
+          "preset": "shelf",
+          "bind": "history.highlights",
+          "action": "open_event",
+          "nav": {
+            "up": "play"
+          },
+          "columns": 6,
+          "gap": 16,
+          "updateSelection": false
+        }
+      ]
+    },
+    {
+      "id": "history",
+      "initial": "events",
+      "nodes": [
+        {
+          "id": "title",
+          "kind": "text",
+          "rect": [
+            80,
+            56,
+            1760,
+            96
+          ],
+          "preset": "heading",
+          "bind": "history.title",
+          "fontSize": 38
+        },
+        {
+          "id": "chapters",
+          "kind": "collection",
+          "rect": [
+            80,
+            176,
+            1760,
+            120
+          ],
+          "preset": "text-list",
+          "bind": "history.chapters",
+          "action": "select_chapter",
+          "nav": {
+            "down": "events"
+          },
+          "columns": 4,
+          "gap": 24,
+          "updateSelection": false
+        },
+        {
+          "id": "events",
+          "kind": "collection",
+          "rect": [
+            80,
+            320,
+            1760,
+            536
+          ],
+          "preset": "poster",
+          "bind": "history.events",
+          "action": "open_event",
+          "nav": {
+            "up": "chapters",
+            "down": "read"
+          },
+          "columns": 4,
+          "gap": 24,
+          "updateSelection": false
+        },
+        {
+          "id": "read",
+          "kind": "button",
+          "rect": [
+            80,
+            888,
+            420,
+            112
+          ],
+          "label": "Read event",
+          "preset": "primary",
+          "action": "open_event",
+          "nav": {
+            "up": "events"
+          }
+        }
+      ]
+    },
+    {
+      "id": "event",
+      "initial": "reader",
+      "nodes": [
+        {
+          "id": "title",
+          "kind": "text",
+          "rect": [
+            80,
+            56,
+            1760,
+            104
+          ],
+          "preset": "heading",
+          "bind": "event.title",
+          "fontSize": 38
+        },
+        {
+          "id": "reader",
+          "kind": "reader",
+          "rect": [
+            80,
+            192,
+            1040,
+            640
+          ],
+          "preset": "text-reader",
+          "bind": "event.body",
+          "nav": {
+            "right": "gallery",
+            "down": "play"
+          }
+        },
+        {
+          "id": "gallery",
+          "kind": "gallery",
+          "rect": [
+            1152,
+            192,
+            688,
+            640
+          ],
+          "preset": "gallery",
+          "bind": "event.artifacts",
+          "action": "open_artifact",
+          "nav": {
+            "left": "reader",
+            "down": "sources"
+          }
+        },
+        {
+          "id": "play",
+          "kind": "button",
+          "rect": [
+            80,
+            880,
+            480,
+            112
+          ],
+          "label": "Play my copy",
+          "preset": "primary",
+          "action": "play_event",
+          "nav": {
+            "right": "sources",
+            "up": "reader",
+            "down": "sources"
+          }
+        },
+        {
+          "id": "sources",
+          "kind": "button",
+          "rect": [
+            592,
+            880,
+            480,
+            112
+          ],
+          "label": "Sources",
+          "preset": "primary",
+          "action": "show_sources",
+          "nav": {
+            "up": "reader",
+            "left": "play",
+            "right": "gallery"
+          }
+        }
+      ]
+    }
+  ]
+}

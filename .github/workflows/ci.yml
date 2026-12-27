@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # macOS minutes cost about ten times as much as Linux ones. A pull request runs it only when
+  # it carries the "macos" label. Every merge to main runs all three.
+  check:
+    name: ${{ matrix.os }}
+    if: github.event.action != 'labeled' || github.event.label.name == 'macos'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: >-
+          ${{ fromJSON((github.event_name != 'pull_request'
+          || contains(github.event.pull_request.labels.*.name, 'macos'))
+          && '["ubuntu-24.04", "windows-2025", "macos-15"]'
+          || '["ubuntu-24.04", "windows-2025"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - name: Check
+        run: tools/check.sh

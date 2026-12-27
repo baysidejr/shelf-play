@@ -1,0 +1,20 @@
+{
+  "id": "empty",
+  "clockMs": 0,
+  "profile": "demo",
+  "launchAdapter": "record-only",
+  "artFallback": "charcoal",
+  "devices": {
+    "disc": "empty",
+    "cartridge": "empty"
+  },
+  "selection": null,
+  "recent": [],
+  "stories": [],
+  "library": {
+    "works": [],
+    "editions": [],
+    "sources": [],
+    "installations": []
+  }
+}
