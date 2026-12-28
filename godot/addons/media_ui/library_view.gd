@@ -27,10 +27,8 @@ func _init(projection: Dictionary) -> void:
 		_by_id[card["id"]] = card
 	_details = projection["details"]
 	_histories = projection["histories"]
-	for history: Dictionary in _histories.values():
-		for chapter: Dictionary in history["chapters"]:
-			for event: Dictionary in chapter["events"]:
-				_events[event["id"]] = event
+	for id: String in _histories:
+		_add_history(id, _histories[id])
 	_recent.assign(projection["recent"])
 	_devices = projection["devices"]
 	_selection = _text_or_empty(projection["selection"])
@@ -49,9 +47,20 @@ func place_in(work: String) -> Dictionary:
 	return _histories.get(history_of(work), {}).get("place", {})
 
 
-## A history can be shown for a game that the library does not have. It has a card but no details.
+## Studio can show a history for a game that the library does not have. Its card names no copies.
 func has_work(work: String) -> bool:
+	return _details.has(work) or (_by_id.has(work) and not _by_id[work]["providers"].is_empty())
+
+
+func has_details(work: String) -> bool:
 	return _details.has(work)
+
+
+## Adds what a host reads only once somebody looks at a title. `history` is empty if there is none.
+func add_details(work: String, detail: Dictionary, history: Dictionary) -> void:
+	_details[work] = detail
+	if not history.is_empty():
+		_add_history(history_of(work), history)
 
 
 func title_of(work: String) -> String:
@@ -64,6 +73,11 @@ func art_of(work: String) -> String:
 
 func history_of(work: String) -> String:
 	return _text_or_empty(_by_id[work]["historyId"]) if _by_id.has(work) else ""
+
+
+## The published revision of a game's history, or 0 for a sample or none.
+func revision_of(work: String) -> int:
+	return _histories.get(history_of(work), {}).get("revision", 0)
 
 
 func next_after(work: String) -> String:
@@ -151,6 +165,13 @@ func text(bind: String, work: String, event_id: String) -> String:
 		"event.body":
 			return _event_text(event(event_id))
 	return ""
+
+
+func _add_history(id: String, history: Dictionary) -> void:
+	_histories[id] = history
+	for chapter: Dictionary in history["chapters"]:
+		for item: Dictionary in chapter["events"]:
+			_events[item["id"]] = item
 
 
 func _chapters(work: String) -> Array:

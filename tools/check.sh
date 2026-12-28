@@ -14,6 +14,7 @@ godot="$(tools/install-godot.sh)"
 "$godot" --headless --path godot --script res://tests/run_routes.gd
 "$godot" --headless --path godot --script res://tests/run_studio.gd
 "$godot" --headless --path godot --script res://tests/run_stories.gd
+GODOT="$godot" cargo test --locked -p media-core --test tv -- --ignored
 
 # Pictures need a renderer. The Linux runners have a virtual display, and Windows has none to rely on.
 contrast=("$godot" --path godot --script res://tests/run_contrast.gd)

@@ -1,0 +1,337 @@
+class_name LiveHost
+extends Node
+## Runs a theme on the real library: starts games, asks the questions that a theme may not ask, and
+## remembers what was read.
+
+## A short message for the viewer.
+signal noticed(text: String)
+## Shows what stands in for a theme that cannot start.
+signal failed(reason: String)
+
+const BUILT_IN: String = "themes/stadia.theme.json"
+const DESTINATIONS: Dictionary[String, String] = {
+	"open_disc": "Discs", "open_cartridges": "Cartridges", "open_artifact": "Opening pictures",
+	"shuffle": "Shuffle", "show_sources": "Opening sources",
+}
+
+var client: CoreClient = CoreClient.new()
+var library: LiveLibrary = LiveLibrary.new(client)
+var sheet: Sheet
+
+var _view: MediaThemeView
+var _last_read: String = ""
+var _numbers: RandomNumberGenerator = RandomNumberGenerator.new()
+
+
+func _init(view: MediaThemeView) -> void:
+	_view = view
+	add_child(client)
+	add_child(library)
+
+
+func open(data: String) -> void:
+	var problem: String = await client.open(data)
+	if not problem.is_empty():
+		failed.emit(problem)
+		return
+	await library.reload()
+	await show_theme()
+	if _view.navigator == null:
+		return
+	library.updated.connect(_show_library)
+	client.changed.connect(_on_changed)
+	_view.moved.connect(_on_moved)
+	_view.requested.connect(_on_requested)
+	_on_moved()
+
+
+## Remote keys go to the sheet while there is one.
+func press(input: String) -> void:
+	if sheet != null:
+		sheet.press(input)
+	else:
+		_view.press(input)
+
+
+## Shows the theme that the service chose, in the same place as the one before. A theme that does
+## not open counts as a failed start, and after two of those the service chooses another.
+func show_theme() -> void:
+	var place: Dictionary = _view.navigator.anchor() if _view.navigator != null else {}
+	var theme: Dictionary = {}
+	var chosen: Dictionary = {}
+	for attempt: int in 8:
+		var today: Dictionary = Time.get_date_dict_from_system()
+		today.erase("weekday")
+		var reply: Dictionary = await client.write("/theme/start", today)
+		if reply["status"] != 200 or reply["body"] == null:
+			break
+		chosen = reply["body"]
+		var directory: String = chosen["directory"]
+		if _open(_read(directory.path_join("theme.json")), directory.path_join("assets")):
+			theme = chosen
+			break
+	if theme.is_empty() and not _open(_read(_checkout().path_join(BUILT_IN)), ""):
+		_view.hide()
+		failed.emit("The built-in theme is damaged.")
+		return
+	_view.show()
+	if not place.is_empty():
+		_view.return_to(place)
+	if not theme.is_empty():
+		# One for the layout, and one to draw it.
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await client.write("/theme/works", {"id": theme["id"]})
+
+
+func close() -> void:
+	await client.close()
+	get_tree().quit()
+
+
+func _open(theme: Dictionary, assets: String) -> bool:
+	if theme.is_empty():
+		return false
+	var old: MediaArtCache = _view.art
+	_view.art = LiveArt.new(client, [assets])
+	for issue: Dictionary in _view.open(theme, library.projection):
+		if issue["severity"] == "error":
+			_view.art = old
+			return false
+	library.view = _view.navigator.library
+	return true
+
+
+func _show_library() -> void:
+	_view.use_library(library.view)
+	_look_around()
+
+
+func _on_changed(topics: Array[String]) -> void:
+	if topics.is_empty() or topics.any(func(topic: String) -> bool:
+			return topic in ["library.changed", "history.changed", "launch.changed"]):
+		library.reload()
+
+
+func _on_moved() -> void:
+	_look_around()
+	var navigator: MediaNavigator = _view.navigator
+	if navigator.screen != "event" or navigator.event.is_empty():
+		_last_read = ""
+	elif navigator.event != _last_read:
+		_last_read = navigator.event
+		var work: String = navigator.work
+		var history: String = library.view.history_of(work)
+		var revision: int = library.view.revision_of(work)
+		if revision > 0:
+			await client.write("/history/%s/progress" % history,
+				{"revision": revision, "eventId": _last_read})
+			await library.read_again(work)
+
+
+## Reads what the theme shows now, and what the event on screen would start.
+func _look_around() -> void:
+	var navigator: MediaNavigator = _view.navigator
+	library.look_at(navigator.work)
+	library.look_at(str(library.view.event(navigator.event).get("playWorkId", "")))
+
+
+func _on_requested(request: Dictionary) -> void:
+	var action: String = request["action"]
+	match action:
+		"launch_selection", "play_event":
+			await _launch(_launch_body(request))
+		"open_sources":
+			await _choose_copy(request)
+		"explain_place":
+			noticed.emit("The event you last read is no longer here. This is the closest one.")
+		"add_sources":
+			await ask("Add your games", "List your Steam and GOG folders in this file. They show up "
+				+ "here within ten minutes.\n\n" + client.data.path_join("roots.json"), ["Close"])
+		"open_settings", "menu":
+			await _settings()
+		"open_system":
+			if await ask("Leave Media Center?", "", ["Stay", "Close Media Center"]) == 1:
+				await close()
+		_:
+			noticed.emit("%s will come later." % DESTINATIONS.get(action, "This"))
+
+
+## Shows a sheet and returns the index of the chosen row, or -1 after Back.
+func ask(title: String, text: String, rows: Array[String]) -> int:
+	sheet = Sheet.new(title, text, rows)
+	_view.get_parent().add_child(sheet)
+	var choice: int = await sheet.closed
+	sheet = null
+	_view.take_focus()
+	return choice
+
+
+func _launch_body(request: Dictionary) -> Dictionary:
+	var body: Dictionary = {"workId": request["workId"]}
+	if request.has("editionId"):
+		body["editionId"] = request["editionId"]
+	if request.has("returnTo"):
+		var given: Dictionary = request["returnTo"]
+		var place: Dictionary = given.duplicate()
+		if place.get("eventId", "") == "":
+			place.erase("eventId")
+		if place.has("historyId"):
+			place["revision"] = library.view.revision_of(str(place["workId"]))
+		body["returnTo"] = place
+	return body
+
+
+func _launch(body: Dictionary) -> void:
+	var title: String = library.view.title_of(str(body["workId"]))
+	# Another press is another request. A repeat of this one after a lost reply is not.
+	var key: String = "%d-%d" % [Time.get_unix_time_from_system() * 1000.0, _numbers.randi()]
+	var reply: Dictionary = await client.write("/launches", body, key)
+	var answer: Dictionary = reply["body"] if reply["body"] is Dictionary else {}
+	if reply["status"] == 202:
+		match answer["state"]:
+			"failed":
+				noticed.emit(_why_not(title, str(answer.get("errorCode", ""))))
+			"unknown":
+				noticed.emit("%s may have started. Look for its window." % title)
+			_:
+				noticed.emit("Starting %s" % title)
+		return
+	match answer.get("code", ""):
+		"SOURCE_CHOICE":
+			await _offer(body, answer["choices"], false)
+		"BUSY":
+			var other: String = library.view.title_of(str(answer["playing"]["workId"]))
+			var text: String = "It stays open. Save there first if you need to."
+			if await ask("%s is still running" % other, text, ["Go back", "Start %s" % title]) == 1:
+				body["insteadOf"] = answer["playing"]["id"]
+				await _launch(body)
+		_:
+			noticed.emit("%s could not start. Try again." % title)
+
+
+## The Sources button, or an event about a release that is not installed.
+func _choose_copy(request: Dictionary) -> void:
+	var work: String = request["workId"]
+	var found: Dictionary = await client.read("/works/" + work)
+	if found["status"] != 200:
+		noticed.emit("The copies could not be read. Try again.")
+		return
+	var detail: Dictionary = found["body"]["detail"]
+	var labels: Dictionary[String, String] = {}
+	for edition: Dictionary in detail["editions"]:
+		labels[edition["id"]] = edition["label"]
+	var sources: Array = detail["sources"]
+	var choices: Array = sources.map(func(source: Dictionary) -> Dictionary:
+		return source.merged({"label": labels[source["editionId"]], "sourceId": source["id"]}))
+	var body: Dictionary = _launch_body(request)
+	body["returnTo"] = _launch_body({"workId": work, "returnTo": _view.navigator.anchor()})["returnTo"]
+	await _offer(body, choices, request.has("editionId"))
+
+
+func _offer(body: Dictionary, choices: Array, other_release: bool) -> void:
+	var title: String = library.view.title_of(str(body["workId"]))
+	var ready: Array = choices.filter(func(copy: Dictionary) -> bool: return copy["available"])
+	if ready.is_empty():
+		var stores: Array[String] = []
+		for copy: Dictionary in choices:
+			var store: String = MediaLibraryView.PROVIDER_NAMES[copy["provider"]]
+			if not stores.has(store):
+				stores.append(store)
+		await ask("%s is not installed" % title, "You have it from: %s. Install it there, or "
+			% ", ".join(stores) + "connect the drive that holds it.", ["Close"])
+		return
+	var rows: Array[String] = []
+	for copy: Dictionary in ready:
+		rows.append("%s • %s" % [copy["label"], MediaLibraryView.PROVIDER_NAMES[copy["provider"]]])
+	var text: String = ""
+	if other_release:
+		text = "The release in this event is not installed. These are."
+	var choice: int = await ask("Which copy of %s?" % title, text, rows)
+	if choice < 0:
+		return
+	body["sourceId"] = ready[choice]["sourceId"]
+	if ready.size() > 1 and not other_release:
+		var always: int = await ask("Use this copy from now on?", rows[choice],
+			["Just this time", "Always start this copy"])
+		if always < 0:
+			return
+		if always == 1:
+			await client.write("/preferences", {"sourceId": body["sourceId"]})
+	await _launch(body)
+
+
+func _settings() -> void:
+	var waiting: Dictionary = await client.read("/packages")
+	var looks: Dictionary = await client.read("/appearance")
+	if waiting["status"] != 200 or looks["status"] != 200:
+		noticed.emit("The settings could not be read. Try again.")
+		return
+	var rows: Array[String] = []
+	var acts: Array[Callable] = []
+	for package: Dictionary in waiting["body"]:
+		rows.append("Install %s" % package["file"])
+		acts.append(_activate.bind(package))
+	var installed: Array = looks["body"]["installed"]
+	for theme: String in installed:
+		rows.append("Use the theme %s" % theme)
+		acts.append(_choose_theme.bind({"mode": "fixed", "themeId": theme, "pool": installed}))
+	if installed.size() > 1:
+		for mode: Array in [["startup", "at every start"], ["daily", "every day"], ["weekly", "every week"]]:
+			rows.append("A different theme %s" % mode[1])
+			acts.append(_choose_theme.bind({"mode": mode[0], "pool": installed}))
+	rows.append("Close")
+	var inbox: String = "To add a theme or a game's history, put its file in %s"
+	var choice: int = await ask("Settings", inbox % client.data.path_join("inbox"), rows)
+	if choice >= 0 and choice < acts.size():
+		await acts[choice].call()
+
+
+func _choose_theme(wanted: Dictionary) -> void:
+	wanted["avoidRepeat"] = true
+	var reply: Dictionary = await client.write("/appearance", wanted, "", HTTPClient.METHOD_PUT)
+	if reply["status"] == 204:
+		await show_theme()
+	else:
+		noticed.emit("That theme can't be used any more.")
+
+
+func _activate(package: Dictionary) -> void:
+	var body: Dictionary = {"digest": package["digest"]}
+	var reply: Dictionary = await client.write("/packages/activate", body)
+	var answer: Dictionary = reply["body"] if reply["body"] is Dictionary else {}
+	if answer.get("code", "") == "REVISION_CONFLICT":
+		var text: String = "What you have read stays marked, as far as it is still there."
+		if await ask("Replace the history that you have?", text, ["Keep mine", "Replace it"]) != 1:
+			return
+		body["expectedRevision"] = int(answer["activeRevision"])
+		reply = await client.write("/packages/activate", body)
+		answer = reply["body"] if reply["body"] is Dictionary else {}
+	if reply["status"] != 200:
+		var reason: String = answer.get("message", "The library service did not answer.")
+		await ask("%s was not installed" % package["file"], reason, ["Close"])
+	elif answer.has("themeId"):
+		await show_theme()
+	else:
+		noticed.emit("The history is installed.")
+
+
+static func _why_not(title: String, code: String) -> String:
+	match code:
+		"NOT_SET_UP":
+			return "Starting games is not set up on this computer yet."
+		"COPY_MISSING":
+			return "%s is not where it was. Is its drive connected?" % title
+	return "%s did not start." % title
+
+
+## The built-in theme lies beside the Godot project, so this runs from a source checkout.
+static func _checkout() -> String:
+	return ProjectSettings.globalize_path("res://").path_join("..")
+
+
+static func _read(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var value: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return value if value is Dictionary else {}

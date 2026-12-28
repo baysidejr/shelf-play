@@ -6,6 +6,9 @@ extends Control
 ## Something only the host may do, such as starting a game or opening a trusted sheet.
 signal requested(request: Dictionary)
 
+## After each input, once the screen shows its result.
+signal moved
+
 const MAX_TIMINGS: int = 1000
 const LARGE_TEXT: float = 1.3
 
@@ -108,6 +111,23 @@ static func sample_art(assets: String) -> MediaArtCache:
 	return MediaArtCache.new([assets], [samples, assets])
 
 
+## Shows a library that changed, in the same place.
+func use_library(library: MediaLibraryView) -> void:
+	navigator.use_library(library)
+	_update()
+
+
+## Goes to an anchor that this or another theme gave.
+func return_to(place: Dictionary) -> void:
+	navigator.return_to(place)
+	_update()
+
+
+## Takes the focus back after something else was in front.
+func take_focus() -> void:
+	_views[_focused].set_focused(true)
+
+
 func start_on(screen: String, event: String = "") -> void:
 	navigator.start_on(screen, event)
 	_update()
@@ -125,6 +145,7 @@ func press(input: String) -> void:
 		RenderingServer.frame_post_draw.connect(_record_timing, CONNECT_ONE_SHOT)
 	var requests: Array[Dictionary] = navigator.press(input)
 	_update()
+	moved.emit()
 	for request: Dictionary in requests:
 		requested.emit(request)
 

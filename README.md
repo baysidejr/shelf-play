@@ -30,6 +30,21 @@ To measure how fast focus responds, run this on the media PC. The target is a p9
 godot --path godot --script res://tests/measure_focus.gd
 ```
 
+### With your own library
+
+`tools/tv.sh` opens the TV app on a real library, which it keeps in `.library`. It starts out empty. Name the
+folders with games in `.library/roots.json`, and it reads them at every start:
+
+```json
+[
+  {"name": "gog", "path": "D:/GOG Games", "contents": "gog"},
+  {"name": "steam", "path": "D:/SteamLibrary", "contents": "steam"}
+]
+```
+
+It only reads these folders. It can't start the games yet. To install a theme or a history, put its file in
+`.library/inbox` and choose it in Settings.
+
 ## Design a theme
 
 Install [Rust](https://rustup.rs), then run this from the repository. On Windows, use Git Bash.
@@ -66,8 +81,7 @@ AI that may only look, add `--grant read` to the end of the command.
 
 Choose **Export**, or ask your AI to. Studio opens every screen with each sample library first, and then
 packs the theme and its pictures into one `.mctheme` file in the workspace's `packages` folder.
-The code that checks and installs a package is in `crates/installer`. The TV app can't use it until the
-library service exists, which is the next milestone.
+The TV app installs it from its inbox, as described in [With your own library](#with-your-own-library).
 
 ## Check your changes
 

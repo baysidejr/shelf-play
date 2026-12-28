@@ -236,7 +236,9 @@ Bindings resolve only catalog entries such as `selection.title`, `library.games`
 
 Manifest fields are `kind`, `packageId`, `packageVersion`, `schemaVersion`, `exporter`, `minRuntime`, `requiredCapabilities[]`, `document` and sorted `files[{path,bytes,sha256}]` covering the document and assets. `packageId` is the Studio project's ID and `packageVersion` is the exported revision, so a newer export always has a higher version. A capability is named by its list in `schemas/capabilities.json`, such as `actions.open_history`. Omit the manifest itself from this inventory. The archive is a ZIP file without compression, with the manifest first. Pictures are compressed already, and this way the bytes don't depend on a compression library. Exclude timestamps and absolute paths from deterministic content. The installer verifies the archive again even if Studio created it.
 
-`crates/packaging` writes and unpacks packages. A package can only hold the manifest, its document and pictures with an ID for a name, which rules out every path that leads elsewhere. `crates/installer` keeps the installed themes. Each start counts as failed until the TV reports a usable screen, and that count is saved before the theme runs, so a crash counts too. A quarantined package is known by its digest, so a corrected one with the same version can be installed. The caller supplies the offscreen health check. `domain::Rotation` chooses the theme. In M3, `media-core` connects these to the library database, the TV and Appearance. Until then `--package=<directory>` shows an unpacked theme, and the TV has the built-in recovery screen.
+`crates/packaging` writes and unpacks packages. A package can only hold the manifest, its document and pictures with an ID for a name, which rules out every path that leads elsewhere. `crates/installer` keeps the installed themes. Each start counts as failed until the TV reports a usable screen, and that count is saved before the theme runs, so a crash counts too. A quarantined package is known by its digest, so a corrected one with the same version can be installed. The caller supplies the offscreen health check. `domain::Rotation` chooses the theme. `media-core` connects these to the library database, and the TV app asks it for the theme at every start. With no theme installed, or none that works, the TV shows the theme that is built into the app. `--package=<directory>` still shows an unpacked theme on the sample library.
+
+The owner approves a package by putting its file in the `inbox` folder of the library's data folder and choosing it in the TV app's Settings. The TV app names a package by its digest, never by a path. Replacing a history asks first and names the revision that would go. A new theme opens at once, at the same title, event and control.
 
 ## AI authoring
 
@@ -483,8 +485,13 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `POST /v1/backup-plans` | Device ID, generation, mode, approved destination ID | Expiring plan ID, required capacity estimate and trusted confirmation summary. |
 | `GET /v1/jobs/{id}` and `POST /v1/jobs/{id}/cancel` | Job ID | Job snapshot or accepted cancellation. Publishing can return `TOO_LATE`. |
 | `POST /v1/registrations` | Owner-approved pending device or tag handle, work ID and optional source ID | Binding receipt. Pairing occurs only in a local system sheet. |
-| `POST /v1/packages/activate` | Owner-approved staged import handle, digest, expected current version | New active theme or history revision, or validation report. Never accepts a path. |
-| `PUT /v1/appearance` | Profile-bound mode, pool, fixed theme, avoid-repeat and expected revision | Selected theme and persisted rotation settings. |
+| `GET /v1/recent` | None | The titles last played. |
+| `POST /v1/preferences` | Source ID | Remembers which copy Play starts. |
+| `GET /v1/packages` | None | Kind, file name and digest of each package in the inbox. |
+| `POST /v1/packages/activate` | Digest, and the history revision that the owner agreed to replace | The new theme or history revision, or what is wrong with the package. `REVISION_CONFLICT` names the active revision. Never accepts a path. |
+| `POST /v1/theme/start` | The local date | The theme to show and its folder, or null for the built-in theme. Counts as a failed start until `POST /v1/theme/works`. |
+| `POST /v1/theme/works` | Theme ID | The theme showed a usable screen. |
+| `GET` and `PUT /v1/appearance` | Mode, pool, fixed theme and avoid-repeat | The rotation settings and the installed themes. |
 | `GET /v1/events` | Epoch and the last sequence number seen | Waits up to 20 seconds for ordered scoped events, or answers `resync_required`. |
 
 ```typescript

@@ -131,6 +131,41 @@ func is_disabled(id: String) -> bool:
 	return false
 
 
+## Goes on with a library that changed. Keeps the place, unless what it showed is gone.
+func use_library(view: MediaLibraryView) -> void:
+	library = view
+	_settle()
+
+
+## Goes back to an `anchor`, possibly of another theme. Falls back to Details, then to the entry.
+func return_to(place: Dictionary) -> void:
+	var target: String = place.get("workId", "")
+	if library.title_of(target).is_empty():
+		return
+	var route: String = place["route"]
+	if not _has_screen(route):
+		route = "details" if _has_screen("details") else str(_theme["entry"])
+	work = target
+	event = place.get("eventId", "")
+	if route != screen:
+		_push(route)
+	var role: String = place["role"]
+	if _nodes.has(role) and _nodes[role].has("nav") and not is_disabled(role):
+		_focus_on(role)
+	_settle()
+
+
+## Moves off anything that is not there any more.
+func _settle() -> void:
+	if library.title_of(work).is_empty():
+		work = library.initial_selection()
+	if library.event(event).is_empty():
+		var place: Dictionary = library.place_in(work)
+		event = place.get("eventId", library.first_event(work))
+	if is_disabled(focus):
+		_focus_on(_first_enabled(str(_screen(screen)["initial"])))
+
+
 ## Where to come back to, by content rather than position.
 func anchor() -> Dictionary:
 	var place: Dictionary = {"route": screen, "role": focus, "workId": work}
@@ -342,6 +377,8 @@ func _back() -> void:
 	_load_screen(str(previous["screen"]))
 	focus = previous["focus"]
 	in_filters = previous["in_filters"]
+	# The library can have changed since.
+	_settle()
 
 
 func _show_screen(id: String) -> void:

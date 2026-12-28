@@ -1,0 +1,177 @@
+extends SceneTree
+## Uses the TV app on a running library service, as somebody on the sofa would.
+## `crates/media-core/tests/tv.rs` prepares the library and starts this. With a renderer,
+## `--pictures=<directory>` saves a picture of each sheet.
+
+const TIME_LIMIT: float = 60.0
+const STEPS: int = 600
+
+var _failures: int = 0
+var _pictures: String = ""
+var _live: LiveHost
+var _view: MediaThemeView
+var _notices: Array[String] = []
+
+
+func _initialize() -> void:
+	create_timer(TIME_LIMIT).timeout.connect(func() -> void:
+		push_error("The TV app did not get to the end in time")
+		quit(1))
+	for argument: String in OS.get_cmdline_user_args():
+		if argument.begins_with("--pictures="):
+			_pictures = argument.trim_prefix("--pictures=")
+	await process_frame
+	var scene: PackedScene = load("res://tv/main.tscn")
+	var main: Node = scene.instantiate()
+	root.add_child(main)
+	_live = main.get("live")
+	_view = main.get_node("%ThemeView")
+	_live.noticed.connect(func(text: String) -> void: _notices.append(text))
+	await _until("the shelves are full", func() -> bool:
+		return (_view.navigator != null and _live.library.view.items("library.games", "", "").size() == 4))
+	await _choose_a_copy()
+	await _read_an_event()
+	await _start_from_the_event()
+	await _change_the_theme()
+	await _replace_the_history()
+	await _leave_and_stay()
+	await _live.client.close()
+	if _failures == 0:
+		print("All TV checks passed")
+	quit(1 if _failures > 0 else 0)
+
+
+func _choose_a_copy() -> void:
+	var navigator: MediaNavigator = _view.navigator
+	await _until("the first game is selected", func() -> bool:
+		return navigator.work == "steel-sky" and _live.library.view.has_details("steel-sky"))
+	_expect(navigator.focus == "play", "Home starts on Play")
+	_live.press("ok")
+	await _sheet("Which copy of Beneath a Steel Sky?")
+	await _picture("choose-a-copy")
+	var both: Array[String] = ["Remake • GOG", "Remake • Steam"]
+	_expect(_live.sheet.rows == both,
+		"both stores are offered: %s" % [_live.sheet.rows])
+	# AC-8: the focus stays on the sheet.
+	for input: String in ["up", "left", "right", "home", "play", "down", "down", "down"]:
+		_live.press(input)
+		var owner: Control = root.gui_get_focus_owner()
+		_expect(owner != null and _live.sheet.is_ancestor_of(owner), "%s stays on the sheet" % input)
+	_expect(navigator.focus == "play" and navigator.screen == "home", "the theme did not move")
+	_live.press("back")
+	await _no_sheet()
+	_expect(_view._views["play"].has_focus(), "the theme has the focus back")
+	_live.press("ok")
+	await _sheet("Which copy of Beneath a Steel Sky?")
+	_live.press("down")
+	_live.press("ok")
+	await _sheet("Use this copy from now on?")
+	_live.press("down")
+	_live.press("ok")
+	await _notice("Starting Beneath a Steel Sky")
+	# Now it is known which copy to start.
+	_live.press("play")
+	await _notice("Starting Beneath a Steel Sky")
+
+
+func _read_an_event() -> void:
+	var navigator: MediaNavigator = _view.navigator
+	for input: String in ["right", "down", "ok"]:
+		_live.press(input)
+	_expect(navigator.screen == "history", "the story button opens the history")
+	for input: String in ["right", "right", "right", "ok"]:
+		_live.press(input)
+	_expect(navigator.event == "freeware", "the fourth event opens: %s" % navigator.event)
+	await _until("the event counts as read", func() -> bool:
+		var place: Dictionary = _live.library.view.place_in("steel-sky")
+		return place.get("eventId", "") == "freeware" and place["read"] == 1)
+	_expect(navigator.screen == "event", "the place stays while the history is read again")
+
+
+func _start_from_the_event() -> void:
+	_live.press("down")
+	_expect(_view.navigator.focus == "play", "Play is below the text")
+	_live.press("ok")
+	await _sheet("Which copy of Beneath a Steel Sky?")
+	await _picture("another-release")
+	_live.press("ok")
+	await _notice("Starting Beneath a Steel Sky")
+
+
+## AC-22: another theme shows the same event, with the same control in focus.
+func _change_the_theme() -> void:
+	var before: Dictionary = _view.navigator.anchor()
+	await _open_settings()
+	await _picture("settings")
+	_live.press("ok")
+	await _until("the other theme is on the screen", func() -> bool:
+		return _view.navigator.anchor() == before and _view.navigator._theme["title"] != "Stadia")
+	await _until("the theme counts as working", func() -> bool:
+		var looks: Dictionary = (await _live.client.read("/appearance"))["body"]
+		return looks["appearance"]["themeId"] == "column")
+
+
+func _replace_the_history() -> void:
+	await _open_settings()
+	_live.press("down")
+	_live.press("ok")
+	await _sheet("Replace the history that you have?")
+	_live.press("down")
+	_live.press("ok")
+	await _notice("The history is installed.")
+	await _until("the new revision is read", func() -> bool:
+		return _live.library.view.revision_of("steel-sky") == 2)
+	_expect(_view.navigator.event == "freeware", "the event stays on the screen")
+
+
+func _leave_and_stay() -> void:
+	for press: int in 6:
+		if _live.sheet == null:
+			_live.press("back")
+			await process_frame
+	await _sheet("Leave Media Center?")
+	_live.press("ok")
+	await _no_sheet()
+
+
+func _open_settings() -> void:
+	_live.press("menu")
+	await _sheet("Settings")
+
+
+func _sheet(title: String) -> void:
+	await _until("a sheet says %s" % title, func() -> bool:
+		return (_live.sheet != null and _live.sheet.is_inside_tree()
+			and _live.sheet.find_children("*", "Label", true, false)[0].get("text") == title))
+
+
+func _no_sheet() -> void:
+	await _until("the sheet is gone", func() -> bool: return _live.sheet == null)
+	await process_frame
+
+
+func _notice(text: String) -> void:
+	await _until("a notice says %s" % text, func() -> bool: return not _notices.is_empty())
+	var found: String = "" if _notices.is_empty() else _notices.pop_front()
+	_expect(found == text, "expected the notice %s, got %s" % [text, found])
+
+
+func _until(what: String, ready: Callable) -> void:
+	for step: int in STEPS:
+		if await ready.call():
+			return
+		await create_timer(0.02).timeout
+	_expect(false, what)
+
+
+func _picture(name: String) -> void:
+	if _pictures.is_empty():
+		return
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(_pictures.path_join(name + ".png"))
+
+
+func _expect(condition: bool, what: String) -> void:
+	if not condition:
+		_failures += 1
+		push_error(what)
