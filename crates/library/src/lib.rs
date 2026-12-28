@@ -29,7 +29,7 @@ mod scan;
 mod tags;
 mod upgrade;
 
-pub use browse::{Cursor, Filter, Page};
+pub use browse::{Cursor, Filter, PAGE_LIMIT, Page};
 pub use cartridges::{Approved, Cartridge, Planned};
 pub use events::Picture;
 pub use jobs::Job;

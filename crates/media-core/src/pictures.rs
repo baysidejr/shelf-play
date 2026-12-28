@@ -38,11 +38,15 @@ impl PictureFinder {
     ) -> Result<(), LibraryError> {
         let (clients, root) = (self.clients.clone(), root.clone());
         let pictures = tokio::task::spawn_blocking(move || {
-            let shown = found.into_iter().map(|copy| Shown {
-                pictures: clients.pictures(&root.path, &root.contents, &copy),
-                provider: copy.provider,
-                external_id: root.external_id(&copy),
-            });
+            let pictures = clients.pictures(&root.path, &root.contents, &found);
+            let shown = found
+                .into_iter()
+                .zip(pictures)
+                .map(|(copy, pictures)| Shown {
+                    pictures,
+                    provider: copy.provider,
+                    external_id: root.external_id(&copy),
+                });
             shown.collect::<Vec<_>>()
         })
         .await

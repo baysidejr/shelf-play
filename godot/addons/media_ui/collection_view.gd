@@ -13,7 +13,7 @@ const EMPTY_TEXT: Dictionary[String, String] = {
 	"event.artifacts": "No pictures or recordings",
 }
 
-var _items: Array[Dictionary] = []
+var _items: MediaItems = MediaItems.new()
 var _scroll: float = 0.0
 
 
@@ -21,10 +21,11 @@ func spoken_name() -> String:
 	if navigator.in_filters and is_focused():
 		return "Filter, %s" % MediaLibraryView.FILTERS[navigator.focused_key()]
 	var key: String = navigator.key_of(str(data["id"]))
-	for item: Dictionary in navigator.items_of(str(data["id"])):
-		if item["key"] == key:
-			return ("%s, %s" % [item["title"], item.get("subtitle", "")]).trim_suffix(", ")
-	return _empty_text()
+	var items: MediaItems = navigator.items_of(str(data["id"]))
+	if items.is_empty():
+		return _empty_text()
+	var item: Dictionary = items.at(items.find(key))
+	return ("%s, %s" % [item["title"], item.get("subtitle", "")]).trim_suffix(", ")
 
 
 func refresh() -> void:
@@ -53,11 +54,11 @@ func _draw() -> void:
 		var row: int = index / columns
 		var at: Vector2 = Vector2(index % columns, row) * (cell + Vector2(_gap(), _gap()))
 		var rect: Rect2 = Rect2(area.position + at - Vector2(0.0, _scroll), cell)
-		var is_current: bool = _items[index]["key"] == key
+		var is_current: bool = _items.key(index) == key
 		if is_current and _is_item_focused():
 			rect = lifted(rect)
 			focused = rect
-		_draw_cell(rect, _items[index], is_current)
+		_draw_cell(rect, _items.at(index), is_current)
 	if focused.has_area():
 		style.ring(self, focused, radius())
 
@@ -145,8 +146,7 @@ func _is_item_focused() -> bool:
 
 func _keep_focused_row_visible() -> void:
 	var key: String = navigator.key_of(str(data["id"]))
-	var index: int = _items.find_custom(
-		func(item: Dictionary) -> bool: return item["key"] == key)
+	var index: int = _items.find(key)
 	@warning_ignore("integer_division")
 	var row: int = maxi(0, index) / _columns()
 	var top: float = row * (_cell_size().y + _gap())

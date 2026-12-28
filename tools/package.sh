@@ -40,8 +40,8 @@ fi
 MEDIA_CENTER_BUILD="$(git rev-parse --short=10 HEAD)"
 [[ -z "$(git status --porcelain)" ]] || MEDIA_CENTER_BUILD+="-$(date +%Y%m%d%H%M%S)"
 export MEDIA_CENTER_BUILD
-programs=(media-core studio-core theme-mcp media-center-setup)
-cargo build --release --locked -p media-core -p studio-core -p theme-mcp -p setup
+programs=(media-core studio-core theme-mcp media-center-setup media-center-measure)
+cargo build --release --locked -p media-core -p studio-core -p theme-mcp -p setup -p measure
 godot="$(tools/install-godot.sh)"
 "$godot" --headless --path godot --import
 

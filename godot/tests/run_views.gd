@@ -19,6 +19,7 @@ func _initialize() -> void:
 		for library: String in ["mixed", "empty"]:
 			await _walk(theme, library)
 	await _check_paging()
+	_check_long_shelves()
 	_check_place()
 	_check_remote()
 	_check_late_pictures()
@@ -77,6 +78,29 @@ func _check_paging() -> void:
 	_expect(view.navigator.focus == "sources", "the last page leads out of the reader")
 	await process_frame
 	view.free()
+
+
+## 3,000 titles: every third is a film, and every other one is installed.
+func _check_long_shelves() -> void:
+	var cards: Array = []
+	for number: int in 3000:
+		cards.append({"id": "w%d" % number, "kind": "movie" if number % 3 == 0 else "game",
+			"title": "Title %d" % number, "providers": ["gog", "steam"].slice(number % 2),
+			"available": number % 2 == 0, "artId": null, "historyId": null})
+	var shelves: MediaCards = MediaCards.new(cards.slice(0, 10))
+	shelves.add(cards)
+	_expect(shelves.size() == 3000, "a title that comes twice is there once")
+	var library: MediaLibraryView = MediaLibraryView.new({"cards": shelves, "recent": ["w7", "w1"],
+		"selection": "w7", "details": {}, "histories": {}, "devices": {}})
+	var games: MediaItems = library.items("library.games", "", "")
+	_expect(games.size() == 2000 and games.at(1999)["title"] == "Title 2999", "all games")
+	_expect(games.find("w2") == 1 and games.key(1) == "w2", "a game knows its place")
+	_expect(games.find("w3") == -1 and games.find("gone") == -1, "a film has none among games")
+	_expect(library.items("library.games", "", "", "installed").size() == 1000, "installed ones")
+	_expect(library.items("library.games", "", "", "gog").size() == 1000, "those from GOG")
+	_expect(library.items("library.games", "", "", "physical").is_empty(), "none on discs")
+	var recent: MediaItems = library.items("library.recent", "", "")
+	_expect(recent.key(0) == "w7" and recent.find("w1") == 1, "recent ones keep their order")
 
 
 ## AC-23: a history opens where the viewer left off, and says so when that event is gone.

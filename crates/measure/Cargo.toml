@@ -1,0 +1,27 @@
+[package]
+name = "measure"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "media-center-measure"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+domain.workspace = true
+installer.workspace = true
+library.workspace = true
+loopback.workspace = true
+media-core = { path = "../media-core" }
+packaging.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+serde.workspace = true
+serde_json.workspace = true
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+tokio = { workspace = true, features = ["macros", "process", "rt-multi-thread", "signal", "time"] }

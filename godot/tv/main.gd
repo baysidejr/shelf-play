@@ -30,15 +30,15 @@ func _ready() -> void:
 	elif options.has("studio"):
 		get_tree().change_scene_to_file.call_deferred(STUDIO)
 	elif MediaFiles.is_packaged() and not options.has("sample") and not options.has("data"):
-		_show_library(OS.get_user_data_dir().path_join("library"))
+		_show_library(OS.get_user_data_dir().path_join("library"), options)
 	elif options.has("data"):
-		_show_library(options["data"])
+		_show_library(options["data"], options)
 	else:
 		_view.requested.connect(_show_request)
 		show_theme(options)
 
 
-func _show_library(data: String) -> void:
+func _show_library(data: String, options: Dictionary[String, String]) -> void:
 	if MediaFiles.is_packaged() and DisplayServer.get_name() != "headless":
 		get_window().mode = Window.MODE_FULLSCREEN
 	live = LiveHost.new(_view)
@@ -46,7 +46,10 @@ func _show_library(data: String) -> void:
 	live.noticed.connect(_show_notice)
 	live.failed.connect(func(reason: String) -> void:
 		live.queue_free()
-		_recover(reason, _show_library.bind(data)))
+		_recover(reason, _show_library.bind(data, options)))
+	if options.has("measure"):
+		var minutes: float = str(options.get("minutes", "0")).to_float()
+		add_child(Measurements.new(live, _view, options["measure"], minutes))
 	live.open(data)
 
 

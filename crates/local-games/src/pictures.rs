@@ -1,11 +1,13 @@
 //! Covers and wide pictures that are on this computer already: next to a film, or kept by a store's client.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use domain::{Found, Pictures, Provider};
 
+use crate::movies::is_video;
 use crate::{Contents, inside};
 
 const PICTURES: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
@@ -39,10 +41,24 @@ impl Clients {
         }
     }
 
-    /// The pictures of a copy that `scan` found under `root`.
-    pub fn pictures(&self, root: &Path, contents: &Contents, copy: &Found) -> Pictures {
+    /// The pictures of copies that `scan` found under `root`, in the same order.
+    pub fn pictures(&self, root: &Path, contents: &Contents, copies: &[Found]) -> Vec<Pictures> {
+        let mut listed = None;
+        copies
+            .iter()
+            .map(|copy| self.pictures_of(root, contents, copy, &mut listed))
+            .collect()
+    }
+
+    fn pictures_of(
+        &self,
+        root: &Path,
+        contents: &Contents,
+        copy: &Found,
+        listed: &mut Option<Folder>,
+    ) -> Pictures {
         match contents {
-            Contents::Movies => film_pictures(root, &copy.relative_path),
+            Contents::Movies => film_pictures(root, &copy.relative_path, listed),
             _ if copy.provider == Provider::Steam => {
                 let folders = self.steam.iter().map(PathBuf::as_path).chain([root]);
                 folders
@@ -88,8 +104,37 @@ fn galaxy_pictures(galaxy: &Path, id: &str) -> Pictures {
     }
 }
 
+/// What lies next to a film. A folder can hold thousands of films, so it is listed once for all of them.
+#[derive(Debug)]
+struct Folder {
+    path: PathBuf,
+    /// By name in lowercase, without the extension.
+    pictures: HashMap<String, PathBuf>,
+    videos: usize,
+}
+
+impl Folder {
+    fn list(path: &Path) -> Self {
+        // Without links, because those could lead out of the folder.
+        let files: Vec<PathBuf> = entries(path)
+            .into_iter()
+            .filter(|file| file.symlink_metadata().is_ok_and(|data| data.is_file()))
+            .collect();
+        let videos = files.iter().filter(|file| is_video(&name(file))).count();
+        let mut pictures = HashMap::new();
+        for file in files.into_iter().filter(|file| is_picture(file)) {
+            pictures.entry(stem(&file)).or_insert(file);
+        }
+        Self {
+            path: path.into(),
+            pictures,
+            videos,
+        }
+    }
+}
+
 /// The names that media servers use: `Film-poster.jpg`, and `poster.jpg` in a folder of its own.
-fn film_pictures(root: &Path, film: &str) -> Pictures {
+fn film_pictures(root: &Path, film: &str, listed: &mut Option<Folder>) -> Pictures {
     let Some(path) = root
         .canonicalize()
         .ok()
@@ -103,20 +148,13 @@ fn film_pictures(root: &Path, film: &str) -> Pictures {
     } else {
         path.parent().unwrap_or(root)
     };
-    // Without links, because those could lead out of the folder.
-    let files: Vec<PathBuf> = entries(folder)
-        .into_iter()
-        .filter(|file| file.symlink_metadata().is_ok_and(|data| data.is_file()))
-        .collect();
-    let stem = |file: &Path| {
-        let stem = file.file_stem().unwrap_or_default();
-        stem.to_string_lossy().to_lowercase()
+    let around = match listed.take() {
+        Some(around) if around.path == folder => around,
+        _ => Folder::list(folder),
     };
+    let around = listed.insert(around);
     let film = stem(&path);
-    let videos = files
-        .iter()
-        .filter(|file| crate::movies::is_video(&name(file)));
-    let own_folder = is_folder || (film_depth(root, &path) > 1 && videos.count() == 1);
+    let own_folder = is_folder || (film_depth(root, &path) > 1 && around.videos == 1);
     let find = |wanted: &[&str], bare: bool| {
         let mut names: Vec<String> = Vec::new();
         if !is_folder {
@@ -126,17 +164,18 @@ fn film_pictures(root: &Path, film: &str) -> Pictures {
         if own_folder {
             names.extend(wanted.iter().map(|word| (*word).to_owned()));
         }
-        names.iter().find_map(|wanted| {
-            files
-                .iter()
-                .find(|file| is_picture(file) && stem(file) == *wanted)
-                .cloned()
-        })
+        let mut found = names.iter().filter_map(|name| around.pictures.get(name));
+        found.next().cloned()
     };
     Pictures {
         cover: find(&["poster", "cover", "folder", "movie"], true),
         backdrop: find(&["fanart", "backdrop", "background"], false),
     }
+}
+
+fn stem(file: &Path) -> String {
+    let stem = file.file_stem().unwrap_or_default();
+    stem.to_string_lossy().to_lowercase()
 }
 
 /// How many folders and files lead from the root to the film.

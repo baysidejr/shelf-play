@@ -22,11 +22,7 @@ godot --path godot -- --theme=column --library=empty --reduced-motion
 
 Use the arrow keys, Enter for OK and Escape for Back.
 
-To measure how fast focus responds, run this on the media PC. The target is a p95 under 50 ms.
-
-```sh
-godot --path godot --script res://tests/measure_focus.gd
-```
+[Measurements](docs/measurements.md) shows how to measure the speed of a finished build.
 
 ### With your own library
 

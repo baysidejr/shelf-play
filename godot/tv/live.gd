@@ -16,6 +16,13 @@ const DESTINATIONS: Dictionary[String, String] = {
 	"shuffle": "Shuffle", "show_sources": "Opening sources",
 }
 
+## How long a round of the app may wait when nothing changes, in microseconds: while somebody uses the
+## remote, some time after that, and behind another program. Long waits leave the processor alone.
+const QUICK: int = 6_900
+const CALM: int = 16_000
+const RESTING: int = 100_000
+const CALM_AFTER_SECONDS: float = 10.0
+
 const RELOADS: Array[String] = [
 	"library.changed", "history.changed", "launch.changed", "device.changed"]
 
@@ -32,6 +39,7 @@ var _playing: String = ""
 var _away: bool = false
 var _last_read: String = ""
 var _window_mode: Window.Mode = Window.MODE_WINDOWED
+var _calm: Timer = Timer.new()
 var _numbers: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -39,18 +47,43 @@ func _init(view: MediaThemeView) -> void:
 	_view = view
 	add_child(client)
 	add_child(library)
+	_calm.one_shot = true
+	_calm.wait_time = CALM_AFTER_SECONDS
+	_calm.timeout.connect(_wait_up_to.bind(CALM))
+	add_child(_calm)
 
 
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_FOCUS_IN:
 			_away = false
+			wake()
 		NOTIFICATION_APPLICATION_FOCUS_OUT:
 			_away = true
+			_calm.stop()
+			_wait_up_to(RESTING)
+
+
+func _input(_event: InputEvent) -> void:
+	wake()
+
+
+## Answers quickly from now on.
+func wake() -> void:
+	if not _away and is_inside_tree():
+		_wait_up_to(QUICK)
+		_calm.start()
+
+
+func _wait_up_to(microseconds: int) -> void:
+	OS.low_processor_usage_mode_sleep_usec = microseconds
 
 
 func open(data: String) -> void:
 	_window_mode = get_window().mode
+	# A screen on which nothing moves is not drawn again.
+	OS.low_processor_usage_mode = true
+	wake()
 	# `media-core` finds the window by this title.
 	get_window().title = "Media Center"
 	_say_how_to_start(data)
@@ -58,8 +91,8 @@ func open(data: String) -> void:
 	if not problem.is_empty():
 		failed.emit(problem)
 		return
-	await library.reload()
 	var place: Dictionary = client.return_to
+	await library.start(place)
 	if not place.is_empty():
 		await library.read_again(str(place["workId"]))
 	await show_theme(place)
@@ -73,6 +106,8 @@ func open(data: String) -> void:
 	_view.moved.connect(_on_moved)
 	_view.requested.connect(_on_requested)
 	_on_moved()
+	if not library.is_complete:
+		library.reload()
 	await tags.follow(true)
 
 
@@ -204,6 +239,7 @@ static func _say_how_to_start(data: String) -> void:
 
 
 func _on_moved() -> void:
+	wake()
 	_look_around()
 	var navigator: MediaNavigator = _view.navigator
 	if navigator.screen != "event" or navigator.event.is_empty():

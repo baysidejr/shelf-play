@@ -201,8 +201,8 @@ func _play_a_disc() -> void:
 	_live.press("ok")
 	await _notice("Starting Harbor Lights")
 	_expect(_live.library.view.text("device.disc", "", "") == "Ready", "the theme shows the disc")
-	var movies: Array = _live.library.view.items("library.movies", "", "")
-	_expect(movies.size() == 1 and movies[0]["title"] == "Harbor Lights", "the film is a title now")
+	var movies: MediaItems = _live.library.view.items("library.movies", "", "")
+	_expect(movies.size() == 1 and movies.at(0)["title"] == "Harbor Lights", "the film is a title now")
 	await _save_the_disc()
 
 
