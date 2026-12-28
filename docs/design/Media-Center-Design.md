@@ -878,7 +878,7 @@ Then the trace meets native frame, query and switch targets and identifies all d
 
 ### Suggested first engineering tickets
 
-MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through MC-16 complete M2. Each ticket is one reviewable change.
+MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through MC-16 complete M2. MC-17 through MC-24 complete M3. Each ticket is one reviewable change.
 
 | Ticket | Depends on | Deliverable |
 |---|---|---|
@@ -899,6 +899,14 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | MC-14 | MC-10 | Add the story workspace to Studio: chapters, events, sources, artifacts, import, TV preview and comparing revisions (AC-20). |
 | MC-15 | MC-13, MC-14 | Publish histories as immutable revisions and keep each profile's place when one changes (AC-19, AC-23). |
 | MC-16 | MC-15 | Walk every route on every sample at both sizes, check contrast, run the second theme, and repeat the designer and AI round trip (AC-8 to AC-10, AC-13 to AC-16). |
+| MC-17 | MC-15 | Upgrade the library database in ordered steps. Make a checked backup first, and restore through staging with a new epoch (AC-26). |
+| MC-18 | MC-17 | Record what a scan finds under a generation, without losing anything when a scan is incomplete (AC-24). Browse with stable pages and the All, Installed, GOG, Steam and Physical filters. |
+| MC-19 | MC-18 | Find installed Steam and GOG games from the files that their clients and installers leave behind, tested on sample folders. Add manual registration for both. |
+| MC-20 | MC-18 | Build the one launch broker: choices, preferences, receipts and return points, with a recording adapter (AC-2, AC-3, AC-22). |
+| MC-21 | MC-18, MC-20 | Start `media-core` and its private local API: sign-in for the TV app, reads, commands and events (AC-25). |
+| MC-22 | MC-13, MC-21 | Connect the TV app to `media-core`. Install themes, rotate them, publish histories and keep places in the real library (AC-11, AC-12, AC-21). |
+| MC-23 | MC-21 | Report capabilities per system, allow one core per user, and restore a closed TV app from an activation command (AC-27, first half of AC-7). |
+| MC-24 | MC-19 to MC-23 | On the media PC with the owner: scan the real library, start one GOG, one Steam and one dual-source game, and check the green button. Link store accounts only if the owner wants that. |
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 
