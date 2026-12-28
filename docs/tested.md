@@ -55,5 +55,5 @@ above. Paths are below `crates`, and names ending in `.gd` are in `godot/tests`.
 | AC-24, AC-25, AC-27 | `library/tests/shelves.rs`, `media-core/tests/service.rs`, `media-core/src/capabilities.rs` |
 | AC-26 | `library/src/upgrade.rs`, `setup/tests/upgrade.rs` |
 | AC-30 | `media-core/src/stores/tests.rs`, `run_tv.gd` |
-| AC-31 | `store-window/tests/window.rs`, on Linux |
+| AC-31 | `store-window/tests/window.rs`, on Linux and on your PC with Windows |
 | AC-28, AC-29 | Not met yet. [Measurements](measurements.md) has the first numbers, from a computer that can't show whether the targets are met. |
