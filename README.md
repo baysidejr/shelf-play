@@ -18,6 +18,7 @@ Then import the project once and start it, using that path for `godot`:
 ```sh
 godot --headless --path godot --import
 godot --path godot
+godot --path godot -- --theme=xbox-series-style
 godot --path godot -- --theme=column --library=empty --reduced-motion
 ```
 

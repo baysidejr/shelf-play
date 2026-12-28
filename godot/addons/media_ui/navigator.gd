@@ -79,6 +79,28 @@ func screen_nodes() -> Array[Dictionary]:
 	return nodes
 
 
+## What the main keys do now, as pairs of a key and a word.
+func hints() -> Array[Array]:
+	var found: Array[Array] = []
+	var target: Dictionary = node(focus)
+	var word: String = "Open"
+	match str(target.get("action", "")):
+		"launch_selection", "play_event":
+			word = "Play"
+		"select_chapter":
+			word = "Choose"
+	if in_filters:
+		word = "Done"
+	if target["kind"] != "reader":
+		found.append(["ok", word])
+	if not work.is_empty() and str(target.get("action", "")) != "launch_selection":
+		found.append(["play", "Play"])
+	if not _stack.is_empty():
+		found.append(["back", "Back"])
+	found.append(["menu", "Settings"])
+	return found
+
+
 func filter_of(id: String) -> String:
 	return _filters.get(_slot(id), "all")
 
@@ -210,7 +232,10 @@ func _move_inside(direction: String) -> bool:
 	if in_filters:
 		return _move_in_filters(direction, step, sideways)
 	var items: MediaItems = _list(focus)
-	var columns: int = target.get("columns", maxi(items.size(), 1))
+	var in_a_row: bool = target.get("flow", "grid") == "row"
+	var columns: int = maxi(items.size(), 1)
+	if not in_a_row:
+		columns = target.get("columns", columns)
 	var index: int = items.find(_current(focus, items))
 	@warning_ignore("integer_division")
 	var row: int = index / columns

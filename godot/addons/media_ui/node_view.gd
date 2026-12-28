@@ -61,6 +61,8 @@ func set_focused(focused: bool) -> void:
 	if _tween != null:
 		_tween.kill()
 	var target: float = 1.0 if focused else 0.0
+	# Its outline and its shadow lie over what is beside it.
+	z_index = int(focused)
 	if focused and focus_mode != Control.FOCUS_NONE:
 		grab_focus()
 	if style.focus_seconds <= 0.0:

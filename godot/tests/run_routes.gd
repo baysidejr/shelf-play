@@ -6,7 +6,7 @@ extends SceneTree
 const TIME_LIMIT: float = 120.0
 const SIZES: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(3840, 2160)]
 const INPUTS: Array[String] = ["up", "down", "left", "right", "ok"]
-const THEMES: Array[String] = ["stadia", "column"]
+const THEMES: Array[String] = ["stadia", "column", "xbox-series-style"]
 
 var _failures: int = 0
 

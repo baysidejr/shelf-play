@@ -5,6 +5,7 @@ extends MediaNodeView
 
 const PADDING: float = 24.0
 const ICON: float = 44.0
+const LOW: float = 176.0
 const EDGE: float = 2.0
 
 
@@ -49,10 +50,15 @@ func _draw_status(rect: Rect2) -> void:
 	style.panel(self, rect, panel(style.card), radius())
 	var inner: Rect2 = rect.grow(-PADDING)
 	var value_size: int = font_size(28)
+	# A low card has its icon beside the text instead of above it.
+	if size.y < LOW:
+		inner.size.x -= ICON + 8.0
 	var value: TextParagraph = MediaThemeStyle.paragraph(
 		bound_text(), inner.size.x, value_size, style.bold, HORIZONTAL_ALIGNMENT_LEFT)
-	var value_height: float = style.bold.get_height(value_size) * mini(value.get_line_count(), 2)
+	var line: float = style.bold.get_height(value_size)
 	var label_height: float = style.regular.get_height(22)
+	var fitting: int = clampi(floori((inner.size.y + PADDING / 2.0 - label_height - 4.0) / line), 1, 2)
+	var value_height: float = line * mini(value.get_line_count(), fitting)
 	var top: float = inner.end.y - value_height - label_height - 4.0
 	var art: Texture2D = null
 	if data.get("bind") == "selection.next":
@@ -62,7 +68,7 @@ func _draw_status(rect: Rect2) -> void:
 		style.picture(self, rect, art, radius())
 		style.shade(self, rect, top, radius())
 	else:
-		var center: Vector2 = Vector2(inner.end.x - ICON / 2.0, inner.position.y + ICON / 2.0)
+		var center: Vector2 = Vector2(rect.end.x - PADDING - ICON / 2.0, inner.position.y + ICON / 2.0)
 		MediaGlyphs.paint(self, _glyph(), center, ICON * 0.36, style.muted)
 	var inks: Array[Color] = style.inks(art != null)
 	style.text(self, Rect2(inner.position.x, top, inner.size.x, label_height + 1.0),

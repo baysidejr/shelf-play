@@ -73,7 +73,11 @@ fn the_json_schema_agrees_on_document_shape() {
 
 #[test]
 fn both_themes_are_clean_and_survive_a_round_trip() {
-    for path in ["themes/stadia.theme.json", "themes/column.theme.json"] {
+    for path in [
+        "themes/stadia.theme.json",
+        "themes/column.theme.json",
+        "themes/xbox-series-style.theme.json",
+    ] {
         let source = read(path);
         assert_eq!(validate(&source), [], "{path}");
         let theme = Theme::parse(&source.to_string()).unwrap();

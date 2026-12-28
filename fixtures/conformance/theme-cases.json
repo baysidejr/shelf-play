@@ -746,6 +746,79 @@
           "path": "/screens/0/nodes/3/align"
         }
       ]
+    },
+    {
+      "name": "a collection can be one row",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/6/flow",
+          "value": "row"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "a collection can't flow in a circle",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/6/flow",
+          "value": "circle"
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/screens/0/nodes/6/flow"
+        }
+      ]
+    },
+    {
+      "name": "a button has no flow",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/flow",
+          "value": "row"
+        }
+      ],
+      "issues": [
+        {
+          "code": "UNSUPPORTED_PROPERTY",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/flow"
+        }
+      ]
+    },
+    {
+      "name": "a gap inside the focus outline",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/style/focusGap",
+          "value": 4
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "a focus gap has a limit",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/style/focusGap",
+          "value": 500
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/style/focusGap"
+        }
+      ]
     }
   ]
 }

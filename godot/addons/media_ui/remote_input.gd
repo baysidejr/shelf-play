@@ -47,6 +47,8 @@ const SAME_PRESS_MS: int = 80
 static var _last: String = ""
 static var _last_was_key: bool = false
 static var _last_at: int = 0
+## Which names the hints use: those of a controller, or those of a remote.
+static var uses_controller: bool = true
 static var _tilts: Dictionary[JoyAxis, int] = {}
 
 
@@ -58,6 +60,7 @@ static func read(event: InputEvent, now: int = Time.get_ticks_msec()) -> String:
 	if input.is_empty():
 		return ""
 	var is_key: bool = event is InputEventKey
+	uses_controller = not is_key
 	if input == _last and is_key != _last_was_key and now - _last_at < SAME_PRESS_MS:
 		return ""
 	_last = input

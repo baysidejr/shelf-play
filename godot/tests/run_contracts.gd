@@ -48,7 +48,7 @@ func _check_conformance() -> void:
 
 
 func _check_themes() -> void:
-	for id: String in ["stadia", "column"]:
+	for id: String in ["stadia", "column", "xbox-series-style"]:
 		var issues: Array[Dictionary] = MediaThemeValidator.validate(
 			_read("themes/%s.theme.json" % id)
 		)

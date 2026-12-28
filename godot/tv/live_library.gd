@@ -10,7 +10,7 @@ const PAGE: int = 5000
 ## Enough to fill the first screen.
 const FIRST_PAGE: int = 100
 const CHANGED_SECONDS: float = 1.0
-const RECENT: int = 3
+const RECENT: int = MediaLibraryView.PLAYED
 
 var view: MediaLibraryView
 ## What a new theme starts with. It shares its parts with `view`.

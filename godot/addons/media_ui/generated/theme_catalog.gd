@@ -64,7 +64,11 @@ const DATA: Dictionary = {
 			"gallery",
 			"caption",
 			"outline",
-			"backdrop"
+			"backdrop",
+			"wallpaper",
+			"tiles",
+			"icons",
+			"hints"
 		],
 		"action": [
 			"launch_selection",
@@ -104,7 +108,9 @@ const DATA: Dictionary = {
 			"event.title",
 			"event.body",
 			"event.artifacts",
-			"clock.time"
+			"clock.time",
+			"library.played",
+			"controls.hints"
 		],
 		"destination": [
 			"home",
@@ -165,6 +171,10 @@ const DATA: Dictionary = {
 			"top",
 			"middle",
 			"bottom"
+		],
+		"flow": [
+			"grid",
+			"row"
 		]
 	},
 	"objects": {
@@ -269,6 +279,14 @@ const DATA: Dictionary = {
 				"type": "boolean",
 				"default": false,
 				"doc": "Tints the background with the colors of the selected title's artwork, dark enough for text."
+			},
+			"focusGap": {
+				"type": "integer",
+				"min": 0,
+				"max": 12,
+				"unit": "px",
+				"default": 0,
+				"doc": "Space between a focused item and its outline."
 			}
 		},
 		"motion": {
@@ -403,6 +421,15 @@ const DATA: Dictionary = {
 				"unit": "px",
 				"default": 24,
 				"doc": "Space between items."
+			},
+			"flow": {
+				"type": "enum",
+				"of": "flow",
+				"default": "grid",
+				"kinds": [
+					"collection"
+				],
+				"doc": "A row runs on to the side, past the edge of the screen. Columns is then how many fit."
 			},
 			"updateSelection": {
 				"type": "boolean",

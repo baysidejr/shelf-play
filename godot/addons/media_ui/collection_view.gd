@@ -12,12 +12,20 @@ const SUBTITLE_SIZE: int = 22
 const BADGE_SIZE: int = 20
 const EMPTY_TEXT: Dictionary[String, String] = {
 	"library.games": "No games match this filter",
+	"library.played": "No games yet",
 	"library.movies": "No movies yet",
 	"event.artifacts": "No pictures or recordings",
 }
 
 var _items: MediaItems = MediaItems.new()
-var _scroll: float = 0.0
+## How far the rows are up, or the items of a single row are to the left.
+var _scroll: float = 0.0:
+	set(value):
+		_scroll = value
+		queue_redraw()
+## Where a single row is going.
+var _goal: float = -1.0
+var _slide: Tween
 
 
 func spoken_name() -> String:
@@ -33,8 +41,17 @@ func spoken_name() -> String:
 
 func refresh() -> void:
 	_items = navigator.items_of(str(data["id"]))
-	_keep_focused_row_visible()
+	if _is_row():
+		_slide_to_current()
+	else:
+		_keep_focused_row_visible()
 	super()
+
+
+func advance(seconds: float) -> void:
+	super(seconds)
+	if _slide != null and _slide.is_valid():
+		_slide.custom_step(seconds)
 
 
 func _draw() -> void:
@@ -50,30 +67,62 @@ func _draw() -> void:
 			style.ring(self, area, radius())
 		return
 	var key: String = navigator.key_of(str(data["id"]))
-	var cell: Vector2 = _cell_size()
-	var columns: int = _columns()
-	var focused: Rect2 = Rect2()
+	var focused: int = -1
 	for index: int in range(_first_visible(), mini(_items.size(), _last_visible() + 1)):
-		@warning_ignore("integer_division")
-		var row: int = index / columns
-		var at: Vector2 = Vector2(index % columns, row) * (cell + Vector2(_gap(), _gap()))
-		var rect: Rect2 = Rect2(area.position + at - Vector2(0.0, _scroll), cell)
 		var is_current: bool = _items.key(index) == key
 		if is_current and _is_item_focused():
-			rect = lifted(rect)
-			focused = rect
-		_draw_cell(rect, _items.at(index), is_current)
-	if focused.has_area():
-		style.ring(self, focused, radius())
+			# It covers its neighbors while it grows, so it comes last.
+			focused = index
+		else:
+			_draw_cell(_rect_of(index), _items.at(index), is_current)
+	if focused >= 0:
+		var rect: Rect2 = lifted(_rect_of(focused))
+		_draw_cell(rect, _items.at(focused), true)
+		style.ring(self, rect, radius())
+
+
+func _rect_of(index: int) -> Rect2:
+	var cell: Vector2 = _cell_size()
+	if _is_row():
+		return Rect2(Vector2(index * (cell.x + _gap()) - _scroll, 0.0), cell)
+	@warning_ignore("integer_division")
+	var at: Vector2 = Vector2(index % _columns(), index / _columns()) * (cell + Vector2(_gap(), _gap()))
+	return Rect2(_area().position + at - Vector2(0.0, _scroll), cell)
 
 
 func _draw_cell(rect: Rect2, item: Dictionary, is_current: bool) -> void:
 	if is_current and _is_item_focused():
 		style.shadow(self, rect, radius(), focus_amount)
-	if _shows_works() or not str(item.get("art", "")).is_empty():
+	if data.get("preset") == "tiles":
+		_draw_tile(rect, item, is_current)
+	elif _shows_works() or not str(item.get("art", "")).is_empty():
 		_draw_work(rect, item, is_current)
 	else:
 		_draw_note(rect, item, is_current)
+
+
+## Only the picture. In a grid, the title of the item in focus stands on it.
+func _draw_tile(rect: Rect2, item: Dictionary, is_current: bool) -> void:
+	style.panel(self, rect, style.raised_card if is_current else style.card, radius())
+	var art: Texture2D = picture(MediaArtCache.LIBRARY, str(item.get("art", "")), _cell_size())
+	var says_title: bool = art == null or (is_current and _is_item_focused() and not _is_row())
+	if art != null:
+		style.picture(self, rect, art, radius())
+	if not says_title:
+		return
+	var inner: Rect2 = rect.grow(-16.0)
+	var text_size: int = font_size(22)
+	var line: float = style.bold.get_height(text_size)
+	var title: TextParagraph = MediaThemeStyle.paragraph(
+		str(item["title"]), inner.size.x, text_size, style.bold, HORIZONTAL_ALIGNMENT_LEFT)
+	var height: float = line * mini(title.get_line_count(), 2)
+	var top: float = inner.end.y - height
+	if art != null:
+		style.shade(self, rect, top, radius())
+	else:
+		_draw_placeholder(rect, top)
+	style.text(self, Rect2(inner.position.x, top, inner.size.x, height + 1.0), str(item["title"]),
+		text_size, style.bold, style.inks(art != null)[0])
 
 
 ## A title with its picture. The text stands at the bottom.
@@ -194,6 +243,29 @@ func _is_item_focused() -> bool:
 	return is_focused() and not navigator.in_filters
 
 
+func _is_row() -> bool:
+	return data.get("flow", "grid") == "row"
+
+
+## Slides a single row until the current item is all there. It never slides when a screen opens.
+func _slide_to_current() -> void:
+	var step: float = _cell_size().x + _gap()
+	var index: int = maxi(0, _items.find(navigator.key_of(str(data["id"]))))
+	var goal: float = clampf(
+		maxf(_goal, 0.0), index * step + _cell_size().x - size.x, index * step)
+	if goal == _goal:
+		return
+	var is_first: bool = _goal < 0.0
+	_goal = goal
+	if _slide != null:
+		_slide.kill()
+	if is_first or style.focus_seconds <= 0.0 or not is_inside_tree():
+		_scroll = goal
+		return
+	_slide = create_tween().set_trans(style.transition).set_ease(style.easing)
+	_slide.tween_property(self, "_scroll", goal, style.focus_seconds * 1.5)
+
+
 func _keep_focused_row_visible() -> void:
 	var key: String = navigator.key_of(str(data["id"]))
 	var index: int = _items.find(key)
@@ -204,11 +276,17 @@ func _keep_focused_row_visible() -> void:
 	_scroll = clampf(_scroll, bottom - _area().size.y, top)
 
 
+## A single row runs on to both edges of the page.
 func _first_visible() -> int:
+	if _is_row():
+		return maxi(0, floori((_scroll - position.x) / (_cell_size().x + _gap())))
 	return maxi(0, ceili(_scroll / (_cell_size().y + _gap()))) * _columns()
 
 
 func _last_visible() -> int:
+	if _is_row():
+		var right: float = get_parent_area_size().x - position.x
+		return floori((_scroll + right) / (_cell_size().x + _gap()))
 	var rows: int = floori((_area().size.y + _gap()) / (_cell_size().y + _gap()))
 	return _first_visible() + maxi(1, rows) * _columns() - 1
 
@@ -222,6 +300,8 @@ func _cell_size() -> Vector2:
 	var width: float = (size.x - _gap() * (_columns() - 1)) / _columns()
 	var height: float = _area().size.y
 	match data.get("preset"):
+		"tiles":
+			return Vector2(height, height) if _is_row() else Vector2(width, width)
 		"poster":
 			height = minf(height, (height - _gap()) / 2.0)
 		"text-list":

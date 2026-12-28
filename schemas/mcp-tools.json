@@ -433,6 +433,13 @@
                                 "type": "boolean",
                                 "description": "Tints the background with the colors of the selected title's artwork, dark enough for text.",
                                 "default": false
+                              },
+                              "focusGap": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 12,
+                                "description": "Space between a focused item and its outline. Unit: px.",
+                                "default": 0
                               }
                             },
                             "additionalProperties": false,
@@ -603,7 +610,11 @@
                                           "gallery",
                                           "caption",
                                           "outline",
-                                          "backdrop"
+                                          "backdrop",
+                                          "wallpaper",
+                                          "tiles",
+                                          "icons",
+                                          "hints"
                                         ],
                                         "description": "Built-in visual treatment."
                                       },
@@ -626,7 +637,9 @@
                                           "event.title",
                                           "event.body",
                                           "event.artifacts",
-                                          "clock.time"
+                                          "clock.time",
+                                          "library.played",
+                                          "controls.hints"
                                         ],
                                         "description": "Approved data source."
                                       },
@@ -701,6 +714,14 @@
                                         "maximum": 96,
                                         "description": "Space between items. Unit: px.",
                                         "default": 24
+                                      },
+                                      "flow": {
+                                        "enum": [
+                                          "grid",
+                                          "row"
+                                        ],
+                                        "description": "A row runs on to the side, past the edge of the screen. Columns is then how many fit.",
+                                        "default": "grid"
                                       },
                                       "updateSelection": {
                                         "type": "boolean",
@@ -904,6 +925,22 @@
                                             "kind": {
                                               "enum": [
                                                 "button"
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "if": {
+                                          "required": [
+                                            "flow"
+                                          ]
+                                        },
+                                        "then": {
+                                          "properties": {
+                                            "kind": {
+                                              "enum": [
+                                                "collection"
                                               ]
                                             }
                                           }
@@ -1594,6 +1631,13 @@
                                   "type": "boolean",
                                   "description": "Tints the background with the colors of the selected title's artwork, dark enough for text.",
                                   "default": false
+                                },
+                                "focusGap": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 12,
+                                  "description": "Space between a focused item and its outline. Unit: px.",
+                                  "default": 0
                                 }
                               },
                               "additionalProperties": false,
@@ -1764,7 +1808,11 @@
                                             "gallery",
                                             "caption",
                                             "outline",
-                                            "backdrop"
+                                            "backdrop",
+                                            "wallpaper",
+                                            "tiles",
+                                            "icons",
+                                            "hints"
                                           ],
                                           "description": "Built-in visual treatment."
                                         },
@@ -1787,7 +1835,9 @@
                                             "event.title",
                                             "event.body",
                                             "event.artifacts",
-                                            "clock.time"
+                                            "clock.time",
+                                            "library.played",
+                                            "controls.hints"
                                           ],
                                           "description": "Approved data source."
                                         },
@@ -1862,6 +1912,14 @@
                                           "maximum": 96,
                                           "description": "Space between items. Unit: px.",
                                           "default": 24
+                                        },
+                                        "flow": {
+                                          "enum": [
+                                            "grid",
+                                            "row"
+                                          ],
+                                          "description": "A row runs on to the side, past the edge of the screen. Columns is then how many fit.",
+                                          "default": "grid"
                                         },
                                         "updateSelection": {
                                           "type": "boolean",
@@ -2065,6 +2123,22 @@
                                               "kind": {
                                                 "enum": [
                                                   "button"
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "if": {
+                                            "required": [
+                                              "flow"
+                                            ]
+                                          },
+                                          "then": {
+                                            "properties": {
+                                              "kind": {
+                                                "enum": [
+                                                  "collection"
                                                 ]
                                               }
                                             }
@@ -2644,7 +2718,11 @@
                                   "gallery",
                                   "caption",
                                   "outline",
-                                  "backdrop"
+                                  "backdrop",
+                                  "wallpaper",
+                                  "tiles",
+                                  "icons",
+                                  "hints"
                                 ],
                                 "description": "Built-in visual treatment."
                               },
@@ -2667,7 +2745,9 @@
                                   "event.title",
                                   "event.body",
                                   "event.artifacts",
-                                  "clock.time"
+                                  "clock.time",
+                                  "library.played",
+                                  "controls.hints"
                                 ],
                                 "description": "Approved data source."
                               },
@@ -2742,6 +2822,14 @@
                                 "maximum": 96,
                                 "description": "Space between items. Unit: px.",
                                 "default": 24
+                              },
+                              "flow": {
+                                "enum": [
+                                  "grid",
+                                  "row"
+                                ],
+                                "description": "A row runs on to the side, past the edge of the screen. Columns is then how many fit.",
+                                "default": "grid"
                               },
                               "updateSelection": {
                                 "type": "boolean",
@@ -2953,6 +3041,22 @@
                               {
                                 "if": {
                                   "required": [
+                                    "flow"
+                                  ]
+                                },
+                                "then": {
+                                  "properties": {
+                                    "kind": {
+                                      "enum": [
+                                        "collection"
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "if": {
+                                  "required": [
                                     "filterHeader"
                                   ]
                                 },
@@ -3115,7 +3219,11 @@
                             "gallery",
                             "caption",
                             "outline",
-                            "backdrop"
+                            "backdrop",
+                            "wallpaper",
+                            "tiles",
+                            "icons",
+                            "hints"
                           ],
                           "description": "Built-in visual treatment."
                         },
@@ -3138,7 +3246,9 @@
                             "event.title",
                             "event.body",
                             "event.artifacts",
-                            "clock.time"
+                            "clock.time",
+                            "library.played",
+                            "controls.hints"
                           ],
                           "description": "Approved data source."
                         },
@@ -3213,6 +3323,14 @@
                           "maximum": 96,
                           "description": "Space between items. Unit: px.",
                           "default": 24
+                        },
+                        "flow": {
+                          "enum": [
+                            "grid",
+                            "row"
+                          ],
+                          "description": "A row runs on to the side, past the edge of the screen. Columns is then how many fit.",
+                          "default": "grid"
                         },
                         "updateSelection": {
                           "type": "boolean",
@@ -3416,6 +3534,22 @@
                               "kind": {
                                 "enum": [
                                   "button"
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "if": {
+                            "required": [
+                              "flow"
+                            ]
+                          },
+                          "then": {
+                            "properties": {
+                              "kind": {
+                                "enum": [
+                                  "collection"
                                 ]
                               }
                             }
