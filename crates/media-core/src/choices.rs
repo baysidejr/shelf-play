@@ -77,21 +77,35 @@ pub fn power_dvd() -> Option<PathBuf> {
     newest_power_dvd(folders.map(PathBuf::from))
 }
 
-/// Each version has a folder of its own, such as `CyberLink/PowerDVD21`.
+/// Older versions are in `CyberLink/PowerDVD21`, and newer ones in `CyberLink/PowerDVD/24.0.2312.62`.
 fn newest_power_dvd(folders: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
-    folders
-        .filter_map(|folder| fs::read_dir(folder.join("CyberLink")).ok())
-        .flatten()
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.file_name().into_string().ok()?;
-            let version = name.strip_prefix("PowerDVD")?.trim();
-            let program = entry.path().join("PowerDVD.exe");
-            let version: u32 = version.parse().unwrap_or(0);
-            program.is_file().then_some((version, program))
-        })
+    let mut found = Vec::new();
+    for (name, folder) in folders.flat_map(|folder| below(&folder.join("CyberLink"))) {
+        let Some(version) = name.strip_prefix("PowerDVD") else {
+            continue;
+        };
+        found.extend(below(&folder));
+        found.push((version.trim().to_owned(), folder));
+    }
+    found
+        .into_iter()
+        .map(|(version, folder)| (numbers(&version), folder.join("PowerDVD.exe")))
+        .filter(|(_, program)| program.is_file())
         .max()
         .map(|(_, program)| program)
+}
+
+/// The names and paths of what is in a folder.
+fn below(folder: &Path) -> Vec<(String, PathBuf)> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    entries
+        .filter_map(|entry| Some((entry.file_name().into_string().ok()?, entry.path())))
+        .collect()
+}
+
+fn numbers(version: &str) -> Vec<u32> {
+    let parts = version.split('.').map_while(|part| part.parse().ok());
+    parts.collect()
 }
 
 /// The folder that `media-center-setup` made for all versions.
@@ -180,6 +194,13 @@ mod tests {
             fs::write(folder.join("PowerDVD.exe"), "").unwrap();
         }
         let newest = room.join("CyberLink/PowerDVD21/PowerDVD.exe");
+        assert_eq!(find(), Some(newest));
+        for version in ["24.0.2312.62", "24.0.988.1", "Language"] {
+            let folder = room.join("CyberLink/PowerDVD").join(version);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join("PowerDVD.exe"), "").unwrap();
+        }
+        let newest = room.join("CyberLink/PowerDVD/24.0.2312.62/PowerDVD.exe");
         assert_eq!(find(), Some(newest));
         fs::remove_dir_all(room).unwrap();
     }
