@@ -5,6 +5,8 @@ extends SettingsPage
 const MODES: Dictionary[String, String] = {
 	"fixed": "Never", "startup": "At every start", "daily": "Every day", "weekly": "Every week"}
 
+const VOLUMES: Dictionary[String, String] = {"off": "Off", "quiet": "Quiet", "normal": "Normal"}
+
 
 func rows() -> Array[SettingsRow]:
 	var result: Array[SettingsRow] = []
@@ -23,6 +25,8 @@ func rows() -> Array[SettingsRow]:
 	result.append(SettingsRow.switch("Less motion", _host.reduced_motion, func() -> void:
 		await _show_as({"reducedMotion": not _host.reduced_motion}),
 		"Everything moves at once instead of gliding"))
+	result.append(SettingsRow.new("Sounds", _choose_volume, "What a theme plays when you press a key",
+		VOLUMES[_host.sounds.volume]))
 	result.append_array(await _host.packages.rows("theme"))
 	result.append(_host.packages.help("theme", "Add a theme from a file"))
 	return result
@@ -32,6 +36,15 @@ func _show_as(wanted: Dictionary) -> void:
 	if await _choose(wanted):
 		await _host.read_display()
 		await _host.show_theme()
+
+
+func _choose_volume() -> void:
+	var names: Array[String] = []
+	names.assign(VOLUMES.values())
+	var choice: int = await _pick("How loud?", "", names, VOLUMES.keys().find(_host.sounds.volume))
+	if choice >= 0 and await _choose({"sounds": VOLUMES.keys()[choice]}):
+		await _host.read_display()
+		_host.sounds.play(ThemeSounds.OK)
 
 
 func _choose_theme(themes: Array, ids: Array) -> void:

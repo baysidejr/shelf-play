@@ -14,7 +14,8 @@
     "focusWidth": 4,
     "corner": 12,
     "font": "google-sans-flex",
-    "ambient": true
+    "ambient": true,
+    "sounds": "glow"
   },
   "motion": {
     "liftPx": 5,

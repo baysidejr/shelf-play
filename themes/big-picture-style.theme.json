@@ -15,7 +15,8 @@
     "focusGap": 0,
     "corner": 4,
     "font": "figtree",
-    "ambient": true
+    "ambient": true,
+    "sounds": "pulse"
   },
   "motion": {
     "liftPx": 0,

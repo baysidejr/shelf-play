@@ -499,7 +499,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/bootstrap` | None | Active profile, library generation, session epoch, event cursor, and the place that the game being played was started from. |
 | `GET /v1/capabilities` | None | The system, and the status of each thing the app can do with the reason when it does not work. |
 | `GET /v1/choices` | None | The players for films that are there, the chosen one, and whether the TV app opens at sign-in. |
-| `PUT /v1/choices` | Any of `player`, `opensAtSignIn`, `storeCountry`, `largeText`, `reducedMotion` | Changes what it names. `NOT_THERE` when this computer does not have it. |
+| `PUT /v1/choices` | Any of `player`, `opensAtSignIn`, `storeCountry`, `largeText`, `reducedMotion`, `sounds` | Changes what it names. `NOT_THERE` when this computer does not have it. |
 | `GET /v1/keys` | None | For each online service whether there is a key, and whether the service took it. Never the key. |
 | `PUT /v1/keys/{name}` | The key, or an empty text to take it away | Keeps it in `keys.json` beside the owner's other keys, asks the service about it and says what it answered. |
 | `POST /v1/keys/{name}/check` | None | Asks the service again. |
@@ -1053,6 +1053,7 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | MC-50 | MC-49 | A theme in the style of the Nintendo Switch: light pages with dark text, one row of large square covers with the title above the one in focus, round icons below and a line that names the keys. Same rule about the maker's logo, typeface and artwork. |
 | MC-51 | MC-50 | A theme in the style of Steam Big Picture: a row of tall covers where the current one opens wide, the title below it, a tab line, and a dark bar that names the keys. Same rule about the maker's logo, typeface and artwork. |
 | MC-52 | MC-51 | Every theme that comes with the app can be chosen by name in Settings and shows right away, without leaving Settings or losing the place. |
+| MC-53 | MC-52 | Sounds for every theme: when it appears, for moving, an edge, OK, Back and Play. `tools/make-sounds.py` makes them from sums of waves, so nothing is a recording. The owner can turn them down or off, and files in the library's `sounds` folder go first. |
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 

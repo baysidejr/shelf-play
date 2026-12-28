@@ -431,6 +431,18 @@
                                 "description": "Typeface of every text.",
                                 "default": "open-sans"
                               },
+                              "sounds": {
+                                "enum": [
+                                  "none",
+                                  "glow",
+                                  "deep",
+                                  "snap",
+                                  "pulse",
+                                  "wood"
+                                ],
+                                "description": "The set of sounds for starting, moving, OK, Back and Play. The owner can turn them off.",
+                                "default": "glow"
+                              },
                               "textTone": {
                                 "enum": [
                                   "light",
@@ -1665,6 +1677,18 @@
                                   ],
                                   "description": "Typeface of every text.",
                                   "default": "open-sans"
+                                },
+                                "sounds": {
+                                  "enum": [
+                                    "none",
+                                    "glow",
+                                    "deep",
+                                    "snap",
+                                    "pulse",
+                                    "wood"
+                                  ],
+                                  "description": "The set of sounds for starting, moving, OK, Back and Play. The owner can turn them off.",
+                                  "default": "glow"
                                 },
                                 "textTone": {
                                   "enum": [

@@ -15,7 +15,8 @@
     "focusGap": 4,
     "corner": 6,
     "font": "nunito-sans",
-    "textTone": "dark"
+    "textTone": "dark",
+    "sounds": "snap"
   },
   "motion": {
     "liftPx": 0,

@@ -40,7 +40,7 @@ closes Settings.
 
 | Page | What is there |
 |---|---|
-| Look | The theme, how often it changes, larger text and less motion |
+| Look | The theme, how often it changes, larger text, less motion and sounds |
 | Games and films | Your folders, a search for new titles, and hidden titles |
 | This title | Write its timeline, hide it, or pair a tag with it |
 | Timelines | The history of a game, written by Claude or from a file |
@@ -175,6 +175,18 @@ Open Settings, choose **Look**, then **Theme**. These come with Media Center: St
 Switch style, Steam Big Picture style and Column. A choice shows right away, in the place where you are. **Change the
 theme by itself** takes turns between them. The names say what a theme resembles. None of them comes from the makers
 of those systems.
+
+### Sounds
+
+Each theme has its own sounds: when it appears, when you move, at an edge, for OK, for Back and when a game starts.
+**Sounds** on the same page makes them quiet or turns them off.
+
+Your own sounds go before those of a theme. Put them in the folder `sounds` of the library, in a folder with the ID of
+the theme: `stadia`, `xbox-series-style`, `switch-style`, `big-picture-style` or `column`. The names are `intro`,
+`move`, `stop`, `ok`, `back` and `play`, as `.mp3`, `.ogg` or `.wav`, such as `sounds/stadia/play.mp3`. The app takes
+them the next time that the theme appears.
+
+### More themes
 
 Put a `.mctheme` or `.mchistory` file in the `inbox` folder of the library, and choose it in Settings. To make your
 own, open Theme Studio and follow [Build the Home screen](build-home.md).

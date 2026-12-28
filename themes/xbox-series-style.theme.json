@@ -15,7 +15,8 @@
     "focusGap": 4,
     "corner": 10,
     "font": "open-sans",
-    "ambient": true
+    "ambient": true,
+    "sounds": "deep"
   },
   "motion": {
     "liftPx": 0,

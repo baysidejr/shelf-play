@@ -897,6 +897,34 @@
         }
       ],
       "issues": []
+    },
+    {
+      "name": "a set of sounds",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/style/sounds",
+          "value": "wood"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "sounds that nobody knows",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/style/sounds",
+          "value": "trumpets"
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/style/sounds"
+        }
+      ]
     }
   ]
 }

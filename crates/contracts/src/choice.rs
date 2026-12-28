@@ -12,6 +12,16 @@ pub enum FilmPlayer {
     Own,
 }
 
+/// How loud the sounds of the themes are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Sounds {
+    Off,
+    Quiet,
+    #[default]
+    Normal,
+}
+
 /// What the owner chose for this computer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -24,6 +34,7 @@ pub struct ChoicesView {
     pub large_text: bool,
     /// Whether everything moves at once instead of gliding.
     pub reduced_motion: bool,
+    pub sounds: Sounds,
 }
 
 /// Changes what it names, and leaves the rest.
@@ -41,4 +52,6 @@ pub struct Choose {
     pub large_text: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reduced_motion: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sounds: Option<Sounds>,
 }

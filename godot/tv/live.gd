@@ -43,7 +43,12 @@ var theme_id: String = FIRST_THEME
 var text_scale: float = 1.0
 var reduced_motion: bool = false
 
+var sounds: ThemeSounds = ThemeSounds.new()
+
 var _view: MediaThemeView
+## The theme whose sounds are in use, and whether a game started since the last key.
+var _heard: String = ""
+var _has_played: bool = false
 ## The launch that this app made way for.
 var _playing: String = ""
 var _away: bool = false
@@ -59,6 +64,7 @@ func _init(view: MediaThemeView) -> void:
 	_view = view
 	add_child(client)
 	add_child(library)
+	add_child(sounds)
 	add_child(HeldDirection.new(self))
 	_calm.one_shot = true
 	_calm.wait_time = CALM_AFTER_SECONDS
@@ -82,8 +88,41 @@ func _process(delta: float) -> void:
 		late_frames += 1
 
 
-func _input(_event: InputEvent) -> void:
+## This sees every key first, whatever is in front.
+func _input(event: InputEvent) -> void:
 	wake()
+	_listen(MediaRemoteInput.read(event))
+
+
+## Plays the sound of a key after it did its work.
+func _listen(input: String) -> void:
+	if input.is_empty() or _heard.is_empty():
+		return
+	_has_played = false
+	_answer.call_deferred(input, _spot())
+
+
+func _answer(input: String, before: String) -> void:
+	if _has_played:
+		return
+	if input in MediaNavigator.DIRECTIONS:
+		sounds.play(ThemeSounds.STOP if _spot() == before else ThemeSounds.MOVE)
+	else:
+		sounds.play(ThemeSounds.BACK if input in ["back", "home"] else ThemeSounds.OK)
+
+
+## What the remote is on, in whatever is in front. It is another text when that changes.
+func _spot() -> String:
+	if sheet != null:
+		return "%d/%d" % [sheet.get_instance_id(), sheet.chosen]
+	if settings == null and store == null:
+		var at: MediaNavigator = _view.navigator
+		return "/".join([at.screen, at.focus, at.focused_key(), at.in_filters, at.filter_of(at.focus),
+			at.page_of(at.focus)])
+	var owner: Control = get_viewport().gui_get_focus_owner()
+	if owner == null:
+		return ""
+	return "/".join([owner.get_instance_id(), owner.get("place"), owner.get("row"), owner.get("column")])
 
 
 ## Answers quickly from now on.
@@ -143,6 +182,12 @@ func press(input: String) -> void:
 		_view.press(input)
 
 
+## A direction that somebody holds.
+func repeat(direction: String) -> void:
+	_listen(direction)
+	press(direction)
+
+
 ## Shows the theme that the service chose, in the same place as the one before. A theme that does
 ## not open counts as a failed start, and after two of those the service chooses another.
 func show_theme(place: Dictionary = {}) -> void:
@@ -171,6 +216,7 @@ func show_theme(place: Dictionary = {}) -> void:
 		failed.emit("The built-in theme is damaged.")
 		return
 	theme_id = theme.get("id", FIRST_THEME)
+	_change_sounds()
 	_view.show()
 	if not place.is_empty():
 		_view.return_to(place)
@@ -187,6 +233,15 @@ func show_theme(place: Dictionary = {}) -> void:
 func close() -> void:
 	await client.close()
 	get_tree().quit()
+
+
+## Another theme says hello. The same one that is only drawn again does not.
+func _change_sounds() -> void:
+	if theme_id == _heard:
+		return
+	_heard = theme_id
+	sounds.use(_view.look().sounds, client.data.path_join("sounds").path_join(theme_id))
+	sounds.play(ThemeSounds.INTRO)
 
 
 ## A theme that comes with this app.
@@ -317,6 +372,8 @@ func _on_requested(request: Dictionary) -> void:
 	var action: String = request["action"]
 	match action:
 		"launch_selection", "play_event":
+			_has_played = true
+			sounds.play(ThemeSounds.PLAY)
 			await launch(_launch_body(request))
 		"open_sources":
 			await _choose_copy(request)
@@ -414,6 +471,7 @@ func read_display() -> void:
 	if reply["status"] == 200:
 		text_scale = MediaThemeView.LARGE_TEXT if reply["body"]["largeText"] else 1.0
 		reduced_motion = reply["body"]["reducedMotion"]
+		sounds.volume = reply["body"]["sounds"]
 
 
 ## Answers the open sheet with Back, for something that somebody did just now.

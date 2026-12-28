@@ -10,6 +10,7 @@ func _initialize() -> void:
 	_check_conformance()
 	_check_themes()
 	_check_navigation()
+	_check_sounds()
 	for sample: String in MediaThemeCatalog.DATA["enums"]["fixture"]:
 		_check_projection(sample, 0 if sample == "empty" else 4)
 	_check_isolation()
@@ -54,6 +55,19 @@ func _check_themes() -> void:
 			_read("themes/%s.theme.json" % id)
 		)
 		_expect(issues.is_empty(), "%s has issues: %s" % [id, issues])
+
+
+## Each set that a theme can name has every sound.
+func _check_sounds() -> void:
+	var sets: Array = MediaThemeCatalog.DATA["enums"]["sounds"]
+	for collection: String in sets.filter(func(name_of: String) -> bool: return name_of != "none"):
+		var sounds: ThemeSounds = ThemeSounds.new()
+		sounds.use(collection, "")
+		for sound: String in ThemeSounds.ALL:
+			_expect(sounds.stream_of(sound) != null, "%s has the sound %s" % [collection, sound])
+		sounds.volume = "off"
+		_expect(sounds.stream_of("ok") == null, "%s can be silent" % collection)
+		sounds.free()
 
 
 func _check_navigation() -> void:

@@ -63,6 +63,8 @@ var grow: float
 var ambient: bool
 var focus_seconds: float
 var fade_seconds: float
+## The name of the set of sounds.
+var sounds: String
 var shadow_color: Color = SHADOW
 ## Enlarges every text size, including the ones a theme sets.
 var text_scale: float
@@ -105,6 +107,7 @@ func _init(theme: Dictionary, reduced_motion: bool, larger_text: float = 1.0) ->
 	focus_width = style["focusWidth"]
 	focus_gap = style.get("focusGap", 0)
 	corner = style["corner"]
+	sounds = style.get("sounds", "glow")
 	# The colors of an artwork are made dark for light text.
 	ambient = style.get("ambient", false) and not is_light
 	var motion: Dictionary = theme["motion"]

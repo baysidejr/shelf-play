@@ -18,7 +18,7 @@ pub use appearance::{
     ActivatePackage, Appearance, AppearanceView, ShownTheme, ThemeChoice, ThemeMode, WaitingPackage,
 };
 pub use capability::{Capability, CapabilityReport, Diagnostics, Status};
-pub use choice::{ChoicesView, Choose, FilmPlayer};
+pub use choice::{ChoicesView, Choose, FilmPlayer, Sounds};
 pub use device::{
     CartridgeSummary, DevicesView, DiscDriveView, DiscFilm, DiscKind, Drive, DriveGame,
     RegisterCartridge, TitleMatch,
