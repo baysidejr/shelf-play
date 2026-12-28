@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::sqlite::{SqliteConnection, SqliteRow};
 use sqlx::{Connection, QueryBuilder, Row, Sqlite};
 
+use crate::scan::bump;
 use crate::{Library, LibraryError, Result, stored_id};
 
 const PAGE_LIMIT: usize = 100;
@@ -19,6 +20,8 @@ pub struct Filter {
     pub providers: Vec<Provider>,
     pub available: bool,
     pub query: String,
+    /// Shows only the titles that the owner took off the shelves, instead of all others.
+    pub hidden: bool,
 }
 
 /// Where the next page starts. Only good for the same filter and an unchanged library.
@@ -63,6 +66,7 @@ impl Library {
             return Err(LibraryError::StalePage);
         }
         let mut query = QueryBuilder::<Sqlite>::new(CARD);
+        query.push(" AND w.hidden = ").push_bind(filter.hidden);
         if let Some(kind) = filter.kind {
             query.push(" AND w.kind = ").push_bind(kind.as_str());
         }
@@ -193,6 +197,21 @@ impl Library {
         Ok(Some((card(&row)?, detail)))
     }
 
+    /// Takes a title off the shelves, or puts it back.
+    pub async fn hide(&mut self, work: &Id, hidden: bool) -> Result<()> {
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
+        let changed = sqlx::query("UPDATE works SET hidden = ? WHERE id = ?")
+            .bind(hidden)
+            .bind(work.as_str())
+            .execute(&mut *tx)
+            .await?;
+        if changed.rows_affected() == 0 {
+            return Err(LibraryError::NotFound);
+        }
+        bump(&mut tx).await?;
+        Ok(tx.commit().await?)
+    }
+
     /// What a profile started last, newest first.
     pub async fn recent(&mut self, profile: &Id, limit: usize) -> Result<Vec<WorkCard>> {
         let mut query = QueryBuilder::<Sqlite>::new("WITH played AS (");
@@ -201,7 +220,10 @@ impl Library {
             .push_bind(profile.as_str())
             .push(PLAYED_END)
             .push(") ")
-            .push(CARD.replace("WHERE true", "JOIN played p ON p.work_id = w.id WHERE true"))
+            .push(CARD.replace(
+                "WHERE true",
+                "JOIN played p ON p.work_id = w.id WHERE w.hidden = 0",
+            ))
             .push(" ORDER BY p.last DESC, w.id LIMIT ")
             .push_bind(i64::try_from(limit.min(PAGE_LIMIT)).unwrap_or(0));
         let rows = query.build().fetch_all(&mut self.db).await?;
@@ -215,7 +237,7 @@ const PLAYED_END: &str = " GROUP BY work_id";
 
 /// The first other title that can start: recent ones first, then browsing order.
 async fn next(db: &mut SqliteConnection, work: &Id, profile: &Id) -> Result<Option<Id>> {
-    const STARTS: &str = "w.id <> ?1 AND EXISTS (
+    const STARTS: &str = "w.id <> ?1 AND w.hidden = 0 AND EXISTS (
         SELECT 1 FROM sources s JOIN installations i ON i.source_id = s.id
         WHERE s.work_id = w.id AND i.available = 1)";
     let recent = format!(

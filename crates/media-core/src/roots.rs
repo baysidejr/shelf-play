@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
 
+use domain::Provider;
 use library::{Library, LibraryError, Outcome};
 use local_games::{Contents, Seen, scan};
 use serde::{Deserialize, Serialize};
@@ -49,9 +50,19 @@ pub async fn look_for_games(library: &Mutex<Library>, root: Root) -> Result<(), 
     let seen = tokio::task::spawn_blocking(move || scan(&path, &contents))
         .await
         .map_err(Error::other)?;
-    let Seen::Games { found, complete } = seen else {
+    let Seen::Games {
+        mut found,
+        complete,
+    } = seen
+    else {
         return library.lock().await.root_gone(&name).await;
     };
+    for film in found
+        .iter_mut()
+        .filter(|item| item.provider == Provider::File)
+    {
+        film.external_id = format!("{name}/{}", film.external_id);
+    }
     for part in found.chunks(AT_ONCE) {
         if library.lock().await.record(&mut current, part).await? == Outcome::Stale {
             return Ok(());

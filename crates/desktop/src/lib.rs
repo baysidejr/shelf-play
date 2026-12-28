@@ -1,27 +1,43 @@
 //! What only the operating system can do: start programs, notice the remote's Home button and put a
 //! window in front. Works on Windows. Elsewhere the button and the window are left to the owner.
 
+use std::ffi::{OsStr, OsString};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-/// A program with its arguments, as its maker wrote them for Windows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Program {
     pub path: PathBuf,
     /// Where it looks for its own files.
     pub folder: PathBuf,
-    pub arguments: String,
+    pub arguments: Arguments,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Arguments {
+    /// One line, passed on as it is, because every Windows program splits it in its own way.
+    Line(String),
+    List(Vec<OsString>),
 }
 
 /// Starts it without a shell, so nothing in the arguments can run another program.
 pub fn start(program: &Program) -> io::Result<Child> {
     let mut command = Command::new(&program.path);
     command.current_dir(&program.folder);
-    #[cfg(windows)]
-    std::os::windows::process::CommandExt::raw_arg(&mut command, &program.arguments);
-    #[cfg(not(windows))]
-    command.args(program.arguments.split_whitespace());
+    match &program.arguments {
+        Arguments::List(list) => {
+            command.args(list);
+        }
+        #[cfg(windows)]
+        Arguments::Line(line) => {
+            std::os::windows::process::CommandExt::raw_arg(&mut command, line);
+        }
+        #[cfg(not(windows))]
+        Arguments::Line(line) => {
+            command.args(line.split_whitespace());
+        }
+    }
     quiet(&mut command).spawn()
 }
 
@@ -33,6 +49,18 @@ pub fn needs_administrator(error: &io::Error) -> bool {
 
 /// Asks the Steam client to start a game. The client starts too if it has to.
 pub fn start_with_steam(app: u32) -> io::Result<()> {
+    open(steam_address(app).as_ref())
+}
+
+/// Opens a file in the program that the owner uses for its kind.
+pub fn open_file(file: &Path) -> io::Result<()> {
+    if !file.is_file() {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+    open(file.as_os_str())
+}
+
+fn open(target: &OsStr) -> io::Result<()> {
     let mut command = if cfg!(windows) {
         let mut command = Command::new("rundll32.exe");
         command.arg("url.dll,FileProtocolHandler");
@@ -42,7 +70,7 @@ pub fn start_with_steam(app: u32) -> io::Result<()> {
     } else {
         Command::new("xdg-open")
     };
-    let mut child = quiet(command.arg(steam_address(app))).spawn()?;
+    let mut child = quiet(command.arg(target)).spawn()?;
     // It is done in a moment. Without this, Linux would keep a trace of it.
     std::thread::spawn(move || child.wait());
     Ok(())
@@ -138,7 +166,13 @@ mod tests {
         let program = Program {
             path: std::env::current_exe().unwrap(),
             folder,
-            arguments: "--exact tests::is_started --ignored".into(),
+            arguments: Arguments::Line("--exact tests::is_started --ignored".into()),
+        };
+        assert!(start(&program).unwrap().wait().unwrap().success());
+        let list = ["--exact", "tests::is_started", "--ignored"];
+        let program = Program {
+            arguments: Arguments::List(list.map(OsString::from).into()),
+            ..program
         };
         assert!(start(&program).unwrap().wait().unwrap().success());
         let gone = Program {

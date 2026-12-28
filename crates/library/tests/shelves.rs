@@ -327,3 +327,30 @@ async fn measure(library: &mut Library) {
         println!("p95 {:?} {filter:?}", times[190]);
     }
 }
+
+#[tokio::test]
+async fn a_hidden_title_stays_off_the_shelves_until_it_is_put_back() {
+    let (root, mut library) = open("hidden").await;
+    let items = [
+        found(Provider::Steam, "1", "Driver"),
+        found(Provider::Gog, "2", "Lantern"),
+    ];
+    scan(&mut library, "all", &items, true).await;
+    let page = library.browse(&Filter::default(), None, 10).await.unwrap();
+    let driver = page.cards[0].id.clone();
+    library.hide(&driver, true).await.unwrap();
+    // The next scan finds it again, and it stays hidden.
+    scan(&mut library, "all", &items, true).await;
+    let lantern = titles(&[("Lantern", true)]);
+    assert_eq!(shelf(&mut library, Filter::default()).await, lantern);
+    let hidden = Filter {
+        hidden: true,
+        ..Filter::default()
+    };
+    let expected = titles(&[("Driver", true)]);
+    assert_eq!(shelf(&mut library, hidden).await, expected);
+    library.hide(&driver, false).await.unwrap();
+    assert_eq!(shelf(&mut library, Filter::default()).await.len(), 2);
+    drop(library);
+    let _ = fs::remove_dir_all(root);
+}

@@ -7,10 +7,11 @@
 //! | `POST /v1/home` | Bring up the TV app. Takes the secret, as it comes from outside the TV app |
 //! | `GET /v1/bootstrap` | The profile, and where to start reading events |
 //! | `GET /v1/capabilities` | What works on this computer, and why the rest does not |
-//! | `GET /v1/library` | A page of titles. Takes `kind`, `provider`, `available`, `query`, `cursor` and `limit` |
+//! | `GET /v1/library` | A page of titles. Takes `kind`, `provider`, `available`, `hidden`, `query`, `cursor` and `limit` |
 //! | `GET /v1/recent` | What the profile played last |
 //! | `GET /v1/works/{id}` | A title with its editions and copies |
 //! | `GET /v1/works/{id}/history` | Its history with the profile's place, or null |
+//! | `PUT /v1/works/{id}/hidden` | Take a title off the shelves, or put it back |
 //! | `POST /v1/history/{id}/progress` | Remember that an event was read |
 //! | `GET /v1/assets/{id}` | A picture |
 //! | `POST /v1/launches` | Start a title. Needs an `Idempotency-Key` header |
@@ -33,7 +34,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
@@ -102,6 +103,7 @@ pub fn router<L: Launcher + 'static>(
         .route("/v1/recent", get(recent))
         .route("/v1/works/{id}", get(work))
         .route("/v1/works/{id}/history", get(history))
+        .route("/v1/works/{id}/hidden", put(hide))
         .route("/v1/history/{id}/progress", post(progress))
         .route("/v1/assets/{id}", get(picture))
         .route("/v1/launches", post(launch))
@@ -328,6 +330,8 @@ struct Browse {
     #[serde(default)]
     available: bool,
     #[serde(default)]
+    hidden: bool,
+    #[serde(default)]
     query: String,
     cursor: Option<String>,
     limit: Option<usize>,
@@ -349,6 +353,7 @@ async fn browse<L: Launcher + 'static>(
         providers,
         available: asked.available,
         query: asked.query,
+        hidden: asked.hidden,
     };
     let after: Option<Cursor> = match asked.cursor {
         Some(text) => {
@@ -499,6 +504,28 @@ async fn launch<L: Launcher + 'static>(
             refused
         }
     })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Hide {
+    hidden: bool,
+}
+
+async fn hide<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(work): Path<String>,
+    body: Result<Json<Hide>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(Hide { hidden }) = body?;
+    service
+        .library
+        .lock()
+        .await
+        .hide(&id(work)?, hidden)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

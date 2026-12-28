@@ -34,6 +34,7 @@ func _initialize() -> void:
 	await _start_from_the_event()
 	await _change_the_theme()
 	await _look_at_what_works()
+	await _hide_a_title()
 	await _replace_the_history()
 	await _leave_and_stay()
 	await _come_home()
@@ -114,15 +115,30 @@ func _change_the_theme() -> void:
 
 
 func _look_at_what_works() -> void:
-	await _open_settings()
-	_live.press("up")
-	for press: int in _live.sheet.rows.find("What works on this computer"):
-		_live.press("down")
-	_live.press("ok")
+	await _choose_in_settings("What works on this computer")
 	await _sheet("What works on this computer")
 	await _picture("what-works")
 	_live.press("ok")
 	await _no_sheet()
+
+
+func _hide_a_title() -> void:
+	var before: int = _live.library.view.items("library.games", "", "").size()
+	await _choose_in_settings("Hide Beneath a Steel Sky")
+	await _until("one title is gone", func() -> bool:
+		return _live.library.view.items("library.games", "", "").size() == before - 1)
+	_expect(_live.library.view.has_work(_view.navigator.work), "something else is selected")
+	await _choose_in_settings("Show hidden titles")
+	await _sheet("Put which title back?")
+	_live.press("ok")
+	await _until("it is back", func() -> bool:
+		return _live.library.view.items("library.games", "", "").size() == before)
+	_notices.clear()
+	var event: Dictionary = {
+		"route": "event", "role": "play", "workId": "steel-sky", "eventId": "freeware"}
+	await _until("its history is back too", func() -> bool:
+		_view.return_to(event)
+		return _view.navigator.event == "freeware")
 
 
 func _replace_the_history() -> void:
@@ -158,6 +174,13 @@ func _come_home() -> void:
 	var app: Dictionary = JSON.parse_string(file)
 	_expect(app["program"] == OS.get_executable_path(), "the app says where it is")
 	_expect(app["arguments"][-1] == "--data=" + _live.client.data, "and what it shows")
+
+
+func _choose_in_settings(row: String) -> void:
+	await _open_settings()
+	for press: int in _live.sheet.rows.find(row):
+		_live.press("down")
+	_live.press("ok")
 
 
 func _open_settings() -> void:

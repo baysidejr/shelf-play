@@ -39,11 +39,20 @@ folders with games in `.library/roots.json`, and it reads them at every start:
 ```json
 [
   {"name": "gog", "path": "D:/GOG Games", "contents": "gog"},
-  {"name": "steam", "path": "D:/SteamLibrary", "contents": "steam"}
+  {"name": "steam", "path": "D:/SteamLibrary", "contents": "steam"},
+  {"name": "films", "path": "E:/Movies", "contents": "movies"}
 ]
 ```
 
-It only reads these folders. GOG games start directly, and Steam games start through Steam. To install a theme or a history, put its file in
+It only reads these folders. GOG games start directly, and Steam games start through Steam. Films open in the program
+that Windows uses for them. To choose a player, and to play folders with a copy of a whole disc, name it in
+`.library/player.json`:
+
+```json
+{"program": "C:/Program Files/VideoLAN/VLC/vlc.exe", "arguments": ["--fullscreen", "{film}"]}
+```
+
+To install a theme or a history, put its file in
 `.library/inbox` and choose it in Settings, which also lists what works on this computer.
 
 This brings the TV app to the front, or opens it again after it was closed. Use the full path of the
