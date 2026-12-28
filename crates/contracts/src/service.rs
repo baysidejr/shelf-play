@@ -82,4 +82,7 @@ pub struct Problem {
     /// What is being played.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub playing: Option<Box<LaunchReceipt>>,
+    /// The history revision that would be replaced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_revision: Option<u32>,
 }

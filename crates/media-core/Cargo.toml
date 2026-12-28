@@ -15,11 +15,14 @@ base64 = "0.22"
 broker.workspace = true
 contracts.workspace = true
 domain.workspace = true
+installer.workspace = true
 library.workspace = true
 local-games.workspace = true
 loopback.workspace = true
+packaging.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 
 [dev-dependencies]

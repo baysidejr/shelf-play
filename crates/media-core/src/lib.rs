@@ -13,6 +13,7 @@ use loopback::Endpoint;
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 
+mod appearance;
 mod roots;
 mod server;
 
@@ -40,10 +41,11 @@ pub async fn run(data: &Path, launcher: impl Launcher + 'static) -> Result<Optio
     let library = Arc::new(Mutex::new(Library::open(data).await?));
     library.lock().await.first_profile().await?;
     let broker = Broker::new(library.clone(), launcher).await?;
+    let themes = appearance::Themes::open(data)?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     let endpoint = Endpoint::new(listener.local_addr()?)?;
     endpoint.publish(&endpoint_file(data))?;
-    let router = server::router(library.clone(), broker, endpoint);
+    let router = server::router(library.clone(), broker, themes, endpoint);
     tokio::select! {
         result = axum::serve(listener, router) => result?,
         result = keep_up(data, &library) => result?,

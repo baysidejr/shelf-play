@@ -17,6 +17,7 @@ use sqlx::sqlite::SqliteConnection;
 use sqlx::{Connection, Row};
 use tokio::sync::watch;
 
+mod appearance;
 mod browse;
 mod events;
 mod launch;

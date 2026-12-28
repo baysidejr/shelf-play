@@ -12,7 +12,13 @@
 //! | `POST /v1/history/{id}/progress` | Remember that an event was read |
 //! | `GET /v1/assets/{id}` | A picture |
 //! | `POST /v1/launches` | Start a title. Needs an `Idempotency-Key` header |
+//! | `POST /v1/preferences` | Start this copy from now on, without asking |
 //! | `GET /v1/launches/{id}` | What became of a launch |
+//! | `POST /v1/theme/start` | The theme for a TV app that starts now, or null for the built-in one |
+//! | `POST /v1/theme/works` | That theme is on the screen |
+//! | `GET`, `PUT /v1/appearance` | How the profile's theme is chosen |
+//! | `GET /v1/packages` | Themes and histories in the inbox |
+//! | `POST /v1/packages/activate` | Install one of them, once the owner agreed |
 //! | `GET /v1/events?epoch=E&after=N` | Wait for changes |
 
 use std::sync::Arc;
@@ -29,13 +35,20 @@ use axum::{Json, Router};
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
-use contracts::{API_VERSION, Changes, HistoryPage, LaunchRequest, Problem, WorkPage, WorkView};
-use domain::{Id, Provider, WorkKind};
+use contracts::{
+    API_VERSION, ActivatePackage, Appearance, AppearanceView, Changes, HistoryPage, LaunchRequest,
+    Problem, ShownTheme, WaitingPackage, WorkPage, WorkView,
+};
+use domain::{Day, Id, Provider, WorkKind};
+use installer::InstallError;
 use library::{Cursor, Filter, Library, LibraryError, Origin, Refusal};
 use loopback::{Endpoint, Sessions};
+use packaging::Kind;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
+
+use crate::appearance::{ThemeError, Themes};
 
 const MAX_BODY: usize = 64 * 1024;
 const MAX_KEY: usize = 100;
@@ -47,6 +60,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(20);
 struct Service<L> {
     library: Arc<Mutex<Library>>,
     broker: Broker<L>,
+    themes: Themes,
     endpoint: Endpoint,
     sessions: Sessions<Id>,
 }
@@ -57,11 +71,13 @@ type Reply<T> = Result<Json<T>, Refused>;
 pub fn router<L: Launcher + 'static>(
     library: Arc<Mutex<Library>>,
     broker: Broker<L>,
+    themes: Themes,
     endpoint: Endpoint,
 ) -> Router {
     let service = Arc::new(Service {
         library,
         broker,
+        themes,
         endpoint,
         sessions: Sessions::default(),
     });
@@ -75,7 +91,13 @@ pub fn router<L: Launcher + 'static>(
         .route("/v1/history/{id}/progress", post(progress))
         .route("/v1/assets/{id}", get(picture))
         .route("/v1/launches", post(launch))
+        .route("/v1/preferences", post(prefer))
         .route("/v1/launches/{id}", get(launched))
+        .route("/v1/theme/start", post(start_theme))
+        .route("/v1/theme/works", post(theme_works))
+        .route("/v1/appearance", get(appearance).put(change_appearance))
+        .route("/v1/packages", get(packages))
+        .route("/v1/packages/activate", post(activate))
         .route("/v1/events", get(events))
         .fallback(async || Refused::not_found())
         .layer(DefaultBodyLimit::max(MAX_BODY))
@@ -93,6 +115,7 @@ impl Refused {
             retryable: status.is_server_error(),
             choices: None,
             playing: None,
+            active_revision: None,
         };
         Self(status, Box::new(problem))
     }
@@ -119,12 +142,46 @@ impl From<LibraryError> for Refused {
             LibraryError::StalePage => {
                 Self::new(StatusCode::CONFLICT, "STALE_GENERATION", error.to_string())
             }
+            LibraryError::Changed(active) => {
+                let message = "That game already has a history.";
+                let mut refused = Self::new(StatusCode::CONFLICT, "REVISION_CONFLICT", message);
+                refused.1.active_revision = active;
+                refused
+            }
+            LibraryError::Package(packaging::PackageError::Refused { .. })
+            | LibraryError::Invalid(_)
+            | LibraryError::NoSuchGame(_)
+            | LibraryError::HasAnother(..)
+            | LibraryError::AnotherGame(_) => Self::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "BAD_PACKAGE",
+                error.to_string(),
+            ),
             // The text can hold a path or a title, so it stays in this program's own output.
             error => {
                 eprintln!("media-core: {error}");
                 let message = "The library could not be used.";
                 Self::new(StatusCode::INTERNAL_SERVER_ERROR, "LIBRARY", message)
             }
+        }
+    }
+}
+
+impl From<ThemeError> for Refused {
+    fn from(error: ThemeError) -> Self {
+        match error {
+            ThemeError::Library(error) => error.into(),
+            ThemeError::NotInstalled | ThemeError::NotNamed => Self::invalid(error.to_string()),
+            ThemeError::Install(InstallError::Io(_) | InstallError::Damaged(_)) => {
+                eprintln!("media-core: {error}");
+                let message = "The installed themes could not be used.";
+                Self::new(StatusCode::INTERNAL_SERVER_ERROR, "THEMES", message)
+            }
+            ThemeError::Install(error) => Self::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "BAD_PACKAGE",
+                error.to_string(),
+            ),
         }
     }
 }
@@ -205,7 +262,11 @@ async fn end_session<L: Launcher + 'static>(
     State(service): Shared<L>,
     headers: HeaderMap,
 ) -> Result<StatusCode, Refused> {
+    let profile = service.sessions.caller(&headers);
     if service.sessions.end(&headers) {
+        if let Some(profile) = profile {
+            service.themes.closed(&profile);
+        }
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(no_session())
@@ -402,6 +463,23 @@ async fn launch<L: Launcher + 'static>(
     })
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Prefer {
+    source_id: Id,
+}
+
+async fn prefer<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    Caller(profile): Caller,
+    body: Result<Json<Prefer>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(Prefer { source_id }) = body?;
+    let mut library = service.library.lock().await;
+    library.prefer(&profile, &source_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn launched<L: Launcher + 'static>(
     State(service): Shared<L>,
     Caller(profile): Caller,
@@ -409,6 +487,95 @@ async fn launched<L: Launcher + 'static>(
 ) -> Reply<contracts::LaunchReceipt> {
     let mut library = service.library.lock().await;
     Ok(Json(library.launch(&profile, &id(launch)?).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Today {
+    year: i32,
+    month: u32,
+    day: u32,
+}
+
+async fn start_theme<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    Caller(profile): Caller,
+    body: Result<Json<Today>, JsonRejection>,
+) -> Reply<Option<ShownTheme>> {
+    let Json(Today { year, month, day }) = body?;
+    let today = Day::new(year, month, day).ok_or_else(|| Refused::invalid("No such day."))?;
+    let mut library = service.library.lock().await;
+    Ok(Json(
+        service.themes.start(&mut library, &profile, today).await?,
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Works {
+    id: Id,
+}
+
+async fn theme_works<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<Works>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    service.themes.works(&body?.0.id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn appearance<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    Caller(profile): Caller,
+) -> Reply<AppearanceView> {
+    let mut library = service.library.lock().await;
+    Ok(Json(service.themes.view(&mut library, &profile).await?))
+}
+
+async fn change_appearance<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    Caller(profile): Caller,
+    body: Result<Json<Appearance>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(wanted) = body?;
+    let mut library = service.library.lock().await;
+    service
+        .themes
+        .change(&mut library, &profile, wanted)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn packages<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Reply<Vec<WaitingPackage>> {
+    let work = tokio::task::spawn_blocking(move || service.themes.waiting());
+    let waiting = work.await.map_err(std::io::Error::other).flatten();
+    Ok(Json(waiting.map_err(LibraryError::Io)?))
+}
+
+async fn activate<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    Caller(profile): Caller,
+    body: Result<Json<ActivatePackage>, JsonRejection>,
+) -> Reply<Value> {
+    let Json(asked) = body?;
+    let found = service.themes.waiting_package(&asked.digest);
+    let (kind, package) = found
+        .map_err(LibraryError::Io)?
+        .ok_or_else(Refused::not_found)?;
+    if kind == Kind::History {
+        let mut library = service.library.lock().await;
+        let (id, revision) = library.publish(&package, asked.expected_revision).await?;
+        return Ok(Json(json!({ "historyId": id, "revision": revision })));
+    }
+    let id = service.themes.install(&package)?;
+    let mut library = service.library.lock().await;
+    let selected = service.themes.select(&mut library, &profile, id.clone());
+    selected.await?;
+    Ok(Json(json!({ "themeId": id })))
 }
 
 #[derive(Deserialize)]

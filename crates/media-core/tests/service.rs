@@ -333,3 +333,93 @@ async fn strangers_and_a_second_service_are_turned_away() {
     );
     assert_eq!(tv.get("/bootstrap").await.0, StatusCode::UNAUTHORIZED);
 }
+
+/// AC-11 and AC-12 with the real library.
+#[tokio::test]
+async fn themes_come_from_the_inbox_and_a_broken_one_gives_way() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let tv = Tv::new("themes", async |data| {
+        fs::create_dir_all(data.join("inbox")).unwrap();
+        for id in ["stadia", "column"] {
+            let theme = fs::read(root.join(format!("themes/{id}.theme.json"))).unwrap();
+            let theme: Value = serde_json::from_slice(&theme).unwrap();
+            let file = fs::File::create(data.join(format!("inbox/{id}.mctheme"))).unwrap();
+            packaging::write(packaging::Kind::Theme, id, 1, &theme, &[], file).unwrap();
+        }
+        fs::write(data.join("inbox/broken.mctheme"), "not a package").unwrap();
+        fs::write(data.join("inbox/notes.txt"), "not listed").unwrap();
+    })
+    .await;
+    let post =
+        async |path: &str, body: Value| answer(tv.request(Method::POST, path).json(&body)).await;
+    let start = async || {
+        post(
+            "/theme/start",
+            json!({"year": 2026, "month": 12, "day": 28}),
+        )
+        .await
+        .1
+    };
+    assert_eq!(start().await, Value::Null, "the built-in theme");
+
+    let waiting = tv.get("/packages").await.1;
+    let waiting = waiting.as_array().unwrap();
+    let files: Vec<_> = waiting
+        .iter()
+        .map(|package| package["file"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        files,
+        ["broken.mctheme", "column.mctheme", "stadia.mctheme"]
+    );
+    let activate = async |index: usize| {
+        post(
+            "/packages/activate",
+            json!({"digest": waiting[index]["digest"]}),
+        )
+        .await
+    };
+    let (status, problem) = activate(0).await;
+    assert_eq!(
+        (status, &problem["code"]),
+        (StatusCode::UNPROCESSABLE_ENTITY, &json!("BAD_PACKAGE"))
+    );
+    let unknown = post("/packages/activate", json!({"digest": "../library.db"})).await;
+    assert_eq!(unknown.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        activate(1).await,
+        (StatusCode::OK, json!({"themeId": "column"}))
+    );
+    assert_eq!(activate(2).await.0, StatusCode::OK);
+
+    // The last one installed is the fixed theme. It never gets to work, so the third try is without it.
+    assert_eq!(start().await["id"], "stadia");
+    assert_eq!(start().await["id"], "stadia");
+    assert_eq!(start().await, Value::Null);
+
+    let put = async |body: Value| {
+        answer(tv.request(Method::PUT, "/appearance").json(&body))
+            .await
+            .0
+    };
+    let startup = json!({"mode": "startup", "pool": ["column"], "avoidRepeat": true});
+    assert_eq!(put(startup.clone()).await, StatusCode::NO_CONTENT);
+    let missing = json!({"mode": "fixed", "themeId": "neon", "pool": [], "avoidRepeat": true});
+    assert_eq!(put(missing).await, StatusCode::BAD_REQUEST);
+    let shown = start().await;
+    assert_eq!(shown["id"], "column");
+    assert!(
+        Path::new(shown["directory"].as_str().unwrap())
+            .join("theme.json")
+            .is_file()
+    );
+    assert_eq!(
+        post("/theme/works", json!({"id": "column"})).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let looks = tv.get("/appearance").await.1;
+    assert_eq!(
+        looks,
+        json!({"appearance": startup, "installed": ["column"]})
+    );
+}

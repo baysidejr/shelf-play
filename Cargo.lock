@@ -1154,13 +1154,16 @@ dependencies = [
  "broker",
  "contracts",
  "domain",
+ "installer",
  "library",
  "local-games",
  "loopback",
+ "packaging",
  "reqwest",
  "serde",
  "serde_json",
  "sqlx",
+ "thiserror",
  "tokio",
 ]
 

@@ -1,5 +1,8 @@
 extends Control
-## Shows an example theme with sample data. Games are never started: requests appear on screen.
+## `tools/tv.sh` runs this with `--data=<directory>`, which shows the library of the service there.
+##
+## Without it, this shows an example theme with sample data. Games are never started then: requests
+## appear on screen.
 ## Choose another with `godot --path godot -- --theme=column --library=empty --reduced-motion`.
 ## `--package=<directory>` shows an installed theme instead.
 
@@ -9,9 +12,36 @@ const NOTICE_SECONDS: float = 3.0
 @onready var _notice: Label = %Notice
 
 
+## Set while the real library is shown.
+var live: LiveHost
+
+
 func _ready() -> void:
-	_view.requested.connect(_show_request)
-	show_theme(_options())
+	var options: Dictionary[String, String] = _options()
+	if options.has("data"):
+		_show_library(options["data"])
+	else:
+		_view.requested.connect(_show_request)
+		show_theme(options)
+
+
+func _show_library(data: String) -> void:
+	live = LiveHost.new(_view)
+	add_child(live)
+	live.noticed.connect(_show_notice)
+	live.failed.connect(func(reason: String) -> void:
+		live.queue_free()
+		_recover(reason, _show_library.bind(data)))
+	live.open(data)
+
+
+func _recover(reason: String, retry: Callable) -> void:
+	var recovery: RecoveryScreen = RecoveryScreen.new(reason)
+	recovery.retried.connect(func() -> void:
+		recovery.queue_free()
+		retry.call())
+	recovery.closed.connect(get_tree().quit)
+	add_child(recovery)
 
 
 func show_theme(options: Dictionary[String, String]) -> void:
@@ -28,12 +58,7 @@ func show_theme(options: Dictionary[String, String]) -> void:
 	)
 	_view.visible = _view.navigator != null
 	if _view.navigator == null:
-		var recovery: RecoveryScreen = RecoveryScreen.new("%s: %s" % [file, issues[0]["code"]])
-		recovery.retried.connect(func() -> void:
-			recovery.queue_free()
-			show_theme(options))
-		recovery.closed.connect(get_tree().quit)
-		add_child(recovery)
+		_recover("%s: %s" % [file, issues[0]["code"]], show_theme.bind(options))
 	elif not issues.is_empty():
 		_show_notice("This theme has a problem: %s" % [issues[0]])
 

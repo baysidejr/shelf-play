@@ -1,0 +1,156 @@
+//! The real TV app on a real service, with sample games and a launcher that only takes notes.
+//! Needs the pinned Godot, so `tools/check.sh` runs it.
+
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use broker::{Launcher, Started};
+use library::{Installed, Library};
+use media_core::{endpoint_file, run};
+use packaging::Kind;
+use serde_json::{Value, json};
+
+#[derive(Clone, Default)]
+struct Recorder(Arc<Mutex<Vec<String>>>);
+
+impl Launcher for Recorder {
+    async fn start(&self, copy: &Installed) -> Started {
+        self.0.lock().unwrap().push(copy.external_id.clone());
+        Started::HandedOff
+    }
+}
+
+fn checkout() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn sample(file: &str) -> Value {
+    serde_json::from_str(&fs::read_to_string(checkout().join(file)).unwrap()).unwrap()
+}
+
+fn package(kind: Kind, id: &str, version: u32, document: &Value, folder: &Path) -> PathBuf {
+    let path = folder.join(format!("{id}-{version}.{}", kind.extension()));
+    packaging::write(
+        kind,
+        id,
+        version,
+        document,
+        &[],
+        File::create(&path).unwrap(),
+    )
+    .unwrap();
+    path
+}
+
+/// Steel Sky has a remake in both stores, and a classic release that is not installed.
+async fn fill(data: &Path) {
+    let game = |id: &str, name: &str| {
+        let folder = data.join("gog").join(name);
+        fs::create_dir_all(&folder).unwrap();
+        let info = json!({"gameId": id, "rootGameId": id, "name": name}).to_string();
+        fs::write(folder.join(format!("goggame-{id}.info")), info).unwrap();
+    };
+    for (id, name) in [
+        ("20", "Lantern"),
+        ("21", "Steel Sky"),
+        ("22", "Orbit"),
+        ("23", "Tide"),
+    ] {
+        game(id, name);
+    }
+    let steam = data.join("steam/steamapps");
+    fs::create_dir_all(steam.join("common/Steel")).unwrap();
+    let manifest =
+        r#""AppState" { "appid" "12" "name" "Steel" "StateFlags" "4" "installdir" "Steel" }"#;
+    fs::write(steam.join("appmanifest_12.acf"), manifest).unwrap();
+    let roots = json!([
+        {"name": "gog", "path": data.join("gog"), "contents": "gog"},
+        {"name": "steam", "path": data.join("steam"), "contents": "steam"},
+    ]);
+    fs::write(data.join("roots.json"), roots.to_string()).unwrap();
+
+    let mut library = Library::open(data).await.unwrap();
+    let steel = "INSERT INTO works (id, kind, title, sort_title)
+            VALUES ('steel-sky', 'game', 'Beneath a Steel Sky', 'beneath a steel sky');
+        INSERT INTO editions VALUES ('steel-classic', 'steel-sky', 'Classic'),
+            ('steel-remake', 'steel-sky', 'Remake');
+        INSERT INTO sources (id, edition_id, work_id, provider, external_id) VALUES
+            ('gog-classic', 'steel-classic', 'steel-sky', 'gog', '99'),
+            ('gog-remake', 'steel-remake', 'steel-sky', 'gog', '21'),
+            ('steam-remake', 'steel-remake', 'steel-sky', 'steam', '12');";
+    sqlx::raw_sql(steel)
+        .execute(library.database())
+        .await
+        .unwrap();
+    let mut story = sample("stories/steel-story.json");
+    let event = &mut story["chapters"][1]["events"][0];
+    assert_eq!(event["id"], "freeware");
+    event["editionId"] = "steel-classic".into();
+    let first = package(Kind::History, "steel-story", 1, &story, data);
+    library.publish(&first, None).await.unwrap();
+
+    let inbox = data.join("inbox");
+    fs::create_dir_all(&inbox).unwrap();
+    story["title"] = "A second look".into();
+    package(Kind::History, "steel-story", 2, &story, &inbox);
+    package(
+        Kind::Theme,
+        "column",
+        1,
+        &sample("themes/column.theme.json"),
+        &inbox,
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Godot"]
+async fn somebody_uses_the_tv_app() {
+    let name = format!("tv-{}", std::process::id());
+    let data = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    fs::create_dir_all(&data).unwrap();
+    fill(&data).await;
+    let started = Recorder::default();
+    let service = tokio::spawn({
+        let (data, started) = (data.clone(), started.clone());
+        async move { run(&data, started).await }
+    });
+    while !endpoint_file(&data).exists() {
+        assert!(!service.is_finished(), "the service stopped");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let godot = std::env::var("GODOT").expect("tools/check.sh sets GODOT");
+    let mut command = Command::new(godot);
+    command.arg("--path").arg(checkout().join("godot"));
+    let pictures = std::env::var("TV_PICTURES");
+    if pictures.is_err() {
+        command.arg("--headless");
+    }
+    command.args([
+        "--audio-driver",
+        "Dummy",
+        "--script",
+        "res://tests/run_tv.gd",
+        "--",
+    ]);
+    command.arg(format!("--data={}", data.display()));
+    if let Ok(pictures) = pictures {
+        command.arg(format!("--pictures={pictures}"));
+    }
+    let output = tokio::task::spawn_blocking(move || command.output().unwrap());
+    let output = output.await.unwrap();
+    let text = String::from_utf8_lossy(&output.stdout).into_owned()
+        + &String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{text}");
+    assert!(!text.contains("SCRIPT ERROR"), "{text}");
+
+    assert_eq!(*started.0.lock().unwrap(), ["12", "12", "21"]);
+    let themes: Value =
+        serde_json::from_slice(&fs::read(data.join("appearance/themes.json")).unwrap()).unwrap();
+    assert_eq!(themes["column"]["current"]["works"], true);
+    service.abort();
+    let _ = fs::remove_dir_all(&data);
+}
