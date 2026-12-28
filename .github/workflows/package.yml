@@ -5,8 +5,6 @@ name: Package
 on:
   pull_request:
     types: [opened, reopened, synchronize, labeled]
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -47,7 +45,5 @@ jobs:
           else
             tools/check-package.sh
           fi
-      # On main the usual checks run at the same time.
       - name: Check the release builds
-        if: github.event_name != 'push'
         run: tools/check.sh --release

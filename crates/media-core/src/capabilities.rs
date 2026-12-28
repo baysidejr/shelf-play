@@ -130,7 +130,7 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
         Discs { drive: false, .. } => (Unavailable, "No disc drive is connected."),
         Discs { player: false, .. } => (
             NeedsSetup,
-            "Choose PowerDVD in Settings if you have it, or another player in player.json.",
+            "Install PowerDVD or VLC and choose it in Settings, or name another player in player.json.",
         ),
         _ => (Available, ""),
     };

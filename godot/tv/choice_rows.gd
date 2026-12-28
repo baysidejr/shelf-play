@@ -5,6 +5,7 @@ extends RefCounted
 const PLAYERS: Dictionary[String, String] = {
 	"system": "this computer's own player",
 	"powerDvd": "PowerDVD",
+	"vlc": "VLC",
 	"own": "the player from player.json",
 }
 

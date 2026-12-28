@@ -16,19 +16,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # macOS minutes cost about ten times as much as Linux ones. A pull request runs it only when
-  # it carries the "macos" label. Every merge to main runs all three.
+  # The project uses only the free minutes of a private repository. Windows and macOS use them up several
+  # times as fast as Linux, so each of them runs only when a pull request carries its label.
   check:
     name: ${{ matrix.os }}
-    if: github.event.action != 'labeled' || github.event.label.name == 'macos'
+    if: github.event.action != 'labeled' || contains(fromJSON('["macos", "windows"]'), github.event.label.name)
     strategy:
       fail-fast: false
       matrix:
         os: >-
-          ${{ fromJSON((github.event_name != 'pull_request'
-          || contains(github.event.pull_request.labels.*.name, 'macos'))
+          ${{ fromJSON(github.event_name == 'workflow_dispatch'
           && '["ubuntu-24.04", "windows-2025", "macos-15"]'
-          || '["ubuntu-24.04", "windows-2025"]') }}
+          || format('["ubuntu-24.04"{0}{1}]',
+          contains(github.event.pull_request.labels.*.name, 'windows') && ', "windows-2025"' || '',
+          contains(github.event.pull_request.labels.*.name, 'macos') && ', "macos-15"' || '')) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:

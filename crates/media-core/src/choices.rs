@@ -33,6 +33,7 @@ pub fn film_player(data: &Path) -> Result<FilmPlayer> {
 pub fn view(data: &Path) -> Result<ChoicesView> {
     let mut players = vec![FilmPlayer::System];
     players.extend(power_dvd().map(|_| FilmPlayer::PowerDvd));
+    players.extend(vlc().map(|_| FilmPlayer::Vlc));
     if data.join("player.json").exists() {
         players.push(FilmPlayer::Own);
     }
@@ -75,6 +76,19 @@ pub fn power_dvd() -> Option<PathBuf> {
     let folders = ["ProgramFiles", "ProgramFiles(x86)"];
     let folders = folders.into_iter().filter_map(std::env::var_os);
     newest_power_dvd(folders.map(PathBuf::from))
+}
+
+/// VLC in the place where its installer puts it.
+pub fn vlc() -> Option<PathBuf> {
+    let program = if cfg!(windows) {
+        let folder = std::env::var_os("ProgramFiles")?;
+        Path::new(&folder).join("VideoLAN/VLC/vlc.exe")
+    } else if cfg!(target_os = "macos") {
+        "/Applications/VLC.app/Contents/MacOS/VLC".into()
+    } else {
+        "/usr/bin/vlc".into()
+    };
+    program.is_file().then_some(program)
 }
 
 /// Older versions are in `CyberLink/PowerDVD21`, and newer ones in `CyberLink/PowerDVD/24.0.2312.62`.
