@@ -1,0 +1,152 @@
+//! Sample folders in the layouts that Steam and the GOG installers use.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use domain::{Found, Provider, WorkKind};
+use local_games::{Contents, Seen, scan, steam_libraries};
+
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let path =
+            Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn write(&self, path: &str, text: &str) {
+        let path = self.0.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn steam(&self, id: &str, name: &str, folder: &str, state: u32) {
+        let text = format!(
+            "\"AppState\"\n{{\n\t\"appid\"\t\t\"{id}\"\n\t\"name\"\t\t\"{name}\"\n\t\"StateFlags\"\t\t\"{state}\"\n\t\"installdir\"\t\t\"{folder}\"\n\t\"UserConfig\"\n\t{{\n\t}}\n}}\n"
+        );
+        self.write(&format!("steamapps/appmanifest_{id}.acf"), &text);
+    }
+
+    fn games(&self, contents: &Contents) -> (Vec<(String, String)>, bool) {
+        let Seen::Games { found, complete } = scan(&self.0, contents) else {
+            panic!("the folder is gone");
+        };
+        let found = found
+            .into_iter()
+            .map(|game| (game.external_id, game.relative_path));
+        (found.collect(), complete)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn expected(games: &[(&str, &str)]) -> Vec<(String, String)> {
+    games
+        .iter()
+        .map(|(id, path)| ((*id).into(), (*path).into()))
+        .collect()
+}
+
+#[test]
+fn steam_games_are_found_without_the_client() {
+    let folder = Folder::new("steam");
+    for name in ["Steel Sky", "Half Done", "Steamworks Shared", "Proton 9.0"] {
+        fs::create_dir_all(folder.0.join("steamapps/common").join(name)).unwrap();
+    }
+    folder.steam("10", "Steel Sky", "Steel Sky", 4);
+    folder.steam("11", "Half Done", "Half Done", 1026);
+    folder.steam("12", "Folder is gone", "Missing", 4);
+    folder.steam("13", "Leaves", "../../..", 4);
+    folder.steam(
+        "228980",
+        "Steamworks Common Redistributables",
+        "Steamworks Shared",
+        4,
+    );
+    folder.steam("14", "Proton 9.0", "Proton 9.0", 4);
+    let found = expected(&[("10", "steamapps/common/Steel Sky")]);
+    assert_eq!(folder.games(&Contents::Steam), (found.clone(), true));
+
+    // Steam is halfway through writing one, so nothing can be said about what is missing.
+    folder.write(
+        "steamapps/appmanifest_15.acf",
+        "\"AppState\" { \"appid\" \"15",
+    );
+    assert_eq!(folder.games(&Contents::Steam), (found, false));
+}
+
+#[test]
+fn steam_lists_every_library() {
+    let folder = Folder::new("libraries");
+    let list = r#""libraryfolders" {
+        "0" { "path" "C:\\Program Files (x86)\\Steam" "apps" { "10" "123" } }
+        "1" { "path" "/mnt/games" } }"#;
+    folder.write("steamapps/libraryfolders.vdf", list);
+    let expected = ["C:\\Program Files (x86)\\Steam", "/mnt/games"].map(PathBuf::from);
+    assert_eq!(steam_libraries(&folder.0).unwrap(), expected);
+}
+
+#[test]
+fn gog_games_are_found_without_galaxy() {
+    let folder = Folder::new("gog");
+    let info = |id: &str, root: &str| {
+        format!("{{\"gameId\":\"{id}\",\"rootGameId\":\"{root}\",\"name\":\"N\",\"playTasks\":[]}}")
+    };
+    // The add-on's file comes first in the folder.
+    folder.write("Steel Sky/goggame-1.info", &info("1", "2"));
+    folder.write(
+        "Steel Sky/goggame-2.info",
+        &format!("\u{feff}{}", info("2", "2")),
+    );
+    folder.write(
+        "Lantern.app/Contents/Resources/goggame-3.info",
+        &info("3", "3"),
+    );
+    folder.write("Notes/readme.txt", "not a game");
+    folder.write("loose.txt", "not a folder");
+    let found = expected(&[("3", "Lantern.app"), ("2", "Steel Sky")]);
+    assert_eq!(folder.games(&Contents::Gog), (found.clone(), true));
+    folder.write("Broken/goggame-4.info", "{");
+    assert_eq!(folder.games(&Contents::Gog), (found, false));
+}
+
+#[test]
+fn a_registered_game_is_there_or_not() {
+    let folder = Folder::new("manual");
+    folder.write("steel/start.exe", "");
+    let game = |path: &str| {
+        Contents::Manual(Found {
+            kind: WorkKind::Game,
+            provider: Provider::Gog,
+            external_id: "manual-1".into(),
+            title: "Steel Sky".into(),
+            relative_path: path.into(),
+        })
+    };
+    assert_eq!(folder.games(&game("steel/start.exe")).0.len(), 1);
+    for missing in ["steel/other.exe", "steel", "../start.exe"] {
+        assert_eq!(folder.games(&game(missing)), (vec![], true), "{missing}");
+    }
+    let unplugged = folder.0.join("unplugged");
+    for contents in [game("steel/start.exe"), Contents::Steam, Contents::Gog] {
+        assert_eq!(scan(&unplugged, &contents), Seen::Gone);
+    }
+    // The drive is there, but Steam's folder is not.
+    assert_eq!(scan(&folder.0, &Contents::Steam), Seen::Gone);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_does_not_lead_out_of_the_folder() {
+    let folder = Folder::new("links");
+    let other = Folder::new("links-target");
+    other.write("game/goggame-1.info", "{\"gameId\":\"1\",\"name\":\"N\"}");
+    std::os::unix::fs::symlink(other.0.join("game"), folder.0.join("game")).unwrap();
+    assert_eq!(folder.games(&Contents::Gog), (vec![], true));
+}

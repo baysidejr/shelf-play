@@ -901,7 +901,7 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | MC-16 | MC-15 | Walk every route on every sample at both sizes, check contrast, run the second theme, and repeat the designer and AI round trip (AC-8 to AC-10, AC-13 to AC-16). |
 | MC-17 | MC-15 | Upgrade the library database in ordered steps. Make a checked backup first, and restore through staging with a new epoch (AC-26). |
 | MC-18 | MC-17 | Record what a scan finds under a generation, without losing anything when a scan is incomplete (AC-24). Browse with stable pages and the All, Installed, GOG, Steam and Physical filters. |
-| MC-19 | MC-18 | Find installed Steam and GOG games from the files that their clients and installers leave behind, tested on sample folders. Add manual registration for both. |
+| MC-19 | MC-18 | Find installed Steam and GOG games from the files that their clients and installers leave behind, tested on sample folders. Add manual registration for both. Suggest titles that two stores share, and join them only when the owner agrees, with an undo. |
 | MC-20 | MC-18 | Build the one launch broker: choices, preferences, receipts and return points, with a recording adapter (AC-2, AC-3, AC-22). |
 | MC-21 | MC-18, MC-20 | Start `media-core` and its private local API: sign-in for the TV app, reads, commands and events (AC-25). |
 | MC-22 | MC-13, MC-21 | Connect the TV app to `media-core`. Install themes, rotate them, publish histories and keep places in the real library (AC-11, AC-12, AC-21). |

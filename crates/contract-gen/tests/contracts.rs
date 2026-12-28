@@ -72,6 +72,7 @@ fn workspace_crates_depend_only_on_allowed_crates() {
             "library",
             vec!["contracts", "domain", "history-model", "packaging"],
         ),
+        ("local-games", vec!["domain"]),
         ("packaging", vec!["domain"]),
         (
             "studio-core",
