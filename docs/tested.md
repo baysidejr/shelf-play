@@ -24,7 +24,7 @@ so that nobody takes a stand-in for the real thing.
 | MakeMKV | A small program that prints what the MakeMKV documentation describes |
 | NFC reader and Zaparoo | A small server that sends what the Zaparoo documentation describes |
 | Games, Steam and GOG Galaxy | Sample programs, and DOOM 3 from GOG. The pictures and lists of installed games were compared with the real folders on your PC. |
-| Film player | A sample program. PowerDVD 24 opened a film full screen on your PC, started by hand. VLC played one there full screen and closed itself, also started by hand. From Media Center it opened an empty window, because of the slashes in the path. That is fixed, and nobody has tried the fix with VLC yet. |
+| Film player | A sample program. PowerDVD 24 opened a film full screen on your PC, started by hand. VLC played two there full screen and closed itself, started by Media Center's service. |
 | The Movie Database | A small server that answers as its documentation describes. The real one gave the right covers for two films on your PC. |
 | GOG and Steam as stores | Small servers with made-up games, and a page with a cart, a list and a payment field on another site. The real lists, prices and pictures were read on December 28, and the store window put a game into a guest cart at each store, on Linux. Nothing was bought and nobody signed in. |
 | An AI that designs a theme | Scripted clients |

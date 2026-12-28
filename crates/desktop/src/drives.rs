@@ -3,6 +3,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use sysinfo::{DiskRefreshKind, Disks};
 
@@ -98,6 +99,9 @@ pub fn free_space(folder: &Path) -> Option<u64> {
         .map(|(_, free)| free)
 }
 
+/// A disc drive takes a few seconds to open. The service can't close before this is over.
+const LIMIT: Duration = Duration::from_secs(12);
+
 /// Asks the system to let go of a drive, or to open the tray of a disc drive. The system refuses while a
 /// program uses it, and on Windows it says so only by leaving the drive where it is.
 pub fn eject(path: &Path) -> io::Result<()> {
@@ -122,7 +126,7 @@ pub fn eject(path: &Path) -> io::Result<()> {
         command.arg(path);
         command
     };
-    if crate::quiet(&mut command).status()?.success() {
+    if crate::output_within(&mut command, LIMIT)?.status.success() {
         Ok(())
     } else {
         Err(io::Error::other("the system did not let go of the drive"))
