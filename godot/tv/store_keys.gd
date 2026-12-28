@@ -106,6 +106,6 @@ func _draw() -> void:
 			style.panel(self, rect,
 				style.strong if is_done else style.card, style.corner)
 			style.text(self, rect, last[index] if is_last else rows[line][index], font_size(34),
-				style.bold, style.ink, HORIZONTAL_ALIGNMENT_CENTER, true)
+				style.bold, style.on_strong if is_done else style.ink, HORIZONTAL_ALIGNMENT_CENTER, true)
 			if has_focus() and line == row and index == column:
 				style.ring(self, rect, style.corner)

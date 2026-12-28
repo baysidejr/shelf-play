@@ -34,7 +34,7 @@ func _draw() -> void:
 			_draw_label(rect)
 		_:
 			style.panel(self, rect, panel(style.strong), radius())
-			_draw_label(rect)
+			_draw_label(rect, style.ink if data.has("fill") else style.on_strong)
 	if is_focused():
 		style.ring(self, rect, corners)
 
@@ -77,9 +77,9 @@ func _draw_status(rect: Rect2) -> void:
 		value_height + 1.0), bound_text(), value_size, style.bold, inks[0])
 
 
-func _draw_label(rect: Rect2) -> void:
+func _draw_label(rect: Rect2, color: Color = style.ink) -> void:
 	style.text(self, rect.grow_individual(-PADDING, 0.0, -PADDING, 0.0), str(data["label"]),
-		font_size(28), style.bold, style.ink, HORIZONTAL_ALIGNMENT_CENTER, true)
+		font_size(28), style.bold, color, HORIZONTAL_ALIGNMENT_CENTER, true)
 
 
 func _glyph() -> String:

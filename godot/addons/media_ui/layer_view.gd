@@ -83,6 +83,9 @@ func _wanted() -> String:
 
 
 func _draw_picture(rect: Rect2) -> void:
+	if data.get("preset") == "surface":
+		style.surface(self, rect, fill(style.card), radius())
+		return
 	if not data.get("preset") in ["backdrop", "wallpaper"]:
 		style.panel(self, rect, fill(style.card), radius())
 	var texture: Texture2D = current_picture()
@@ -129,7 +132,7 @@ func _draw() -> void:
 	var side: HorizontalAlignment = ALIGNMENTS[data.get("align", "left")]
 	match data.get("preset"):
 		"title-plate":
-			style.surface(self, rect, panel(Color.BLACK), radius())
+			style.surface(self, rect, panel(style.card if style.is_light else Color.BLACK), radius())
 			var inner: Rect2 = rect.grow_individual(-PLATE_PADDING, 0.0, -PLATE_PADDING, 0.0)
 			style.text(self, inner, value, font_size(38), style.bold, style.ink, side, true)
 		"caption":

@@ -3,6 +3,9 @@ class_name MediaNodeView
 extends Control
 ## Base for one component on a screen. It draws what the navigator says and decides nothing.
 
+## A place in the drawing order after every other control.
+const LAST: int = 10000
+
 var data: Dictionary
 var style: MediaThemeStyle
 var navigator: MediaNavigator
@@ -40,6 +43,7 @@ static func create(node: Dictionary, look: MediaThemeStyle, nav: MediaNavigator)
 
 func _ready() -> void:
 	style.art.arrived.connect(queue_redraw)
+	draw.connect(_put_in_order)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if MediaThemeCatalog.DATA["components"][data["kind"]]["focusable"]:
 		focus_mode = Control.FOCUS_ALL
@@ -52,6 +56,14 @@ func refresh() -> void:
 	queue_redraw()
 
 
+## The outline and the shadow of the focused control lie over what is beside it. A z index would
+## also put it over sheets and other pages. Godot numbers the controls again when it adds them, so
+## this waits until they draw.
+func _put_in_order() -> void:
+	RenderingServer.canvas_item_set_draw_index(
+		get_canvas_item(), LAST if is_focused() else get_index())
+
+
 ## What a screen reader says for this control.
 func spoken_name() -> String:
 	return str(data.get("label", bound_text()))
@@ -61,8 +73,6 @@ func set_focused(focused: bool) -> void:
 	if _tween != null:
 		_tween.kill()
 	var target: float = 1.0 if focused else 0.0
-	# Its outline and its shadow lie over what is beside it.
-	z_index = int(focused)
 	if focused and focus_mode != Control.FOCUS_NONE:
 		grab_focus()
 	if style.focus_seconds <= 0.0:
@@ -111,7 +121,7 @@ func fill(fallback: Color) -> Color:
 ## `fill` for a surface with text on it. A color chosen for this control is darkened if it must be.
 func panel(fallback: Color) -> Color:
 	var color: Color = fill(fallback)
-	return Color(MediaThemeStyle.readable_panel(color, MediaThemeStyle.MUTED_TEXT), color.a) \
+	return Color(MediaThemeStyle.readable_panel(color, style.muted), color.a) \
 		if data.has("fill") else color
 
 

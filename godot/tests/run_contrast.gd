@@ -7,7 +7,7 @@ const TIME_LIMIT: float = 240.0
 const PAGE: Vector2i = Vector2i(1920, 1080)
 ## Every pixel would take minutes. Surfaces and pictures are much larger than this.
 const STEP: int = 6
-const THEMES: Array[String] = ["stadia", "column", "xbox-series-style"]
+const THEMES: Array[String] = ["stadia", "column", "xbox-series-style", "switch-style"]
 const LIGHT: Dictionary[String, String] = {
 	"background": "#FFFFFF", "card": "#F5E6C8", "accent": "#FFEB3B"
 }
@@ -16,14 +16,19 @@ var _failures: int = 0
 var _worst: float = 21.0
 
 
-## Only white pictures, which are the worst that can be behind white text.
-class WhiteArt:
+## Pictures of one color. White is the worst that can be behind light text, and black behind dark text.
+class PlainArt:
 	extends MediaArtCache
+	var color: Color
+
+	func _init(of: Color) -> void:
+		super([], [])
+		color = of
 
 	func _start(request: Dictionary) -> void:
 		var extent: Vector2i = request["extent"]
 		var image: Image = Image.create(extent.x, extent.y, false, Image.FORMAT_RGBA8)
-		image.fill(Color.WHITE)
+		image.fill(color)
 		if request["source"] == AMBIENT:
 			_soften(image, extent)
 		_finish.bind(str(request["key"]), image).call_deferred()
@@ -76,7 +81,8 @@ func _initialize() -> void:
 		for file: String in DirAccess.get_files_at(_root().path_join("fixtures/projections")):
 			await _check(name_of, theme, file.get_basename(), 1)
 		await _check(name_of, theme, "mixed", 2)
-		await _check(name_of + " with white pictures", theme, "mixed", 1, WhiteArt.new([], []))
+		await _check(name_of + " with white pictures", theme, "mixed", 1, PlainArt.new(Color.WHITE))
+		await _check(name_of + " with black pictures", theme, "mixed", 1, PlainArt.new(Color.BLACK))
 	var light: Dictionary = _read("themes/stadia.theme.json")
 	for key: String in LIGHT:
 		light["style"][key] = LIGHT[key]
@@ -85,6 +91,10 @@ func _initialize() -> void:
 			if node["kind"] == "button":
 				node["fill"] = "#FFFFFF"
 	await _check("a light theme", light, "mixed", 1)
+	var dark: Dictionary = _read("themes/xbox-series-style.theme.json")
+	dark["style"]["textTone"] = "dark"
+	await _check("dark text on dark colors", dark, "mixed", 1, PlainArt.new(Color.BLACK))
+	await _check("dark text over white", dark, "mixed", 1, PlainArt.new(Color.WHITE))
 	print("The lowest contrast is %.2f to 1" % _worst)
 	if _failures == 0:
 		print("All contrast checks passed")

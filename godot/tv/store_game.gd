@@ -8,6 +8,8 @@ const EDGE: float = 80.0
 const HERO: float = 640.0
 ## Text stands on it.
 const HERO_STRENGTH: float = 0.24
+## Dark text needs more of the page behind it.
+const PALE_STRENGTH: float = 0.1
 const ART: Vector2 = Vector2(616.0, 348.0)
 const PANEL_TOP: float = 600.0
 const PANEL_HEIGHT: float = 320.0
@@ -71,7 +73,7 @@ func _draw() -> void:
 	style.page(self, Rect2(Vector2.ZERO, size))
 	var hero: Rect2 = Rect2(0.0, 0.0, size.x, HERO)
 	var wide: Texture2D = picture(game["backdrop"], hero.size)
-	style.fade_out(self, hero, wide, HERO_STRENGTH)
+	style.fade_out(self, hero, wide, PALE_STRENGTH if style.is_light else HERO_STRENGTH)
 	var frame: Rect2 = Rect2(Vector2(EDGE, 120.0), ART)
 	style.shadow(self, frame, style.corner, 1.0)
 	style.surface(self, frame, style.card, style.corner)
@@ -118,7 +120,7 @@ func _draw_store(store: String, rect: Rect2) -> void:
 		return
 	var offer: Dictionary = offers[index]
 	if is_lowest(game, offer):
-		draw_pill(Vector2(inner.end.x - 170.0, inner.position.y), "Lower price", Color.WHITE, Color.BLACK)
+		draw_pill(Vector2(inner.end.x - 170.0, inner.position.y), "Lower price", style.ink, style.background)
 	var y: float = inner.position.y + 64.0
 	var price: String = price_of(offer)
 	var price_size: int = font_size(64 if price.length() < 14 else 44)
@@ -139,7 +141,7 @@ func _draw_store(store: String, rect: Rect2) -> void:
 	if has_focus() and index == place:
 		style.shadow(self, button, style.corner, 1.0)
 	style.panel(self, button, style.strong, style.corner)
-	style.text(self, button, label_of(offer), font_size(28), style.bold, style.ink,
+	style.text(self, button, label_of(offer), font_size(28), style.bold, style.on_strong,
 		HORIZONTAL_ALIGNMENT_CENTER, true)
 	if has_focus() and index == place:
 		style.ring(self, button, style.corner)

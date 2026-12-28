@@ -101,7 +101,7 @@ func _draw_game(game: Dictionary, at: Vector2) -> void:
 		var label: String = "%s %s" % [NAMES[offer["store"]], _short(offer)]
 		var best: bool = is_lowest(game, offer)
 		x += 10.0 + draw_pill(Vector2(x, title.end.y + 4.0), label,
-			Color.WHITE if best else style.card, Color.BLACK if best else style.ink)
+			style.ink if best else style.card, style.background if best else style.ink)
 	for store: String in game["unknown"]:
 		x += 10.0 + draw_pill(
 			Vector2(x, title.end.y + 4.0), "%s …" % NAMES[store], style.background, style.muted)

@@ -15,7 +15,7 @@ func _initialize() -> void:
 	# A script error stops the checks without ending the program.
 	create_timer(TIME_LIMIT).timeout.connect(quit.bind(1))
 	await process_frame
-	for theme: String in ["stadia", "column", "xbox-series-style"]:
+	for theme: String in ["stadia", "column", "xbox-series-style", "switch-style"]:
 		for library: String in ["mixed", "empty"]:
 			await _walk(theme, library)
 	await _check_paging()
@@ -52,6 +52,7 @@ func _walk(theme: String, library: String) -> void:
 		_expect(not navigator.is_disabled(navigator.focus), "%s is usable" % where)
 		if owner != null:
 			_expect(not owner.accessibility_name.is_empty(), "%s has a spoken name" % where)
+			_expect(owner.z_index == 0, "%s stays under sheets and other pages" % where)
 		if press % 40 == 0:
 			await process_frame
 	var expected: int = 6 if library == "mixed" else 3
