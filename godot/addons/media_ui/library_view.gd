@@ -13,6 +13,9 @@ const PROVIDER_NAMES: Dictionary[String, String] = {
 ## What the clock says on a sample, so that two pictures of it are the same.
 var sample_time: String = ""
 
+const RECENT: int = 3
+const PLAYED: int = 12
+
 var _cards: MediaCards
 var _details: Dictionary
 var _histories: Dictionary
@@ -125,9 +128,9 @@ func first_event(work: String, chapter_id: String = "") -> String:
 func items(bind: String, work: String, event_id: String, filter: String = "all") -> MediaItems:
 	var found: Array[Dictionary] = []
 	match bind:
-		"library.recent":
+		"library.recent", "library.played":
 			var rows: PackedInt32Array = []
-			for id: String in _recent:
+			for id: String in _recent.slice(0, RECENT if bind == "library.recent" else PLAYED):
 				rows.append(_cards.row_of(id))
 			return MediaShelf.new(_cards, rows, false)
 		"library.games", "library.movies":

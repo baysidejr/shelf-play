@@ -28,6 +28,8 @@
     "device.disc": "What the disc drive holds.",
     "device.cartridge": "What the cartridge reader holds.",
     "clock.time": "The time of day.",
+    "controls.hints": "What OK and Back do now, for a text with the hints preset.",
+    "library.played": "List of up to twelve games, the last played ones first. Made for a collection whose flow is row.",
     "library.recent": "List of up to three recent games.",
     "library.games": "List of all games.",
     "library.movies": "List of all films.",

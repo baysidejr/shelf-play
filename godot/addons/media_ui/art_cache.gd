@@ -17,6 +17,13 @@ const AMBIENT: String = "ambient"
 const AMBIENT_SPOTS: Vector2i = Vector2i(8, 5)
 ## If two files share an ID, the first of these counts, here and in `studio-core`.
 const EXTENSIONS: Array[String] = ["jpeg", "jpg", "png", "webp"]
+## Pictures at least this wide say how light they are where text can stand on them.
+const WALLPAPER: int = 1200
+const LIGHTS: Dictionary[String, Rect2] = {
+	"left": Rect2(0.0, 0.0, 0.55, 1.0),
+	"top": Rect2(0.0, 0.0, 1.0, 0.22),
+	"bottom": Rect2(0.0, 0.55, 1.0, 0.45),
+}
 const MAX_BYTES: int = 64 * 1024 * 1024
 const MAX_PIXELS: int = 16 * 1024 * 1024
 ## Older requests are for screens that the viewer has already left.
@@ -75,6 +82,8 @@ func _start(request: Dictionary) -> void:
 			directories, str(request["id"]), AMBIENT_SPOTS * 8 if is_ambient else request["extent"])
 		if is_ambient and image != null:
 			_soften(image, request["extent"])
+		elif image != null and image.get_width() >= WALLPAPER:
+			_note_lights(image)
 		_deliver.bind(cache, str(request["key"]), image).call_deferred())
 
 
@@ -102,6 +111,9 @@ func _finish(key: String, image: Image) -> void:
 	var texture: Texture2D = null
 	if image != null:
 		texture = ImageTexture.create_from_image(image)
+		for region: String in LIGHTS:
+			if image.has_meta(region):
+				texture.set_meta(region, image.get_meta(region))
 		_bytes += image.get_data_size()
 	_ready[key] = texture
 	while _bytes > MAX_BYTES and _ready.size() > 1:
@@ -147,6 +159,20 @@ static func _read(path: String, extent: Vector2i) -> Image:
 	if image.get_width() * image.get_height() > MAX_PIXELS:
 		return null
 	return _cover(image, extent)
+
+
+## The brightest spot of each region, from 0 to 1.
+static func _note_lights(image: Image) -> void:
+	var small: Image = image.duplicate()
+	small.resize(64, 36, Image.INTERPOLATE_BILINEAR)
+	for region: String in LIGHTS:
+		var where: Rect2 = LIGHTS[region]
+		var most: float = 0.0
+		for y: int in range(int(where.position.y * 36.0), int(where.end.y * 36.0)):
+			for x: int in range(int(where.position.x * 64.0), int(where.end.x * 64.0)):
+				var color: Color = small.get_pixel(x, y)
+				most = maxf(most, maxf(color.r, maxf(color.g, color.b)))
+		image.set_meta(region, most)
 
 
 ## Leaves a few spots of color that run into each other.

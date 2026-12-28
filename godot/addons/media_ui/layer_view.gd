@@ -9,6 +9,16 @@ const ALIGNMENTS: Dictionary[String, HorizontalAlignment] = {
 	"center": HORIZONTAL_ALIGNMENT_CENTER,
 	"right": HORIZONTAL_ALIGNMENT_RIGHT,
 }
+## The menu button of a controller, which is drawn because its sign is tiny in most typefaces.
+const LINES: String = "≡"
+const KEY_NAMES: Dictionary[String, Array] = {
+	"ok": ["A", "OK"], "back": ["B", "Back"], "play": ["X", "Play"], "menu": [LINES, "Menu"],
+}
+const KEY_SIZE: float = 40.0
+## The parts of a wallpaper that text can stand on: its top, its bottom and its left half.
+const TOP_SHADE: float = 240.0
+const BOTTOM_SHADE: float = 0.6
+const LEFT_SHADE: float = 0.88
 const CLOCK_SECONDS: float = 1.0
 ## Lets a backdrop run out into the page at its left and at its bottom.
 const FADE: String = """
@@ -73,7 +83,7 @@ func _wanted() -> String:
 
 
 func _draw_picture(rect: Rect2) -> void:
-	if data.get("preset") != "backdrop":
+	if not data.get("preset") in ["backdrop", "wallpaper"]:
 		style.panel(self, rect, fill(style.card), radius())
 	var texture: Texture2D = current_picture()
 	var showing: String = shown_picture()
@@ -83,7 +93,17 @@ func _draw_picture(rect: Rect2) -> void:
 	if texture == null:
 		# Never the old picture under a new title.
 		return
-	style.picture(self, rect, texture, radius(), _fade)
+	if data.get("preset") != "wallpaper":
+		style.picture(self, rect, texture, radius(), _fade)
+		return
+	draw_texture_rect(texture, rect, false, Color(1.0, 1.0, 1.0, _fade))
+	style.shade_wallpaper(self, texture, "top", style.top_scrim,
+		Rect2(0.0, 0.0, rect.size.x, TOP_SHADE), _fade)
+	style.shade_wallpaper(self, texture, "left", style.left_scrim,
+		Rect2(0.0, 0.0, rect.size.x * LEFT_SHADE, rect.size.y), _fade)
+	var bottom: float = rect.size.y * BOTTOM_SHADE
+	style.shade_wallpaper(self, texture, "bottom", style.bottom_scrim,
+		Rect2(0.0, rect.size.y - bottom, rect.size.x, bottom), _fade)
 
 
 func _begin_fade() -> void:
@@ -102,6 +122,9 @@ func _draw() -> void:
 	if data["kind"] == "image":
 		_draw_picture(rect)
 		return
+	if data.get("preset") == "hints":
+		_draw_hints()
+		return
 	var value: String = data.get("label", bound_text())
 	var side: HorizontalAlignment = ALIGNMENTS[data.get("align", "left")]
 	match data.get("preset"):
@@ -114,6 +137,45 @@ func _draw() -> void:
 		_:
 			var is_summary: bool = data.get("bind") == "selection.summary"
 			_draw_text(value, font_size(34), style.regular if is_summary else style.bold, style.ink, side)
+
+
+## Each key in a circle or a pill, and what it does.
+func _draw_hints() -> void:
+	var text_size: int = font_size(24)
+	var widths: Array[float] = []
+	var total: float = 0.0
+	var found: Array[Array] = navigator.hints()
+	for hint: Array in found:
+		var key_name: String = _key_name(hint)
+		widths.append(maxf(KEY_SIZE, style.bold.get_string_size(
+			key_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 24.0))
+		total += widths[-1] + 12.0 + _width(hint, text_size) + 36.0
+	var x: float = 0.0 if data.get("align", "left") == "left" else size.x - total + 36.0
+	var y: float = (size.y - KEY_SIZE) / 2.0
+	for index: int in found.size():
+		var key: Rect2 = Rect2(x, y, widths[index], KEY_SIZE)
+		style.surface(self, key, style.ink, int(KEY_SIZE / 2.0))
+		if _key_name(found[index]) == LINES:
+			for line: int in 3:
+				draw_rect(Rect2(key.get_center() + Vector2(-9.0, line * 7.0 - 8.5), Vector2(18.0, 3.0)),
+					style.background)
+		else:
+			style.text(self, key, _key_name(found[index]), 22, style.bold, style.background,
+				HORIZONTAL_ALIGNMENT_CENTER, true)
+		x = key.end.x + 12.0
+		var width: float = _width(found[index], text_size)
+		style.text(self, Rect2(x, 0.0, width + 4.0, size.y), str(found[index][1]), text_size,
+			style.regular, style.ink, HORIZONTAL_ALIGNMENT_LEFT, true)
+		x += width + 36.0
+
+
+func _key_name(hint: Array) -> String:
+	return KEY_NAMES[hint[0]][0 if MediaRemoteInput.uses_controller else 1]
+
+
+func _width(hint: Array, text_size: int) -> float:
+	return ceilf(style.regular.get_string_size(
+		str(hint[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x)
 
 
 func _draw_text(value: String, text_size: int, font: Font, color: Color, side: HorizontalAlignment) -> void:

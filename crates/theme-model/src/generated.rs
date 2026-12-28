@@ -62,6 +62,14 @@ pub enum Preset {
     Outline,
     #[serde(rename = "backdrop")]
     Backdrop,
+    #[serde(rename = "wallpaper")]
+    Wallpaper,
+    #[serde(rename = "tiles")]
+    Tiles,
+    #[serde(rename = "icons")]
+    Icons,
+    #[serde(rename = "hints")]
+    Hints,
 }
 
 impl Preset {
@@ -80,6 +88,10 @@ impl Preset {
         Self::Caption,
         Self::Outline,
         Self::Backdrop,
+        Self::Wallpaper,
+        Self::Tiles,
+        Self::Icons,
+        Self::Hints,
     ];
 }
 
@@ -184,6 +196,10 @@ pub enum Binding {
     EventArtifacts,
     #[serde(rename = "clock.time")]
     ClockTime,
+    #[serde(rename = "library.played")]
+    LibraryPlayed,
+    #[serde(rename = "controls.hints")]
+    ControlsHints,
 }
 
 impl Binding {
@@ -206,6 +222,8 @@ impl Binding {
         Self::EventBody,
         Self::EventArtifacts,
         Self::ClockTime,
+        Self::LibraryPlayed,
+        Self::ControlsHints,
     ];
 }
 
@@ -413,6 +431,21 @@ impl Anchor {
     ];
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Flow {
+    #[serde(rename = "grid")]
+    Grid,
+    #[serde(rename = "row")]
+    Row,
+}
+
+impl Flow {
+    pub const ALL: &[Self] = &[
+        Self::Grid,
+        Self::Row,
+    ];
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Theme {
@@ -455,6 +488,9 @@ pub struct Style {
     /// Tints the background with the colors of the selected title's artwork, dark enough for text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ambient: Option<bool>,
+    /// Space between a focused item and its outline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus_gap: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -519,6 +555,9 @@ pub struct Node {
     /// Space between items.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gap: Option<u32>,
+    /// A row runs on to the side, past the edge of the screen. Columns is then how many fit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<Flow>,
     /// Whether focusing an item changes the selected work.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_selection: Option<bool>,

@@ -16,6 +16,9 @@ const OUTER_STROKE_WIDTH: int = 2
 const CORNER_STEPS: int = 8
 ## Darkens a picture under text. White text on it is readable even over a white picture.
 const SCRIM: Color = Color(0.0, 0.0, 0.0, 0.72)
+## Enough for white text, but not for muted text.
+const LIGHT_SCRIM: Color = Color(0.0, 0.0, 0.0, 0.57)
+const LEAST_SCRIM: float = 0.25
 const SCRIM_END: Color = Color(0.0, 0.0, 0.0, 0.86)
 ## Lightens the top of a card a little.
 const SHEEN: float = 0.05
@@ -38,6 +41,8 @@ var accent: Color
 var strong: Color
 var focus: Color
 var focus_width: int
+## Space between a focused item and its outline.
+var focus_gap: int
 var corner: int
 var lift: float
 ## How much larger a focused item gets, from 0 to 1.
@@ -55,6 +60,10 @@ var bold: Font
 var glow: GradientTexture2D
 ## From nothing at the top to the dark that text over a picture needs, below its middle.
 var scrim: GradientTexture2D
+## The same for text at the top of a picture.
+var top_scrim: GradientTexture2D
+var left_scrim: GradientTexture2D
+var bottom_scrim: GradientTexture2D
 var sheen: GradientTexture2D
 ## The colors of the selected title, once they are ready. See `page`.
 var ambience: Texture2D
@@ -73,6 +82,7 @@ func _init(theme: Dictionary, reduced_motion: bool, larger_text: float = 1.0) ->
 	strong = readable_panel(accent)
 	focus = Color(str(style["focus"]))
 	focus_width = style["focusWidth"]
+	focus_gap = style.get("focusGap", 0)
 	corner = style["corner"]
 	ambient = style.get("ambient", false)
 	var motion: Dictionary = theme["motion"]
@@ -93,6 +103,11 @@ func _init(theme: Dictionary, reduced_motion: bool, larger_text: float = 1.0) ->
 	glow.fill = GradientTexture2D.FILL_RADIAL
 	glow.fill_from = Vector2(0.5, 0.5)
 	glow.fill_to = Vector2(1.0, 0.5)
+	top_scrim = _shade([0.0, 0.55, 1.0], [LIGHT_SCRIM, LIGHT_SCRIM, Color(LIGHT_SCRIM, 0.0)])
+	left_scrim = _shade([0.0, 0.57, 1.0], [LIGHT_SCRIM, LIGHT_SCRIM, Color(LIGHT_SCRIM, 0.0)])
+	left_scrim.fill_to = Vector2.RIGHT
+	left_scrim.width = 512
+	bottom_scrim = _shade([0.0, 0.45], [Color(LIGHT_SCRIM, 0.0), LIGHT_SCRIM])
 	scrim = _shade([0.0, 0.45, 1.0], [Color(SCRIM, 0.0), SCRIM, SCRIM_END])
 	sheen = _shade([0.0, 0.6], [Color(1.0, 1.0, 1.0, SHEEN), Color(1.0, 1.0, 1.0, 0.0)])
 
@@ -208,6 +223,16 @@ func shadow(canvas: CanvasItem, rect: Rect2, radius: int, amount: float) -> void
 	canvas.draw_style_box(box, rect)
 
 
+## Darkens a part of a wallpaper, as much as white text on it needs. A dark picture stays as it is.
+func shade_wallpaper(canvas: CanvasItem, art: Texture2D, region: String, gradient: Texture2D,
+	rect: Rect2, alpha: float
+) -> void:
+	var light: float = art.get_meta(region, 1.0)
+	var needed: float = clampf(1.0 - 0.42 / maxf(light, 0.01), LEAST_SCRIM, LIGHT_SCRIM.a)
+	canvas.draw_texture_rect(
+		gradient, rect, false, Color(1.0, 1.0, 1.0, needed / LIGHT_SCRIM.a * alpha))
+
+
 ## Darkens the lower part of a picture, where text stands on it. `top` is where that text begins.
 func shade(canvas: CanvasItem, rect: Rect2, top: float, radius: int) -> void:
 	# The gradient is dark enough from 45% of its height.
@@ -231,8 +256,9 @@ func picture(
 
 ## A light ring with a dark edge, so it stays visible over any artwork.
 func ring(canvas: CanvasItem, rect: Rect2, radius: int) -> void:
-	_outline(canvas, rect, radius, focus_width + OUTER_STROKE_WIDTH, OUTER_STROKE)
-	_outline(canvas, rect, radius, focus_width, focus)
+	var around: Rect2 = rect.grow(focus_gap)
+	_outline(canvas, around, radius + focus_gap, focus_width + OUTER_STROKE_WIDTH, OUTER_STROKE)
+	_outline(canvas, around, radius + focus_gap, focus_width, focus)
 
 
 ## Draws wrapped text, shortened with an ellipsis to fit. Returns the height it used.

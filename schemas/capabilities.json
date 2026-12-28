@@ -23,7 +23,11 @@
     "gallery",
     "caption",
     "outline",
-    "backdrop"
+    "backdrop",
+    "wallpaper",
+    "tiles",
+    "icons",
+    "hints"
   ],
   "actions": [
     "launch_selection",
@@ -63,7 +67,9 @@
     "event.title",
     "event.body",
     "event.artifacts",
-    "clock.time"
+    "clock.time",
+    "library.played",
+    "controls.hints"
   ],
   "navigation": [
     "home",

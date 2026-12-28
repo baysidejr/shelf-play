@@ -7,12 +7,26 @@ const TIME_LIMIT: float = 240.0
 const PAGE: Vector2i = Vector2i(1920, 1080)
 ## Every pixel would take minutes. Surfaces and pictures are much larger than this.
 const STEP: int = 6
+const THEMES: Array[String] = ["stadia", "column", "xbox-series-style"]
 const LIGHT: Dictionary[String, String] = {
 	"background": "#FFFFFF", "card": "#F5E6C8", "accent": "#FFEB3B"
 }
 
 var _failures: int = 0
 var _worst: float = 21.0
+
+
+## Only white pictures, which are the worst that can be behind white text.
+class WhiteArt:
+	extends MediaArtCache
+
+	func _start(request: Dictionary) -> void:
+		var extent: Vector2i = request["extent"]
+		var image: Image = Image.create(extent.x, extent.y, false, Image.FORMAT_RGBA8)
+		image.fill(Color.WHITE)
+		if request["source"] == AMBIENT:
+			_soften(image, extent)
+		_finish.bind(str(request["key"]), image).call_deferred()
 
 
 ## Notes where text goes instead of drawing it, so that only its background is on screen.
@@ -57,11 +71,12 @@ func _initialize() -> void:
 		quit(1)
 		return
 	await process_frame
-	for name_of: String in ["stadia", "column"]:
+	for name_of: String in THEMES:
 		var theme: Dictionary = _read("themes/%s.theme.json" % name_of)
 		for file: String in DirAccess.get_files_at(_root().path_join("fixtures/projections")):
 			await _check(name_of, theme, file.get_basename(), 1)
 		await _check(name_of, theme, "mixed", 2)
+		await _check(name_of + " with white pictures", theme, "mixed", 1, WhiteArt.new([], []))
 	var light: Dictionary = _read("themes/stadia.theme.json")
 	for key: String in LIGHT:
 		light["style"][key] = LIGHT[key]
@@ -77,7 +92,9 @@ func _initialize() -> void:
 
 
 ## `zoom` is 1 for a 1080p TV and 2 for a 4K one.
-func _check(theme_name: String, theme: Dictionary, name_of: String, zoom: int) -> void:
+func _check(
+	theme_name: String, theme: Dictionary, name_of: String, zoom: int, art: MediaArtCache = null
+) -> void:
 	var stage: SubViewport = SubViewport.new()
 	stage.size = PAGE * zoom
 	stage.size_2d_override = PAGE
@@ -86,6 +103,7 @@ func _check(theme_name: String, theme: Dictionary, name_of: String, zoom: int) -
 	root.add_child(stage)
 	var view: MediaThemeView = MediaThemeView.new()
 	stage.add_child(view)
+	view.art = art
 	view.open_sample(theme, name_of)
 	var finder: TextFinder = TextFinder.new(
 		theme, true, MediaThemeView.LARGE_TEXT if name_of == "large-text" else 1.0)

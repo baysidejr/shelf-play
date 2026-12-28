@@ -1049,6 +1049,7 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | MC-46 | MC-37 | Give Settings a screen of its own with pages: look, folders, film player, keys for online services, store and this computer. |
 | MC-47 | MC-46, MC-15 | Let Claude write the history of a selected game, or of all games when the owner asks for that, as a draft that the owner keeps or throws away. |
 | MC-48 | MC-15, MC-46 | A beauty pass over every screen: typefaces that come with the app, icons, a page tinted by the artwork, cards that say what they hold, and sheets, Settings and Store in the look of the theme. |
+| MC-49 | MC-48 | A theme in the style of the Xbox Series console: a full-screen picture of the selected game, round icons for the menu, one sliding row of square covers and a line that names the keys. It has no logo, typeface or artwork of the console's maker. |
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 

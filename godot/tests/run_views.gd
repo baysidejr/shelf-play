@@ -15,7 +15,7 @@ func _initialize() -> void:
 	# A script error stops the checks without ending the program.
 	create_timer(TIME_LIMIT).timeout.connect(quit.bind(1))
 	await process_frame
-	for theme: String in ["stadia", "column"]:
+	for theme: String in ["stadia", "column", "xbox-series-style"]:
 		for library: String in ["mixed", "empty"]:
 			await _walk(theme, library)
 	await _check_paging()

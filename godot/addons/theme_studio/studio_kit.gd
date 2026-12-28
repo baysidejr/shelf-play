@@ -15,13 +15,14 @@ const KINDS: Dictionary = {
 			"rect": [80, 56, 1760, 64],
 			"items": [{"label": "Home", "destination": "home"}],
 		},
-		"fields": ["items"],
+		"fields": ["items", "preset"],
+		"preset": ["icons"],
 	},
 	"image": {
 		"title": "Image",
 		"start": {"rect": [640, 360, 640, 360], "preset": "cover", "bind": "selection.backdrop"},
 		"fields": ["bind", "assetId", "preset", "radius"],
-		"preset": ["cover", "backdrop"],
+		"preset": ["cover", "backdrop", "wallpaper"],
 		"bind": ["selection.backdrop"],
 	},
 	"text": {
@@ -30,10 +31,10 @@ const KINDS: Dictionary = {
 		"fields": [
 			"label", "bind", "preset", "fontSize", "align", "anchor", "fill", "opacity", "radius",
 		],
-		"preset": ["heading", "title-plate", "caption"],
+		"preset": ["heading", "title-plate", "caption", "hints"],
 		"bind": [
 			"selection.title", "selection.summary", "history.title", "event.title", "event.body",
-			"clock.time",
+			"clock.time", "controls.hints",
 		],
 	},
 	"button": {
@@ -65,11 +66,13 @@ const KINDS: Dictionary = {
 			"gap": 24,
 		},
 		"fields": [
-			"bind", "action", "preset", "columns", "gap", "updateSelection", "filterHeader",
+			"bind", "action", "preset", "columns", "gap", "flow", "updateSelection",
+			"filterHeader",
 		],
-		"preset": ["shelf", "poster", "text-list"],
+		"preset": ["shelf", "poster", "text-list", "tiles"],
 		"bind": [
-			"library.recent", "library.games", "library.movies", "history.highlights",
+			"library.recent", "library.played", "library.games", "library.movies",
+			"history.highlights",
 			"history.events", "history.chapters",
 		],
 	},
