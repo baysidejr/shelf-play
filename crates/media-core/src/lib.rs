@@ -23,6 +23,7 @@ use loopback::{Endpoint, Sessions};
 use server::Service;
 use stores::Stores;
 use tags::Tags;
+use timelines::Timelines;
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex, Notify};
 use tokio::time::{Instant, sleep_until, timeout_at};
@@ -32,6 +33,7 @@ mod backups;
 mod capabilities;
 mod cartridges;
 mod choices;
+mod claude;
 mod covers;
 mod discs;
 mod home;
@@ -44,6 +46,7 @@ mod roots;
 mod server;
 mod stores;
 mod tags;
+mod timelines;
 
 pub use cartridges::Drives;
 pub use covers::FilmSite;
@@ -154,7 +157,15 @@ pub async fn run(
     ));
     // Before the first look for films, which would find a copy that was just put in its place.
     backups.recover().await?;
-    let keys = Keys::new(data, &options.film_site.api, &options.claude_site.0);
+    let claude_site = options.claude_site.0;
+    let keys = Arc::new(Keys::new(data, &options.film_site.api, &claude_site));
+    let timelines = Arc::new(Timelines::open(
+        data,
+        &claude_site,
+        keys.clone(),
+        library.clone(),
+        log.clone(),
+    )?);
     let look_now = Arc::new(Notify::new());
     let covers = Arc::new(Covers::new(data, options.film_site));
     let stores = Arc::new(Stores::new(
@@ -174,6 +185,7 @@ pub async fn run(
         backups,
         covers: covers.clone(),
         keys,
+        timelines: timelines.clone(),
         look_now: look_now.clone(),
         stores,
         endpoint,
@@ -204,6 +216,7 @@ pub async fn run(
             tokio::time::sleep(CLOSING).await;
         } => {}
         () = tags.watch(&library, &broker, &home) => {}
+        () = timelines.work() => {}
         () = show => {}
     }
     Ok(Some(()))

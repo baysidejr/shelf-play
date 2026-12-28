@@ -62,6 +62,10 @@ func add_details(work: String, detail: Dictionary, history: Dictionary) -> void:
 		_add_history(history_of(work), history)
 
 
+func is_game(work: String) -> bool:
+	return _cards.has(work) and _cards.is_game_at(_cards.row_of(work))
+
+
 func title_of(work: String) -> String:
 	return _cards.title_at(_cards.row_of(work)) if _cards.has(work) else ""
 

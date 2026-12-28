@@ -40,6 +40,11 @@ func rows(names: Array = SERVICES.keys()) -> Array[SettingsRow]:
 	return result
 
 
+## For something that needs a key which is not there.
+func set_up(key: String) -> void:
+	await _open({"name": key, "state": "missing"})
+
+
 func _open(key: Dictionary) -> void:
 	var service: Dictionary = SERVICES[key["name"]]
 	var path: String = "/keys/" + str(key["name"])

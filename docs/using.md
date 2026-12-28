@@ -42,8 +42,8 @@ closes Settings.
 |---|---|
 | Look | The theme, how often it changes, larger text and less motion |
 | Games and films | Your folders, a search for new titles, and hidden titles |
-| This title | Hide the selected title, or pair a tag with it |
-| Timelines | The history of a game, from a file |
+| This title | Write its timeline, hide it, or pair a tag with it |
+| Timelines | The history of a game, written by Claude or from a file |
 | Film player | The player for films and discs, and where covers come from |
 | Online services | Your keys for The Movie Database and Claude, and whether they work |
 | Store | The country for prices, and signing out |
@@ -73,6 +73,23 @@ country for the prices. Once you are signed in, the store uses the country of yo
 If a store refuses a sign-in with Google or another company in this window, use your email address there, or the QR code
 that Steam shows. On Linux, the window needs WebKitGTK: `sudo apt install libwebkit2gtk-4.1-0`.
 
+## Timelines
+
+A timeline tells the history of a game, event by event. Claude can write one for you:
+
+1. Get a key at [platform.claude.com](https://platform.claude.com), under API keys, and enter it in Settings, under
+   **Online services**. Anthropic charges your account there for each timeline.
+2. Select a game, open Settings and choose **Write the timeline** under **This title**. It takes a few minutes, and you
+   can do something else meanwhile.
+3. Read the draft under **Timelines**. Then keep it or throw it away. Nothing counts before you keep it.
+
+Claude searches the web, and Media Center only accepts an event when one of its sources is a page that this search
+really found. Claude can still get something wrong, so look at the sources of what surprises you.
+
+**Write timelines for all games** does the same for every game without one. It says first how many games that are, and
+about what they cost once you have had one written. You can stop it at any time. Media Center sends the name of each
+game and whether you have it from GOG or Steam, and nothing else about you.
+
 ## Games and films
 
 Choose **Add a folder** in Settings, under **Games and films**, and go to the folder. Media Center sees by itself
@@ -98,7 +115,7 @@ or paste it there, and Media Center says whether it works. The keys are in `keys
 can also edit:
 
 ```json
-{"tmdb": "your key"}
+{"tmdb": "your key", "anthropic": "your key"}
 ```
 
 Both the short key and the long token work. Media Center then sends the title and year of each of those films, and

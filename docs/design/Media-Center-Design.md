@@ -343,7 +343,9 @@ Import accepts a UTF-8 JSON file or pasted JSON into a new draft. Reject duplica
 
 A published revision is immutable. Activate by appending the snapshot and moving the active pointer in a single database transaction. Rollback selects a previous revision and emits an update. Retain prior event IDs for the same events. When an event disappears, try the nearest surviving predecessor in the old order, then the next surviving event, then the first event. Show a short explanation. Do not transfer read status to unrelated events. Mark read only when the reader opens deliberately.
 
-`crates/library` does this. The old order is that of the newest revision that still had the event. Revision numbers belong to the library, not to the author's workspace, and are never reused. Whoever publishes names the active revision they saw, and a history that changed since is refused. A game has one history, so another history for the same game is refused by name. The library names pictures by their content, because two authors can use one file name for different pictures. The TV app reaches this in M3, when `media-core` exists.
+**Written by Claude.** The owner can ask for the history of one game, or of all that have none. `crates/media-core/src/claude.rs` sends the title and the names of its stores to Claude with the owner's own key, and lets it search the web. The answer has a fixed shape. An event stays only when one of its sources is a page that the searches of that same answer returned, and when it passes the rules for every history. The rest is left out, and the owner sees how much. The result is a draft in `timelines/` in the library folder until the owner publishes it. Nothing is asked again without the owner, because every answer costs money.
+
+`crates/library` publishes. The old order is that of the newest revision that still had the event. Revision numbers belong to the library, not to the author's workspace, and are never reused. Whoever publishes names the active revision they saw, and a history that changed since is refused. A game has one history, so another history for the same game is refused by name. The library names pictures by their content, because two authors can use one file name for different pictures. The TV app reaches this in M3, when `media-core` exists.
 
 ### Content contract and selection
 
@@ -505,6 +507,12 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `POST /v1/folders` | Path, and optionally what it holds | The new folder. `NOTHING_FOUND` when it holds no games or films. |
 | `DELETE /v1/folders/{name}` | Name | Takes it off the list. Its titles stay in the library, and can't start. No file changes. |
 | `POST /v1/folders/look` | None | Looks for new games and films now. |
+| `GET /v1/timelines` | None | The histories that Claude writes or wrote and that wait for the owner, how many games have none, and about what the answers cost so far. |
+| `POST /v1/timelines` | Work ID, or `null` for every game without a history | Puts them in line. `NOT_SET_UP` without a key. |
+| `DELETE /v1/timelines` | None | Stops the one being written and forgets the ones in line. |
+| `GET /v1/timelines/{id}` | Work ID | The draft, how many events were left out for want of a source, and the revision that it would replace. |
+| `POST /v1/timelines/{id}/keep` | The history revision that the owner agreed to replace | Publishes the draft. `REVISION_CONFLICT` names the active revision. |
+| `DELETE /v1/timelines/{id}` | Work ID | Throws the draft away. |
 | `GET /v1/diagnostics` | None | Counters since the service started: starts, failures, taps, slow answers and problems. No titles, tags or paths. |
 | `GET /v1/library` | Optional kind, provider, available, query, opaque cursor, limit 1–5,000 | Stable page of WorkCards, generation and next cursor or null. |
 | `GET /v1/works/{id}` | Work ID | Metadata, source summaries, current availability, artwork IDs and optional history summary. |
@@ -1039,6 +1047,7 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | Ticket | Depends on | Deliverable |
 |---|---|---|
 | MC-46 | MC-37 | Give Settings a screen of its own with pages: look, folders, film player, keys for online services, store and this computer. |
+| MC-47 | MC-46, MC-15 | Let Claude write the history of a selected game, or of all games when the owner asks for that, as a draft that the owner keeps or throws away. |
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 

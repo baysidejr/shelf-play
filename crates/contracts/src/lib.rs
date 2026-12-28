@@ -12,6 +12,7 @@ mod service;
 mod setup;
 mod store;
 mod tag;
+mod timeline;
 
 pub use appearance::{
     ActivatePackage, Appearance, AppearanceView, ShownTheme, ThemeMode, WaitingPackage,
@@ -40,3 +41,6 @@ pub use store::{
     StoreShelf, VisitStore,
 };
 pub use tag::{TagNews, TagResult, TagTarget, TaggedTitle, TagsView};
+pub use timeline::{
+    DraftView, KeepTimeline, TimelineState, TimelineView, TimelinesView, WriteTimelines,
+};

@@ -71,10 +71,11 @@ use broker::{Broker, Launcher};
 use contracts::{
     API_VERSION, ActivatePackage, AddFolder, Appearance, AppearanceView, BackupPlan,
     CapabilityReport, Changes, ChoicesView, Choose, DeviceState, DevicesView, Diagnostics,
-    DiscFilm, DriveGame, FolderView, FoldersView, Hello, HistoryPage, HomeResult, JobView, KeepKey,
-    KeyName, KeyState, KeyView, LaunchRequest, LaunchState, Problem, RegisterCartridge, ShownTheme,
-    StartBackup, StoreCountry, StoreName, StorePage, StoreSettings, StoreShelf, TagNews, TagTarget,
-    TagsView, VisitStore, WaitingPackage, WorkPage, WorkView,
+    DiscFilm, DraftView, DriveGame, FolderView, FoldersView, Hello, HistoryPage, HomeResult,
+    JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView, LaunchRequest, LaunchState,
+    Problem, RegisterCartridge, ShownTheme, StartBackup, StoreCountry, StoreName, StorePage,
+    StoreSettings, StoreShelf, TagNews, TagTarget, TagsView, TimelinesView, VisitStore,
+    WaitingPackage, WorkPage, WorkView, WriteTimelines,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -98,6 +99,7 @@ use crate::log::Log;
 use crate::roots::{FolderError, add_folder, folders, read_roots, remove_folder};
 use crate::stores::{Look, Stores, VisitError, countries, country, usual_country};
 use crate::tags::{TagError, Tags};
+use crate::timelines::{TimelineError, Timelines};
 
 const MAX_BODY: usize = 64 * 1024;
 const MAX_KEY: usize = 100;
@@ -129,7 +131,8 @@ pub struct Service<L> {
     pub discs: Arc<Discs>,
     pub backups: Arc<Backups>,
     pub covers: Arc<Covers>,
-    pub keys: Keys,
+    pub keys: Arc<Keys>,
+    pub timelines: Arc<Timelines>,
     /// Wakes the search for games and films.
     pub look_now: Arc<Notify>,
     pub stores: Arc<Stores>,
@@ -159,6 +162,12 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/folders", get(approved_folders).post(approve_folder))
         .route("/v1/folders/look", post(look_for_new))
         .route("/v1/folders/{name}", delete(forget_folder))
+        .route(
+            "/v1/timelines",
+            get(timelines).post(write_timelines).delete(stop_timelines),
+        )
+        .route("/v1/timelines/{id}", get(draft).delete(forget_draft))
+        .route("/v1/timelines/{id}/keep", post(keep_draft))
         .route("/v1/library", get(browse))
         .route("/v1/recent", get(recent))
         .route("/v1/works/{id}", get(work))
@@ -315,6 +324,17 @@ impl From<VisitError> for Refused {
             VisitError::DidNotOpen | VisitError::Io(_) => "DID_NOT_OPEN",
         };
         Self::new(StatusCode::CONFLICT, code, error.to_string())
+    }
+}
+
+impl From<TimelineError> for Refused {
+    fn from(error: TimelineError) -> Self {
+        let message = error.to_string();
+        match error {
+            TimelineError::Library(error) => error.into(),
+            TimelineError::NoKey => Self::new(StatusCode::CONFLICT, "NOT_SET_UP", message),
+            TimelineError::Busy => Self::new(StatusCode::CONFLICT, "BUSY", message),
+        }
     }
 }
 
@@ -728,6 +748,59 @@ async fn history<L: Launcher + 'static>(
         revision: reading.revision,
         view: reading.view,
     })))
+}
+
+async fn timelines<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Reply<TimelinesView> {
+    Ok(Json(service.timelines.view().await?))
+}
+
+async fn write_timelines<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    Caller(profile): Caller,
+    body: Result<Json<WriteTimelines>, JsonRejection>,
+) -> Reply<TimelinesView> {
+    let Json(asked) = body?;
+    let work = asked.work_id.as_ref();
+    service.timelines.ask(work, &profile).await?;
+    Ok(Json(service.timelines.view().await?))
+}
+
+async fn stop_timelines<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> StatusCode {
+    service.timelines.stop().await;
+    StatusCode::NO_CONTENT
+}
+
+async fn draft<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    Caller(profile): Caller,
+    Path(work): Path<String>,
+) -> Reply<DraftView> {
+    Ok(Json(service.timelines.draft(&id(work)?, &profile).await?))
+}
+
+async fn keep_draft<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    Caller(profile): Caller,
+    Path(work): Path<String>,
+    body: Result<Json<KeepTimeline>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(asked) = body?;
+    let expected = asked.expected_revision;
+    let timelines = &service.timelines;
+    timelines.keep(&id(work)?, &profile, expected).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn forget_draft<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(work): Path<String>,
+) -> Result<StatusCode, Refused> {
+    service.timelines.forget(&id(work)?).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
