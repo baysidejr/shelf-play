@@ -57,6 +57,20 @@ enum News {
     Loaded(String),
 }
 
+/// Presses count only while people see this window.
+#[cfg(not(windows))]
+fn is_in_front(window: &Window) -> bool {
+    window.is_focused()
+}
+
+/// The page inside has a window of its own there. While that has the keyboard, ours says that it has no focus.
+#[cfg(windows)]
+fn is_in_front(window: &Window) -> bool {
+    use tao::platform::windows::WindowExtWindows;
+
+    winsafe::HWND::GetForegroundWindow().is_some_and(|front| front.ptr() as isize == window.hwnd())
+}
+
 /// A page can send these too. None of them does more than its own buttons could.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -280,7 +294,7 @@ impl Store {
 
     /// Input goes to whatever is in front, so there is none while that is another program.
     fn press(&mut self, input: &str, flow: &mut ControlFlow) -> wry::Result<()> {
-        if !self.window.is_focused() {
+        if !is_in_front(&self.window) {
             return Ok(());
         }
         if input == "menu" && self.mode == Mode::Page {
@@ -341,7 +355,7 @@ impl Store {
                 Ok(())
             }
             // Only right after a press of ours. A page does not open the keyboard by itself.
-            FromPage::Click if self.mode == Mode::Page && self.window.is_focused() => {
+            FromPage::Click if self.mode == Mode::Page && is_in_front(&self.window) => {
                 self.with_hands(|hands| hands.button(enigo::Button::Left, Direction::Click));
                 self.asks = Some(Instant::now() + AFTER_CLICK);
                 Ok(())
@@ -393,7 +407,7 @@ impl Store {
             FromBar::Pick(_) => Mode::List,
             _ => Mode::Keyboard,
         };
-        if self.mode != wanted || !self.window.is_focused() {
+        if self.mode != wanted || !is_in_front(&self.window) {
             return Ok(());
         }
         match news {
@@ -446,7 +460,7 @@ impl Store {
         // The first move after a rest counts as one frame.
         let seconds = self.moved.elapsed().as_secs_f64().min(0.03);
         self.moved = Instant::now();
-        if !self.window.is_focused() || self.mode != Mode::Page {
+        if !is_in_front(&self.window) || self.mode != Mode::Page {
             return Ok(());
         }
         if pointer != (0.0, 0.0) {
@@ -511,7 +525,7 @@ impl Store {
     }
 
     fn point(&mut self) {
-        if !self.window.is_focused() {
+        if !is_in_front(&self.window) {
             return;
         }
         let Ok(corner) = self.window.inner_position() else {
