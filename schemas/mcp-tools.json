@@ -424,10 +424,19 @@
                               "font": {
                                 "enum": [
                                   "open-sans",
-                                  "google-sans-flex"
+                                  "google-sans-flex",
+                                  "nunito-sans"
                                 ],
                                 "description": "Typeface of every text.",
                                 "default": "open-sans"
+                              },
+                              "textTone": {
+                                "enum": [
+                                  "light",
+                                  "dark"
+                                ],
+                                "description": "Light text for dark pages, or dark text for light pages. Text over pictures and on the accent color stays light.",
+                                "default": "light"
                               },
                               "ambient": {
                                 "type": "boolean",
@@ -612,6 +621,7 @@
                                           "outline",
                                           "backdrop",
                                           "wallpaper",
+                                          "surface",
                                           "tiles",
                                           "icons",
                                           "hints"
@@ -722,6 +732,14 @@
                                         ],
                                         "description": "A row runs on to the side, past the edge of the screen. Columns is then how many fit.",
                                         "default": "grid"
+                                      },
+                                      "titles": {
+                                        "enum": [
+                                          "inside",
+                                          "above"
+                                        ],
+                                        "description": "Above names the focused item of a row over it, in the accent color.",
+                                        "default": "inside"
                                       },
                                       "updateSelection": {
                                         "type": "boolean",
@@ -934,6 +952,22 @@
                                         "if": {
                                           "required": [
                                             "flow"
+                                          ]
+                                        },
+                                        "then": {
+                                          "properties": {
+                                            "kind": {
+                                              "enum": [
+                                                "collection"
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "if": {
+                                          "required": [
+                                            "titles"
                                           ]
                                         },
                                         "then": {
@@ -1622,10 +1656,19 @@
                                 "font": {
                                   "enum": [
                                     "open-sans",
-                                    "google-sans-flex"
+                                    "google-sans-flex",
+                                    "nunito-sans"
                                   ],
                                   "description": "Typeface of every text.",
                                   "default": "open-sans"
+                                },
+                                "textTone": {
+                                  "enum": [
+                                    "light",
+                                    "dark"
+                                  ],
+                                  "description": "Light text for dark pages, or dark text for light pages. Text over pictures and on the accent color stays light.",
+                                  "default": "light"
                                 },
                                 "ambient": {
                                   "type": "boolean",
@@ -1810,6 +1853,7 @@
                                             "outline",
                                             "backdrop",
                                             "wallpaper",
+                                            "surface",
                                             "tiles",
                                             "icons",
                                             "hints"
@@ -1920,6 +1964,14 @@
                                           ],
                                           "description": "A row runs on to the side, past the edge of the screen. Columns is then how many fit.",
                                           "default": "grid"
+                                        },
+                                        "titles": {
+                                          "enum": [
+                                            "inside",
+                                            "above"
+                                          ],
+                                          "description": "Above names the focused item of a row over it, in the accent color.",
+                                          "default": "inside"
                                         },
                                         "updateSelection": {
                                           "type": "boolean",
@@ -2132,6 +2184,22 @@
                                           "if": {
                                             "required": [
                                               "flow"
+                                            ]
+                                          },
+                                          "then": {
+                                            "properties": {
+                                              "kind": {
+                                                "enum": [
+                                                  "collection"
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "if": {
+                                            "required": [
+                                              "titles"
                                             ]
                                           },
                                           "then": {
@@ -2720,6 +2788,7 @@
                                   "outline",
                                   "backdrop",
                                   "wallpaper",
+                                  "surface",
                                   "tiles",
                                   "icons",
                                   "hints"
@@ -2830,6 +2899,14 @@
                                 ],
                                 "description": "A row runs on to the side, past the edge of the screen. Columns is then how many fit.",
                                 "default": "grid"
+                              },
+                              "titles": {
+                                "enum": [
+                                  "inside",
+                                  "above"
+                                ],
+                                "description": "Above names the focused item of a row over it, in the accent color.",
+                                "default": "inside"
                               },
                               "updateSelection": {
                                 "type": "boolean",
@@ -3057,6 +3134,22 @@
                               {
                                 "if": {
                                   "required": [
+                                    "titles"
+                                  ]
+                                },
+                                "then": {
+                                  "properties": {
+                                    "kind": {
+                                      "enum": [
+                                        "collection"
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "if": {
+                                  "required": [
                                     "filterHeader"
                                   ]
                                 },
@@ -3221,6 +3314,7 @@
                             "outline",
                             "backdrop",
                             "wallpaper",
+                            "surface",
                             "tiles",
                             "icons",
                             "hints"
@@ -3331,6 +3425,14 @@
                           ],
                           "description": "A row runs on to the side, past the edge of the screen. Columns is then how many fit.",
                           "default": "grid"
+                        },
+                        "titles": {
+                          "enum": [
+                            "inside",
+                            "above"
+                          ],
+                          "description": "Above names the focused item of a row over it, in the accent color.",
+                          "default": "inside"
                         },
                         "updateSelection": {
                           "type": "boolean",
@@ -3543,6 +3645,22 @@
                           "if": {
                             "required": [
                               "flow"
+                            ]
+                          },
+                          "then": {
+                            "properties": {
+                              "kind": {
+                                "enum": [
+                                  "collection"
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "if": {
+                            "required": [
+                              "titles"
                             ]
                           },
                           "then": {

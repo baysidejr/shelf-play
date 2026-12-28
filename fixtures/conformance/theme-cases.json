@@ -819,6 +819,62 @@
           "path": "/style/focusGap"
         }
       ]
+    },
+    {
+      "name": "dark text for a light page",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/style/textTone",
+          "value": "dark"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "text has two tones",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/style/textTone",
+          "value": "blue"
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/style/textTone"
+        }
+      ]
+    },
+    {
+      "name": "titles above a row",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/6/titles",
+          "value": "above"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "a button has no titles",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/titles",
+          "value": "above"
+        }
+      ],
+      "issues": [
+        {
+          "code": "UNSUPPORTED_PROPERTY",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/titles"
+        }
+      ]
     }
   ]
 }

@@ -64,6 +64,8 @@ pub enum Preset {
     Backdrop,
     #[serde(rename = "wallpaper")]
     Wallpaper,
+    #[serde(rename = "surface")]
+    Surface,
     #[serde(rename = "tiles")]
     Tiles,
     #[serde(rename = "icons")]
@@ -89,6 +91,7 @@ impl Preset {
         Self::Outline,
         Self::Backdrop,
         Self::Wallpaper,
+        Self::Surface,
         Self::Tiles,
         Self::Icons,
         Self::Hints,
@@ -329,12 +332,45 @@ pub enum Font {
     OpenSans,
     #[serde(rename = "google-sans-flex")]
     GoogleSansFlex,
+    #[serde(rename = "nunito-sans")]
+    NunitoSans,
 }
 
 impl Font {
     pub const ALL: &[Self] = &[
         Self::OpenSans,
         Self::GoogleSansFlex,
+        Self::NunitoSans,
+    ];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TextTone {
+    #[serde(rename = "light")]
+    Light,
+    #[serde(rename = "dark")]
+    Dark,
+}
+
+impl TextTone {
+    pub const ALL: &[Self] = &[
+        Self::Light,
+        Self::Dark,
+    ];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Titles {
+    #[serde(rename = "inside")]
+    Inside,
+    #[serde(rename = "above")]
+    Above,
+}
+
+impl Titles {
+    pub const ALL: &[Self] = &[
+        Self::Inside,
+        Self::Above,
     ];
 }
 
@@ -485,6 +521,9 @@ pub struct Style {
     /// Typeface of every text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font: Option<Font>,
+    /// Light text for dark pages, or dark text for light pages. Text over pictures and on the accent color stays light.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_tone: Option<TextTone>,
     /// Tints the background with the colors of the selected title's artwork, dark enough for text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ambient: Option<bool>,
@@ -558,6 +597,9 @@ pub struct Node {
     /// A row runs on to the side, past the edge of the screen. Columns is then how many fit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<Flow>,
+    /// Above names the focused item of a row over it, in the accent color.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub titles: Option<Titles>,
     /// Whether focusing an item changes the selected work.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub update_selection: Option<bool>,

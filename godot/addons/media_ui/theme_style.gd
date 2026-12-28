@@ -5,9 +5,13 @@ extends RefCounted
 
 const TEXT: Color = Color.WHITE
 const MUTED_TEXT: Color = Color("#c4c4c4")
+## The same two for a theme with light pages.
+const DARK_TEXT: Color = Color("#262626")
+const MUTED_DARK_TEXT: Color = Color("#5a5a5a")
 const FONTS: Dictionary[String, String] = {
 	"open-sans": "res://addons/media_ui/fonts/open-sans.ttf",
 	"google-sans-flex": "res://addons/media_ui/fonts/google-sans-flex.ttf",
+	"nunito-sans": "res://addons/media_ui/fonts/nunito-sans.ttf",
 }
 const REGULAR_WEIGHT: int = 450
 const BOLD_WEIGHT: int = 650
@@ -19,6 +23,8 @@ const SCRIM: Color = Color(0.0, 0.0, 0.0, 0.72)
 ## Enough for white text, but not for muted text.
 const LIGHT_SCRIM: Color = Color(0.0, 0.0, 0.0, 0.57)
 const LEAST_SCRIM: float = 0.25
+## How much of the page's own color dark text needs over a picture.
+const PALE_SCRIM: float = 0.68
 const SCRIM_END: Color = Color(0.0, 0.0, 0.0, 0.86)
 ## Lightens the top of a card a little.
 const SHEEN: float = 0.05
@@ -29,6 +35,8 @@ const SHADOW_SIZE: int = 28
 ## Normal-size text needs at least this contrast.
 const MIN_CONTRAST: float = 4.5
 
+## Whether pages are light, with dark text on them.
+var is_light: bool
 ## Every text, and text that matters less.
 var ink: Color = TEXT
 var muted: Color = MUTED_TEXT
@@ -37,8 +45,11 @@ var card: Color
 ## The card of the current item in a list.
 var raised_card: Color
 var accent: Color
-## The accent, dark enough for light text on it.
+## The accent, dark enough for light text on it, which is `on_strong`.
 var strong: Color
+var on_strong: Color = TEXT
+## The accent as the color of a text on the page.
+var link: Color
 var focus: Color
 var focus_width: int
 ## Space between a focused item and its outline.
@@ -51,6 +62,7 @@ var grow: float
 var ambient: bool
 var focus_seconds: float
 var fade_seconds: float
+var shadow_color: Color = SHADOW
 ## Enlarges every text size, including the ones a theme sets.
 var text_scale: float
 var transition: Tween.TransitionType = Tween.TRANS_CUBIC
@@ -73,18 +85,27 @@ var art: MediaArtCache
 func _init(theme: Dictionary, reduced_motion: bool, larger_text: float = 1.0) -> void:
 	text_scale = larger_text
 	var style: Dictionary = theme["style"]
-	background = readable(Color(str(style["background"])), MUTED_TEXT)
+	is_light = style.get("textTone", "light") == "dark"
+	if is_light:
+		ink = DARK_TEXT
+		muted = MUTED_DARK_TEXT
+		shadow_color = Color(SHADOW, 0.25)
+	background = readable(Color(str(style["background"])), muted)
 	card = Color(str(style["card"]))
-	while contrast(raised(card).lightened(SHEEN), MUTED_TEXT) < MIN_CONTRAST:
-		card = card.darkened(0.04)
-	raised_card = raised(card)
 	accent = Color(str(style["accent"]))
-	strong = readable_panel(accent)
+	while contrast(raised(card) if is_light else raised(card).lightened(SHEEN), muted) < MIN_CONTRAST:
+		card = card.lightened(0.04) if is_light else card.darkened(0.04)
+	raised_card = raised(card)
+	strong = readable_panel(accent, on_strong)
+	link = accent
+	while contrast(link, background) < MIN_CONTRAST:
+		link = link.darkened(0.04) if is_light else link.lightened(0.04)
 	focus = Color(str(style["focus"]))
 	focus_width = style["focusWidth"]
 	focus_gap = style.get("focusGap", 0)
 	corner = style["corner"]
-	ambient = style.get("ambient", false)
+	# The colors of an artwork are made dark for light text.
+	ambient = style.get("ambient", false) and not is_light
 	var motion: Dictionary = theme["motion"]
 	if not reduced_motion:
 		lift = motion["liftPx"]
@@ -103,11 +124,12 @@ func _init(theme: Dictionary, reduced_motion: bool, larger_text: float = 1.0) ->
 	glow.fill = GradientTexture2D.FILL_RADIAL
 	glow.fill_from = Vector2(0.5, 0.5)
 	glow.fill_to = Vector2(1.0, 0.5)
-	top_scrim = _shade([0.0, 0.55, 1.0], [LIGHT_SCRIM, LIGHT_SCRIM, Color(LIGHT_SCRIM, 0.0)])
-	left_scrim = _shade([0.0, 0.57, 1.0], [LIGHT_SCRIM, LIGHT_SCRIM, Color(LIGHT_SCRIM, 0.0)])
+	var veil: Color = Color(background, PALE_SCRIM) if is_light else LIGHT_SCRIM
+	top_scrim = _shade([0.0, 0.55, 1.0], [veil, veil, Color(veil, 0.0)])
+	left_scrim = _shade([0.0, 0.57, 1.0], [veil, veil, Color(veil, 0.0)])
 	left_scrim.fill_to = Vector2.RIGHT
 	left_scrim.width = 512
-	bottom_scrim = _shade([0.0, 0.45], [Color(LIGHT_SCRIM, 0.0), LIGHT_SCRIM])
+	bottom_scrim = _shade([0.0, 0.45], [Color(veil, 0.0), veil])
 	scrim = _shade([0.0, 0.45, 1.0], [Color(SCRIM, 0.0), SCRIM, SCRIM_END])
 	sheen = _shade([0.0, 0.6], [Color(1.0, 1.0, 1.0, SHEEN), Color(1.0, 1.0, 1.0, 0.0)])
 
@@ -134,16 +156,19 @@ static func _shade(offsets: Array[float], colors: Array[Color]) -> GradientTextu
 	return texture
 
 
-## The same hue, darkened until light text on it is readable.
+## The same hue, made darker for light text or lighter for dark text until that is readable on it.
 static func readable(color: Color, on_it: Color = TEXT) -> Color:
 	var result: Color = color
+	var is_dark_text: bool = _luminance(on_it) < 0.2
 	while contrast(result, on_it) < MIN_CONTRAST:
-		result = result.darkened(0.04)
+		result = result.lightened(0.04) if is_dark_text else result.darkened(0.04)
 	return result
 
 
 ## `readable` for a `panel`, which is lighter at its top.
 static func readable_panel(color: Color, on_it: Color = TEXT) -> Color:
+	if _luminance(on_it) < 0.2:
+		return readable(color, on_it)
 	var result: Color = color
 	while contrast(result.lightened(SHEEN), on_it) < MIN_CONTRAST:
 		result = result.darkened(0.04)
@@ -151,8 +176,8 @@ static func readable_panel(color: Color, on_it: Color = TEXT) -> Color:
 
 
 ## The surface of the current item in a list.
-static func raised(color: Color) -> Color:
-	return color.lightened(0.12)
+func raised(color: Color) -> Color:
+	return color.lerp(accent, 0.14) if is_light else color.lightened(0.12)
 
 
 ## The WCAG contrast ratio, from 1 to 21.
@@ -215,22 +240,23 @@ func shadow(canvas: CanvasItem, rect: Rect2, radius: int, amount: float) -> void
 	if amount <= 0.0:
 		return
 	var box: StyleBoxFlat = StyleBoxFlat.new()
-	box.bg_color = Color(SHADOW, SHADOW.a * amount)
+	box.bg_color = Color(shadow_color, shadow_color.a * amount)
 	box.set_corner_radius_all(radius)
-	box.shadow_color = Color(SHADOW, SHADOW.a * amount)
+	box.shadow_color = Color(shadow_color, shadow_color.a * amount)
 	box.shadow_size = SHADOW_SIZE
 	box.shadow_offset = Vector2(0.0, 10.0)
 	canvas.draw_style_box(box, rect)
 
 
 ## Darkens a part of a wallpaper, as much as white text on it needs. A dark picture stays as it is.
+## On a light page, the wallpaper takes the page's color instead.
 func shade_wallpaper(canvas: CanvasItem, art: Texture2D, region: String, gradient: Texture2D,
 	rect: Rect2, alpha: float
 ) -> void:
 	var light: float = art.get_meta(region, 1.0)
 	var needed: float = clampf(1.0 - 0.42 / maxf(light, 0.01), LEAST_SCRIM, LIGHT_SCRIM.a)
-	canvas.draw_texture_rect(
-		gradient, rect, false, Color(1.0, 1.0, 1.0, needed / LIGHT_SCRIM.a * alpha))
+	var share: float = 1.0 if is_light else needed / LIGHT_SCRIM.a
+	canvas.draw_texture_rect(gradient, rect, false, Color(1.0, 1.0, 1.0, share * alpha))
 
 
 ## Darkens the lower part of a picture, where text stands on it. `top` is where that text begins.
@@ -257,7 +283,8 @@ func picture(
 ## A light ring with a dark edge, so it stays visible over any artwork.
 func ring(canvas: CanvasItem, rect: Rect2, radius: int) -> void:
 	var around: Rect2 = rect.grow(focus_gap)
-	_outline(canvas, around, radius + focus_gap, focus_width + OUTER_STROKE_WIDTH, OUTER_STROKE)
+	_outline(canvas, around, radius + focus_gap, focus_width + OUTER_STROKE_WIDTH,
+		Color(OUTER_STROKE, 0.5 if is_light else 1.0))
 	_outline(canvas, around, radius + focus_gap, focus_width, focus)
 
 

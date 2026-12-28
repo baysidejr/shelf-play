@@ -66,6 +66,7 @@ const DATA: Dictionary = {
 			"outline",
 			"backdrop",
 			"wallpaper",
+			"surface",
 			"tiles",
 			"icons",
 			"hints"
@@ -143,7 +144,16 @@ const DATA: Dictionary = {
 		],
 		"font": [
 			"open-sans",
-			"google-sans-flex"
+			"google-sans-flex",
+			"nunito-sans"
+		],
+		"textTone": [
+			"light",
+			"dark"
+		],
+		"titles": [
+			"inside",
+			"above"
 		],
 		"align": [
 			"left",
@@ -274,6 +284,12 @@ const DATA: Dictionary = {
 				"of": "font",
 				"default": "open-sans",
 				"doc": "Typeface of every text."
+			},
+			"textTone": {
+				"type": "enum",
+				"of": "textTone",
+				"default": "light",
+				"doc": "Light text for dark pages, or dark text for light pages. Text over pictures and on the accent color stays light."
 			},
 			"ambient": {
 				"type": "boolean",
@@ -430,6 +446,15 @@ const DATA: Dictionary = {
 					"collection"
 				],
 				"doc": "A row runs on to the side, past the edge of the screen. Columns is then how many fit."
+			},
+			"titles": {
+				"type": "enum",
+				"of": "titles",
+				"default": "inside",
+				"kinds": [
+					"collection"
+				],
+				"doc": "Above names the focused item of a row over it, in the accent color."
 			},
 			"updateSelection": {
 				"type": "boolean",

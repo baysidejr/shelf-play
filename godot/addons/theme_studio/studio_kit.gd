@@ -22,7 +22,7 @@ const KINDS: Dictionary = {
 		"title": "Image",
 		"start": {"rect": [640, 360, 640, 360], "preset": "cover", "bind": "selection.backdrop"},
 		"fields": ["bind", "assetId", "preset", "radius"],
-		"preset": ["cover", "backdrop", "wallpaper"],
+		"preset": ["cover", "backdrop", "wallpaper", "surface"],
 		"bind": ["selection.backdrop"],
 	},
 	"text": {
@@ -66,7 +66,7 @@ const KINDS: Dictionary = {
 			"gap": 24,
 		},
 		"fields": [
-			"bind", "action", "preset", "columns", "gap", "flow", "updateSelection",
+			"bind", "action", "preset", "columns", "gap", "flow", "titles", "updateSelection",
 			"filterHeader",
 		],
 		"preset": ["shelf", "poster", "text-list", "tiles"],

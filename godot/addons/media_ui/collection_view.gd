@@ -8,6 +8,9 @@ const PADDING: float = 20.0
 const FILTER_HEIGHT: float = 64.0
 const MAX_BADGES: int = 2
 const BADGE: float = 32.0
+const MARGIN: float = 80.0
+const MOST_TITLE: float = 1100.0
+const TITLE_GAP: float = 28.0
 const SUBTITLE_SIZE: int = 22
 const BADGE_SIZE: int = 20
 const EMPTY_TEXT: Dictionary[String, String] = {
@@ -79,6 +82,8 @@ func _draw() -> void:
 		var rect: Rect2 = lifted(_rect_of(focused))
 		_draw_cell(rect, _items.at(focused), true)
 		style.ring(self, rect, radius())
+		if _is_row() and data.get("titles") == "above":
+			_draw_title_above(rect, str(_items.at(focused)["title"]))
 
 
 func _rect_of(index: int) -> Rect2:
@@ -99,6 +104,19 @@ func _draw_cell(rect: Rect2, item: Dictionary, is_current: bool) -> void:
 		_draw_work(rect, item, is_current)
 	else:
 		_draw_note(rect, item, is_current)
+
+
+## Centered over its item, but never past an edge of the page.
+func _draw_title_above(rect: Rect2, title: String) -> void:
+	var text_size: int = font_size(34)
+	var width: float = minf(MOST_TITLE, style.bold.get_string_size(
+		title, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x + 4.0)
+	var height: float = style.bold.get_height(text_size)
+	var left: float = MARGIN - position.x
+	var x: float = clampf(rect.get_center().x - width / 2.0, left,
+		left + get_parent_area_size().x - 2.0 * MARGIN - width)
+	style.text(self, Rect2(x, -TITLE_GAP - height, width, height + 1.0), title, text_size,
+		style.bold, style.link)
 
 
 ## Only the picture. In a grid, the title of the item in focus stands on it.
@@ -227,7 +245,8 @@ func _draw_filters() -> void:
 		var is_chosen: bool = filter == chosen
 		style.surface(self, rect,
 			style.strong if is_chosen else style.card, 26)
-		style.text(self, rect, label, 24, style.bold, style.ink, HORIZONTAL_ALIGNMENT_CENTER, true)
+		style.text(self, rect, label, 24, style.bold, style.on_strong if is_chosen else style.ink,
+			HORIZONTAL_ALIGNMENT_CENTER, true)
 		if is_chosen and navigator.in_filters and is_focused():
 			style.ring(self, rect, 26)
 		x += width + 16.0
