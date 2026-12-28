@@ -112,7 +112,7 @@ func _draw_store(store: String, rect: Rect2) -> void:
 		var unsure: bool = store in game["unknown"]
 		style.text(self, inner.grow_individual(0.0, -72.0, 0.0, 0.0),
 			"%s did not say yet whether it sells this game." % NAMES[store] if unsure
-			else "%s does not sell this game." % NAMES[store],
+			else "Not found on %s." % NAMES[store],
 			font_size(28), style.regular, style.MUTED_TEXT)
 		return
 	var offer: Dictionary = offers[index]

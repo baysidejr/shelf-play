@@ -303,3 +303,24 @@ async fn pages_go_on_where_the_last_one_ended() {
     let all: Vec<String> = (1..=60).map(|id| format!("Game {id}")).collect();
     assert_eq!(titles, all);
 }
+
+#[tokio::test]
+async fn a_bundle_is_not_the_price_of_a_game() {
+    let option = |cents: u32, price: &str| json!({"final_price_in_cents": cents.to_string(), "formatted_final_price": price});
+    let package = |number: u32, cents: u32, price: &str| {
+        let mut option = option(cents, price);
+        option["packageid"] = json!(number);
+        option
+    };
+    let bundle = option(1066, "$10.66");
+    let options = [
+        bundle.clone(),
+        package(3, 1499, "$14.99"),
+        package(4, 1124, "$11.24"),
+    ];
+    let more = json!({"best_purchase_option": bundle, "purchase_options": options});
+    let (sites, _) = stand_in(vec![], vec![steam(20, "Steel Sky", 0, more)]).await;
+    let look = look(&[StoreName::Steam], StoreShelf::Popular, "");
+    let page = open(sites).page(&look).await;
+    assert_eq!(offers(&page.games[0]), [(StoreName::Steam, "$11.24")]);
+}

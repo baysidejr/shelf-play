@@ -42,6 +42,7 @@ struct Item {
     is_coming_soon: bool,
     basic_info: Info,
     best_purchase_option: Option<Purchase>,
+    purchase_options: Vec<Purchase>,
     release: Release,
     platforms: Platforms,
     assets: Assets,
@@ -162,7 +163,8 @@ async fn details(shop: &Shop, wanted: &Wanted, apps: &[u32]) -> Result<Vec<Found
         "ids": ids,
         "context": {"language": "english", "country_code": wanted.country.code},
         "data_request": {"include_basic_info": true, "include_release": true,
-            "include_platforms": true, "include_assets": true},
+            "include_platforms": true, "include_assets": true,
+            "include_all_purchase_options": true},
     });
     let query = [("input_json", input.to_string())];
     let answer: Answer = shop.ask(&shop.sites.steam_details, &query).await?;
@@ -177,9 +179,27 @@ async fn details(shop: &Shop, wanted: &Wanted, apps: &[u32]) -> Result<Vec<Found
         .collect())
 }
 
+/// What Steam calls the best can be a bundle with other games. The price has to be the one of this game.
+fn purchase(item: &Item) -> Option<&Purchase> {
+    let best = item.best_purchase_option.as_ref();
+    let alone = item
+        .purchase_options
+        .iter()
+        .filter(|one| one.packageid.is_some())
+        .min_by_key(|one| {
+            let cents = one.final_price_in_cents.as_deref();
+            cents
+                .and_then(|cents| cents.parse().ok())
+                .unwrap_or(i64::MAX)
+        });
+    best.filter(|best| best.packageid.is_some())
+        .or(alone)
+        .or(best)
+}
+
 fn game(shop: &Shop, item: &Item) -> Found {
     let is_sold = !item.is_coming_soon;
-    let bought = item.best_purchase_option.as_ref().filter(|_| is_sold);
+    let bought = purchase(item).filter(|_| is_sold);
     let (price, money) = match bought {
         _ if item.is_free && is_sold => (Some(free()), None),
         Some(purchase) => priced(purchase),
