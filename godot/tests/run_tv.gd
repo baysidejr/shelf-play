@@ -126,6 +126,21 @@ func _change_the_theme() -> void:
 		return looks["appearance"]["themeId"] == "column")
 	_expect(_live.settings.list.has_focus(), "Settings stays open, in the new colors")
 	await _picture("settings")
+	for title: String in [
+		"Nintendo Switch style", "Xbox Series style", "Steam Big Picture style", "Stadia", "Column"]:
+		await _choose_in_settings("Theme")
+		await _sheet("Which theme?")
+		var steps: int = _live.sheet.rows.find(title) - _live.sheet.chosen
+		for step: int in absi(steps):
+			_live.press("down" if steps > 0 else "up")
+		if title == "Column":
+			await _picture("which-theme")
+		_live.press("ok")
+		await _until("%s is on the screen" % title, func() -> bool:
+			return _view.navigator._theme["title"] == title \
+				and _row("Theme") != null and _row("Theme").value == title)
+		_expect(_view.navigator.anchor() == before, "the place stays in %s" % title)
+		await _picture("settings-in-%s" % _live.theme_id)
 	await _choose_in_settings("Larger text")
 	await _until("the text is larger", func() -> bool: return _view.look().text_scale > 1.0)
 	_expect(_view.navigator.anchor() == before, "the place stays")

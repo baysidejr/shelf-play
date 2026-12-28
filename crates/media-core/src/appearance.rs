@@ -1,17 +1,38 @@
 //! Themes and histories that the owner puts in the `inbox` folder, and the theme for each session.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use contracts::{Appearance, AppearanceView, ShownTheme, ThemeMode, WaitingPackage};
+use contracts::{Appearance, AppearanceView, ShownTheme, ThemeChoice, ThemeMode, WaitingPackage};
 use domain::{Day, Id, Mode, Rotation};
 use installer::{InstallError, Installer};
 use library::{Library, LibraryError};
 use packaging::Kind;
+
+/// The themes that come with the TV app, which finds them by their ID. An installed theme with the
+/// same ID takes the place of one.
+static BUILT_IN: LazyLock<Vec<ThemeChoice>> = LazyLock::new(|| {
+    [
+        include_str!("../../../themes/stadia.theme.json"),
+        include_str!("../../../themes/xbox-series-style.theme.json"),
+        include_str!("../../../themes/switch-style.theme.json"),
+        include_str!("../../../themes/big-picture-style.theme.json"),
+        include_str!("../../../themes/column.theme.json"),
+    ]
+    .into_iter()
+    .map(|text| {
+        let theme: serde_json::Value = serde_json::from_str(text).expect("our own theme");
+        ThemeChoice {
+            id: Id::try_from(theme["id"].as_str().expect("an ID")).expect("a valid ID"),
+            title: theme["title"].as_str().expect("a title").into(),
+        }
+    })
+    .collect()
+});
 
 pub struct Themes {
     inbox: PathBuf,
@@ -116,7 +137,7 @@ impl Themes {
         let before = self.lock_showing().get(profile).cloned();
         let mut kept = library.rotation(profile).await?;
         loop {
-            let usable = self.installer().usable();
+            let usable = self.usable();
             let chosen = match (&before, &mut kept) {
                 (Some(before), _) if usable.contains(before) => Some(before.clone()),
                 (_, Some(rotation)) => {
@@ -133,13 +154,18 @@ impl Themes {
                 self.closed(profile);
                 return Ok(None);
             };
+            let is_installed = self.installer().usable().contains(&id);
+            let directory = if is_installed {
+                self.installer().start(&id)?
+            } else {
+                None
+            };
             // A theme that failed twice is set aside here, and then another one gets its turn.
-            let started = self.installer().start(&id)?;
-            if let Some(directory) = started {
+            if directory.is_some() || !is_installed {
                 self.lock_showing().insert(profile.clone(), id.clone());
                 return Ok(Some(ShownTheme {
                     id,
-                    directory: directory.to_string_lossy().into_owned(),
+                    directory: directory.map(|path| path.to_string_lossy().into_owned()),
                 }));
             }
         }
@@ -172,8 +198,28 @@ impl Themes {
                     avoid_repeat: rotation.avoid_repeat,
                 }
             }),
-            installed: self.installer().usable(),
+            themes: self.choices(),
         })
+    }
+
+    fn usable(&self) -> BTreeSet<Id> {
+        let mut usable = self.installer().usable();
+        usable.extend(BUILT_IN.iter().map(|theme| theme.id.clone()));
+        usable
+    }
+
+    /// The built-in ones first.
+    fn choices(&self) -> Vec<ThemeChoice> {
+        let installer = self.installer();
+        let mut choices = BUILT_IN.clone();
+        for id in installer.usable() {
+            let title = installer.title(&id).unwrap_or_else(|| id.to_string());
+            match choices.iter_mut().find(|choice| choice.id == id) {
+                Some(choice) => choice.title = title,
+                None => choices.push(ThemeChoice { id, title }),
+            }
+        }
+        choices
     }
 
     /// The TV app asks for its theme again after this. What was shown last stays known, so it is not
@@ -184,7 +230,7 @@ impl Themes {
         profile: &Id,
         wanted: Appearance,
     ) -> Result<()> {
-        let usable = self.installer().usable();
+        let usable = self.usable();
         let old = library.rotation(profile).await?;
         let mode = match (wanted.mode, wanted.theme_id) {
             (ThemeMode::Fixed, None) => return Err(ThemeError::NotNamed),

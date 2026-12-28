@@ -15,7 +15,7 @@ mod tag;
 mod timeline;
 
 pub use appearance::{
-    ActivatePackage, Appearance, AppearanceView, ShownTheme, ThemeMode, WaitingPackage,
+    ActivatePackage, Appearance, AppearanceView, ShownTheme, ThemeChoice, ThemeMode, WaitingPackage,
 };
 pub use capability::{Capability, CapabilityReport, Diagnostics, Status};
 pub use choice::{ChoicesView, Choose, FilmPlayer};
