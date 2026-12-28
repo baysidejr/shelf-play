@@ -1,0 +1,776 @@
+{
+  "schemaVersion": 1,
+  "id": "big-picture-style",
+  "title": "Steam Big Picture style",
+  "canvas": [
+    1920,
+    1080
+  ],
+  "style": {
+    "background": "#0E141B",
+    "card": "#23303F",
+    "accent": "#1A9FFF",
+    "focus": "#FFFFFF",
+    "focusWidth": 4,
+    "focusGap": 0,
+    "corner": 4,
+    "font": "figtree",
+    "ambient": true
+  },
+  "motion": {
+    "liftPx": 0,
+    "growPercent": 2,
+    "focusMs": 200,
+    "fadeMs": 260,
+    "curve": "ease-out",
+    "reduced": "instant"
+  },
+  "entry": "home",
+  "screens": [
+    {
+      "id": "home",
+      "initial": "shelf",
+      "nodes": [
+        {
+          "id": "heading",
+          "kind": "text",
+          "rect": [
+            80,
+            56,
+            1200,
+            60
+          ],
+          "preset": "heading",
+          "label": "Recent games",
+          "fontSize": 40
+        },
+        {
+          "id": "clock",
+          "kind": "text",
+          "rect": [
+            1540,
+            60,
+            300,
+            52
+          ],
+          "preset": "heading",
+          "bind": "clock.time",
+          "fontSize": 30,
+          "align": "right"
+        },
+        {
+          "id": "shelf",
+          "kind": "collection",
+          "rect": [
+            80,
+            140,
+            1760,
+            456
+          ],
+          "preset": "capsules",
+          "bind": "library.played",
+          "action": "open_details",
+          "columns": 4,
+          "gap": 20,
+          "flow": "row",
+          "titles": "below",
+          "updateSelection": true,
+          "nav": {
+            "down": "nav"
+          }
+        },
+        {
+          "id": "nav",
+          "kind": "navigation",
+          "rect": [
+            56,
+            704,
+            1500,
+            60
+          ],
+          "items": [
+            {
+              "label": "Home",
+              "destination": "home"
+            },
+            {
+              "label": "My games",
+              "destination": "games"
+            },
+            {
+              "label": "Movies",
+              "destination": "movies"
+            },
+            {
+              "label": "Store",
+              "destination": "store"
+            },
+            {
+              "label": "Disc",
+              "destination": "disc"
+            },
+            {
+              "label": "Cartridges",
+              "destination": "cartridges"
+            },
+            {
+              "label": "Settings",
+              "destination": "settings"
+            }
+          ],
+          "nav": {
+            "up": "shelf",
+            "down": "next"
+          }
+        },
+        {
+          "id": "next",
+          "kind": "button",
+          "rect": [
+            80,
+            796,
+            428,
+            180
+          ],
+          "label": "Play next",
+          "preset": "status",
+          "bind": "selection.next",
+          "action": "open_next",
+          "nav": {
+            "up": "nav",
+            "right": "story"
+          }
+        },
+        {
+          "id": "story",
+          "kind": "button",
+          "rect": [
+            524,
+            796,
+            428,
+            180
+          ],
+          "label": "Game history",
+          "preset": "status",
+          "bind": "selection.story",
+          "action": "open_history",
+          "nav": {
+            "up": "nav",
+            "left": "next",
+            "right": "disc"
+          }
+        },
+        {
+          "id": "disc",
+          "kind": "button",
+          "rect": [
+            968,
+            796,
+            428,
+            180
+          ],
+          "label": "Disc",
+          "preset": "status",
+          "bind": "device.disc",
+          "action": "open_disc",
+          "nav": {
+            "up": "nav",
+            "left": "story",
+            "right": "cart"
+          }
+        },
+        {
+          "id": "cart",
+          "kind": "button",
+          "rect": [
+            1412,
+            796,
+            428,
+            180
+          ],
+          "label": "Cartridge",
+          "preset": "status",
+          "bind": "device.cartridge",
+          "action": "open_cartridges",
+          "nav": {
+            "up": "nav",
+            "left": "disc"
+          }
+        },
+        {
+          "id": "bar",
+          "kind": "image",
+          "rect": [
+            0,
+            1016,
+            1920,
+            64
+          ],
+          "preset": "surface",
+          "fill": "#05080C",
+          "radius": 0
+        },
+        {
+          "id": "hints",
+          "kind": "text",
+          "rect": [
+            840,
+            1026,
+            1000,
+            44
+          ],
+          "preset": "hints",
+          "bind": "controls.hints",
+          "align": "right"
+        }
+      ]
+    },
+    {
+      "id": "games",
+      "initial": "grid",
+      "nodes": [
+        {
+          "id": "heading",
+          "kind": "text",
+          "rect": [
+            80,
+            56,
+            1200,
+            60
+          ],
+          "preset": "heading",
+          "label": "Library",
+          "fontSize": 40
+        },
+        {
+          "id": "clock",
+          "kind": "text",
+          "rect": [
+            1540,
+            60,
+            300,
+            52
+          ],
+          "preset": "heading",
+          "bind": "clock.time",
+          "fontSize": 30,
+          "align": "right"
+        },
+        {
+          "id": "grid",
+          "kind": "collection",
+          "rect": [
+            80,
+            144,
+            1760,
+            848
+          ],
+          "preset": "capsules",
+          "bind": "library.games",
+          "action": "open_details",
+          "columns": 7,
+          "gap": 24,
+          "filterHeader": true,
+          "updateSelection": true
+        },
+        {
+          "id": "bar",
+          "kind": "image",
+          "rect": [
+            0,
+            1016,
+            1920,
+            64
+          ],
+          "preset": "surface",
+          "fill": "#05080C",
+          "radius": 0
+        },
+        {
+          "id": "hints",
+          "kind": "text",
+          "rect": [
+            840,
+            1026,
+            1000,
+            44
+          ],
+          "preset": "hints",
+          "bind": "controls.hints",
+          "align": "right"
+        }
+      ]
+    },
+    {
+      "id": "movies",
+      "initial": "grid",
+      "nodes": [
+        {
+          "id": "heading",
+          "kind": "text",
+          "rect": [
+            80,
+            56,
+            1200,
+            60
+          ],
+          "preset": "heading",
+          "label": "Movies",
+          "fontSize": 40
+        },
+        {
+          "id": "clock",
+          "kind": "text",
+          "rect": [
+            1540,
+            60,
+            300,
+            52
+          ],
+          "preset": "heading",
+          "bind": "clock.time",
+          "fontSize": 30,
+          "align": "right"
+        },
+        {
+          "id": "grid",
+          "kind": "collection",
+          "rect": [
+            80,
+            144,
+            1760,
+            848
+          ],
+          "preset": "capsules",
+          "bind": "library.movies",
+          "action": "open_details",
+          "columns": 7,
+          "gap": 24,
+          "updateSelection": true
+        },
+        {
+          "id": "bar",
+          "kind": "image",
+          "rect": [
+            0,
+            1016,
+            1920,
+            64
+          ],
+          "preset": "surface",
+          "fill": "#05080C",
+          "radius": 0
+        },
+        {
+          "id": "hints",
+          "kind": "text",
+          "rect": [
+            840,
+            1026,
+            1000,
+            44
+          ],
+          "preset": "hints",
+          "bind": "controls.hints",
+          "align": "right"
+        }
+      ]
+    },
+    {
+      "id": "details",
+      "initial": "play",
+      "nodes": [
+        {
+          "id": "art",
+          "kind": "image",
+          "rect": [
+            0,
+            0,
+            1920,
+            600
+          ],
+          "preset": "wallpaper",
+          "bind": "selection.backdrop"
+        },
+        {
+          "id": "clock",
+          "kind": "text",
+          "rect": [
+            1540,
+            60,
+            300,
+            52
+          ],
+          "preset": "heading",
+          "bind": "clock.time",
+          "fontSize": 30,
+          "align": "right"
+        },
+        {
+          "id": "title",
+          "kind": "text",
+          "rect": [
+            80,
+            320,
+            1100,
+            160
+          ],
+          "preset": "heading",
+          "bind": "selection.title",
+          "fontSize": 68,
+          "anchor": "bottom"
+        },
+        {
+          "id": "summary",
+          "kind": "text",
+          "rect": [
+            80,
+            496,
+            1100,
+            76
+          ],
+          "bind": "selection.summary",
+          "fontSize": 26
+        },
+        {
+          "id": "play",
+          "kind": "button",
+          "rect": [
+            80,
+            632,
+            360,
+            92
+          ],
+          "label": "Play",
+          "preset": "primary",
+          "fill": "#3E8E2B",
+          "action": "launch_selection",
+          "nav": {
+            "right": "copies",
+            "down": "highlights"
+          }
+        },
+        {
+          "id": "copies",
+          "kind": "button",
+          "rect": [
+            464,
+            632,
+            300,
+            92
+          ],
+          "label": "Choose a copy",
+          "preset": "outline",
+          "action": "open_sources",
+          "nav": {
+            "left": "play",
+            "right": "story",
+            "down": "highlights"
+          }
+        },
+        {
+          "id": "story",
+          "kind": "button",
+          "rect": [
+            788,
+            632,
+            300,
+            92
+          ],
+          "label": "Full history",
+          "preset": "outline",
+          "action": "open_history",
+          "nav": {
+            "left": "copies",
+            "down": "highlights"
+          }
+        },
+        {
+          "id": "highlights",
+          "kind": "collection",
+          "rect": [
+            80,
+            764,
+            1760,
+            220
+          ],
+          "preset": "shelf",
+          "bind": "history.highlights",
+          "action": "open_event",
+          "columns": 5,
+          "gap": 20,
+          "nav": {
+            "up": "play"
+          }
+        },
+        {
+          "id": "bar",
+          "kind": "image",
+          "rect": [
+            0,
+            1016,
+            1920,
+            64
+          ],
+          "preset": "surface",
+          "fill": "#05080C",
+          "radius": 0
+        },
+        {
+          "id": "hints",
+          "kind": "text",
+          "rect": [
+            840,
+            1026,
+            1000,
+            44
+          ],
+          "preset": "hints",
+          "bind": "controls.hints",
+          "align": "right"
+        }
+      ]
+    },
+    {
+      "id": "history",
+      "initial": "events",
+      "nodes": [
+        {
+          "id": "clock",
+          "kind": "text",
+          "rect": [
+            1540,
+            60,
+            300,
+            52
+          ],
+          "preset": "heading",
+          "bind": "clock.time",
+          "fontSize": 30,
+          "align": "right"
+        },
+        {
+          "id": "title",
+          "kind": "text",
+          "rect": [
+            80,
+            56,
+            1400,
+            60
+          ],
+          "preset": "heading",
+          "bind": "history.title",
+          "fontSize": 40
+        },
+        {
+          "id": "chapters",
+          "kind": "collection",
+          "rect": [
+            80,
+            144,
+            1760,
+            112
+          ],
+          "preset": "text-list",
+          "bind": "history.chapters",
+          "action": "select_chapter",
+          "columns": 4,
+          "gap": 20,
+          "nav": {
+            "down": "events"
+          }
+        },
+        {
+          "id": "events",
+          "kind": "collection",
+          "rect": [
+            80,
+            280,
+            1760,
+            580
+          ],
+          "preset": "poster",
+          "bind": "history.events",
+          "action": "open_event",
+          "columns": 4,
+          "gap": 20,
+          "nav": {
+            "up": "chapters",
+            "down": "read"
+          }
+        },
+        {
+          "id": "read",
+          "kind": "button",
+          "rect": [
+            80,
+            892,
+            320,
+            84
+          ],
+          "label": "Read event",
+          "preset": "primary",
+          "action": "open_event",
+          "nav": {
+            "up": "events"
+          }
+        },
+        {
+          "id": "bar",
+          "kind": "image",
+          "rect": [
+            0,
+            1016,
+            1920,
+            64
+          ],
+          "preset": "surface",
+          "fill": "#05080C",
+          "radius": 0
+        },
+        {
+          "id": "hints",
+          "kind": "text",
+          "rect": [
+            840,
+            1026,
+            1000,
+            44
+          ],
+          "preset": "hints",
+          "bind": "controls.hints",
+          "align": "right"
+        }
+      ]
+    },
+    {
+      "id": "event",
+      "initial": "reader",
+      "nodes": [
+        {
+          "id": "clock",
+          "kind": "text",
+          "rect": [
+            1540,
+            60,
+            300,
+            52
+          ],
+          "preset": "heading",
+          "bind": "clock.time",
+          "fontSize": 30,
+          "align": "right"
+        },
+        {
+          "id": "title",
+          "kind": "text",
+          "rect": [
+            80,
+            56,
+            1400,
+            60
+          ],
+          "preset": "heading",
+          "bind": "event.title",
+          "fontSize": 40
+        },
+        {
+          "id": "reader",
+          "kind": "reader",
+          "rect": [
+            80,
+            144,
+            1080,
+            716
+          ],
+          "preset": "text-reader",
+          "bind": "event.body",
+          "nav": {
+            "right": "gallery",
+            "down": "play"
+          }
+        },
+        {
+          "id": "gallery",
+          "kind": "gallery",
+          "rect": [
+            1184,
+            144,
+            656,
+            716
+          ],
+          "preset": "gallery",
+          "bind": "event.artifacts",
+          "action": "open_artifact",
+          "nav": {
+            "left": "reader",
+            "down": "sources"
+          }
+        },
+        {
+          "id": "play",
+          "kind": "button",
+          "rect": [
+            80,
+            892,
+            320,
+            84
+          ],
+          "label": "Play my copy",
+          "preset": "primary",
+          "fill": "#3E8E2B",
+          "action": "play_event",
+          "nav": {
+            "right": "sources",
+            "up": "reader",
+            "down": "sources"
+          }
+        },
+        {
+          "id": "sources",
+          "kind": "button",
+          "rect": [
+            424,
+            892,
+            320,
+            84
+          ],
+          "label": "Sources",
+          "preset": "outline",
+          "action": "show_sources",
+          "nav": {
+            "up": "reader",
+            "left": "play",
+            "right": "gallery"
+          }
+        },
+        {
+          "id": "bar",
+          "kind": "image",
+          "rect": [
+            0,
+            1016,
+            1920,
+            64
+          ],
+          "preset": "surface",
+          "fill": "#05080C",
+          "radius": 0
+        },
+        {
+          "id": "hints",
+          "kind": "text",
+          "rect": [
+            840,
+            1026,
+            1000,
+            44
+          ],
+          "preset": "hints",
+          "bind": "controls.hints",
+          "align": "right"
+        }
+      ]
+    }
+  ]
+}

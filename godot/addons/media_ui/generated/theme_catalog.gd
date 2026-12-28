@@ -68,6 +68,7 @@ const DATA: Dictionary = {
 			"wallpaper",
 			"surface",
 			"tiles",
+			"capsules",
 			"icons",
 			"hints"
 		],
@@ -145,7 +146,8 @@ const DATA: Dictionary = {
 		"font": [
 			"open-sans",
 			"google-sans-flex",
-			"nunito-sans"
+			"nunito-sans",
+			"figtree"
 		],
 		"textTone": [
 			"light",
@@ -153,7 +155,8 @@ const DATA: Dictionary = {
 		],
 		"titles": [
 			"inside",
-			"above"
+			"above",
+			"below"
 		],
 		"align": [
 			"left",
@@ -454,7 +457,7 @@ const DATA: Dictionary = {
 				"kinds": [
 					"collection"
 				],
-				"doc": "Above names the focused item of a row over it, in the accent color."
+				"doc": "Names the focused item of a row above it in the accent color, or below it."
 			},
 			"updateSelection": {
 				"type": "boolean",

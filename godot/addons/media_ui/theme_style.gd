@@ -11,6 +11,7 @@ const MUTED_DARK_TEXT: Color = Color("#5a5a5a")
 const FONTS: Dictionary[String, String] = {
 	"open-sans": "res://addons/media_ui/fonts/open-sans.ttf",
 	"google-sans-flex": "res://addons/media_ui/fonts/google-sans-flex.ttf",
+	"figtree": "res://addons/media_ui/fonts/figtree.ttf",
 	"nunito-sans": "res://addons/media_ui/fonts/nunito-sans.ttf",
 }
 const REGULAR_WEIGHT: int = 450
@@ -269,14 +270,20 @@ func shade(canvas: CanvasItem, rect: Rect2, top: float, radius: int) -> void:
 		surface(canvas, rect, SCRIM, radius)
 
 
-## Fills a rectangle with a picture that already has its shape.
+## Fills a rectangle with a picture that already has its shape. With `crop`, a wider picture shows
+## only its middle.
 func picture(
-	canvas: CanvasItem, rect: Rect2, texture: Texture2D, radius: int, alpha: float = 1.0
+	canvas: CanvasItem, rect: Rect2, texture: Texture2D, radius: int, alpha: float = 1.0,
+	crop: bool = false
 ) -> void:
+	var shown: float = 1.0
+	if crop:
+		shown = minf(1.0, rect.size.aspect() / texture.get_size().aspect())
 	var points: PackedVector2Array = _rounded(rect, minf(radius, minf(rect.size.x, rect.size.y) / 2.0))
 	var spots: PackedVector2Array = []
 	for point: Vector2 in points:
-		spots.append((point - rect.position) / rect.size)
+		var spot: Vector2 = (point - rect.position) / rect.size
+		spots.append(Vector2(0.5 + (spot.x - 0.5) * shown, spot.y))
 	canvas.draw_colored_polygon(points, Color(1.0, 1.0, 1.0, alpha), spots, texture)
 
 

@@ -78,6 +78,7 @@ fn both_themes_are_clean_and_survive_a_round_trip() {
         "themes/column.theme.json",
         "themes/xbox-series-style.theme.json",
         "themes/switch-style.theme.json",
+        "themes/big-picture-style.theme.json",
     ] {
         let source = read(path);
         assert_eq!(validate(&source), [], "{path}");

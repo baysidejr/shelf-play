@@ -425,7 +425,8 @@
                                 "enum": [
                                   "open-sans",
                                   "google-sans-flex",
-                                  "nunito-sans"
+                                  "nunito-sans",
+                                  "figtree"
                                 ],
                                 "description": "Typeface of every text.",
                                 "default": "open-sans"
@@ -623,6 +624,7 @@
                                           "wallpaper",
                                           "surface",
                                           "tiles",
+                                          "capsules",
                                           "icons",
                                           "hints"
                                         ],
@@ -736,9 +738,10 @@
                                       "titles": {
                                         "enum": [
                                           "inside",
-                                          "above"
+                                          "above",
+                                          "below"
                                         ],
-                                        "description": "Above names the focused item of a row over it, in the accent color.",
+                                        "description": "Names the focused item of a row above it in the accent color, or below it.",
                                         "default": "inside"
                                       },
                                       "updateSelection": {
@@ -1657,7 +1660,8 @@
                                   "enum": [
                                     "open-sans",
                                     "google-sans-flex",
-                                    "nunito-sans"
+                                    "nunito-sans",
+                                    "figtree"
                                   ],
                                   "description": "Typeface of every text.",
                                   "default": "open-sans"
@@ -1855,6 +1859,7 @@
                                             "wallpaper",
                                             "surface",
                                             "tiles",
+                                            "capsules",
                                             "icons",
                                             "hints"
                                           ],
@@ -1968,9 +1973,10 @@
                                         "titles": {
                                           "enum": [
                                             "inside",
-                                            "above"
+                                            "above",
+                                            "below"
                                           ],
-                                          "description": "Above names the focused item of a row over it, in the accent color.",
+                                          "description": "Names the focused item of a row above it in the accent color, or below it.",
                                           "default": "inside"
                                         },
                                         "updateSelection": {
@@ -2790,6 +2796,7 @@
                                   "wallpaper",
                                   "surface",
                                   "tiles",
+                                  "capsules",
                                   "icons",
                                   "hints"
                                 ],
@@ -2903,9 +2910,10 @@
                               "titles": {
                                 "enum": [
                                   "inside",
-                                  "above"
+                                  "above",
+                                  "below"
                                 ],
-                                "description": "Above names the focused item of a row over it, in the accent color.",
+                                "description": "Names the focused item of a row above it in the accent color, or below it.",
                                 "default": "inside"
                               },
                               "updateSelection": {
@@ -3316,6 +3324,7 @@
                             "wallpaper",
                             "surface",
                             "tiles",
+                            "capsules",
                             "icons",
                             "hints"
                           ],
@@ -3429,9 +3438,10 @@
                         "titles": {
                           "enum": [
                             "inside",
-                            "above"
+                            "above",
+                            "below"
                           ],
-                          "description": "Above names the focused item of a row over it, in the accent color.",
+                          "description": "Names the focused item of a row above it in the accent color, or below it.",
                           "default": "inside"
                         },
                         "updateSelection": {

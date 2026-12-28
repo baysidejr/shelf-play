@@ -7,7 +7,8 @@ const TIME_LIMIT: float = 240.0
 const PAGE: Vector2i = Vector2i(1920, 1080)
 ## Every pixel would take minutes. Surfaces and pictures are much larger than this.
 const STEP: int = 6
-const THEMES: Array[String] = ["stadia", "column", "xbox-series-style", "switch-style"]
+const THEMES: Array[String] = ["stadia", "column", "xbox-series-style", "switch-style",
+	"big-picture-style"]
 const LIGHT: Dictionary[String, String] = {
 	"background": "#FFFFFF", "card": "#F5E6C8", "accent": "#FFEB3B"
 }
