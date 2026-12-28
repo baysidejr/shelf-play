@@ -11,6 +11,15 @@ pub enum WorkKind {
     Movie,
 }
 
+impl WorkKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Game => "game",
+            Self::Movie => "movie",
+        }
+    }
+}
+
 /// Declared in display order. No provider gets priority from this order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -20,6 +29,18 @@ pub enum Provider {
     Disc,
     File,
     Cartridge,
+}
+
+impl Provider {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Gog => "gog",
+            Self::Steam => "steam",
+            Self::Disc => "disc",
+            Self::File => "file",
+            Self::Cartridge => "cartridge",
+        }
+    }
 }
 
 /// A title, however many releases or copies of it exist.
@@ -63,6 +84,19 @@ pub struct Installation {
     pub root_ref: String,
     pub relative_path: String,
     pub available: bool,
+}
+
+/// One installed copy that a scan saw.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Found {
+    pub kind: WorkKind,
+    pub provider: Provider,
+    /// The provider's own ID for this release.
+    pub external_id: String,
+    pub title: String,
+    /// Relative to the root, with forward slashes.
+    pub relative_path: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -188,7 +222,19 @@ fn require<'a, T>(
         })
 }
 
-fn is_contained(path: &str) -> bool {
+/// The form that decides the browsing order and that searches look in.
+pub fn sort_title(title: &str) -> String {
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let title = title.to_lowercase();
+    ["the ", "an ", "a "]
+        .iter()
+        .find_map(|article| title.strip_prefix(article))
+        .unwrap_or(&title)
+        .to_owned()
+}
+
+/// Whether a path stays inside the root it is relative to.
+pub fn is_contained(path: &str) -> bool {
     !path.is_empty()
         && !path.starts_with('/')
         && !path.contains([':', '\\'])
@@ -284,6 +330,18 @@ mod tests {
             library.validate(),
             Err(LibraryError::DuplicateExternalId { .. })
         ));
+    }
+
+    #[test]
+    fn articles_and_spacing_do_not_change_the_order() {
+        for (title, expected) in [
+            ("The  Longest Journey", "longest journey"),
+            ("A Boy and His Blob", "boy and his blob"),
+            ("Another World", "another world"),
+            ("The", "the"),
+        ] {
+            assert_eq!(sort_title(title), expected);
+        }
     }
 
     #[test]

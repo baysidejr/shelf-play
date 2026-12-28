@@ -22,7 +22,7 @@ impl Home {
         let mut library = Library::open(&root).await.unwrap();
         // One game, bought twice.
         let setup = "INSERT INTO profiles VALUES ('ann', 'Ann'), ('ben', 'Ben');
-            INSERT INTO works VALUES ('steel-sky', 'game', 'Beneath a Steel Sky', 'steel'),
+            INSERT INTO works (id, kind, title, sort_title) VALUES ('steel-sky', 'game', 'Beneath a Steel Sky', 'steel'),
                 ('lantern', 'game', 'Lantern', 'lantern'), ('harbor', 'movie', 'Harbor', 'harbor');
             INSERT INTO editions VALUES ('steel-classic', 'steel-sky', 'Classic');
             INSERT INTO sources (id, edition_id, work_id, provider, external_id) VALUES

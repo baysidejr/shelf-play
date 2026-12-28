@@ -16,6 +16,8 @@ use crate::{LibraryError, Result, now};
 const STEPS: &[&str] = &[
     include_str!("../../../schemas/library.sql"),
     include_str!("../migrations/2-state.sql"),
+    include_str!("../migrations/3-scans.sql"),
+    include_str!("../migrations/4-matches.sql"),
 ];
 
 const FILE: &str = "library.db";

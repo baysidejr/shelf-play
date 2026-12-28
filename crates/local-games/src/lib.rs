@@ -1,0 +1,211 @@
+//! Finds installed games in folders that the owner approved, from the files that Steam and the GOG
+//! installers leave next to them. Needs no account, network or running client.
+
+use std::fs::{self, File};
+use std::io::{ErrorKind, Read};
+use std::path::{Path, PathBuf};
+
+use domain::{Found, Provider, WorkKind};
+use serde::Deserialize;
+
+mod vdf;
+
+const FILE_LIMIT: u64 = 1024 * 1024;
+
+/// What is under an approved folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Contents {
+    /// A Steam library: the folder that holds `steamapps`.
+    Steam,
+    /// Holds one folder per game, as the GOG installers make them.
+    Gog,
+    /// One game that the owner registered by hand. Its path leads to the file that starts it.
+    Manual(Found),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Seen {
+    /// The folder is not there. Its drive may be unplugged, which says nothing about its games.
+    Gone,
+    /// `complete` is false when something could not be read, so a missing game proves nothing.
+    Games { found: Vec<Found>, complete: bool },
+}
+
+/// Looks through one approved folder.
+pub fn scan(root: &Path, contents: &Contents) -> Seen {
+    // Without the real path, a link could lead the scan out of the folder.
+    let Ok(root) = fs::canonicalize(root) else {
+        return Seen::Gone;
+    };
+    let result = match contents {
+        Contents::Steam => steam(&root),
+        Contents::Gog => gog(&root),
+        Contents::Manual(game) => {
+            let there = inside(&root, &game.relative_path).is_some_and(|path| path.is_file());
+            Ok((there.then(|| game.clone()).into_iter().collect(), true))
+        }
+    };
+    match result {
+        Ok((found, complete)) => Seen::Games { found, complete },
+        Err(error) if error.kind() == ErrorKind::NotFound => Seen::Gone,
+        Err(_) => Seen::Games {
+            found: Vec::new(),
+            complete: false,
+        },
+    }
+}
+
+/// The Steam libraries that the client knows about, including ones on drives that are unplugged.
+pub fn steam_libraries(steam: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let text = read(&steam.join("steamapps/libraryfolders.vdf"))?;
+    let list = vdf::parse(&text).ok_or(ErrorKind::InvalidData)?;
+    let folders = list.get("libraryfolders").ok_or(ErrorKind::InvalidData)?;
+    Ok(folders
+        .children()
+        .filter_map(|folder| folder.get("path")?.text())
+        .map(PathBuf::from)
+        .collect())
+}
+
+type Games = std::io::Result<(Vec<Found>, bool)>;
+
+fn steam(root: &Path) -> Games {
+    let mut found = Vec::new();
+    let mut complete = true;
+    for entry in fs::read_dir(root.join("steamapps"))? {
+        let name = entry?.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if !name.starts_with("appmanifest_") || !name.ends_with(".acf") {
+            continue;
+        }
+        let text = read(&root.join("steamapps").join(name));
+        match text.ok().and_then(|text| manifest(root, &text)) {
+            Some(Manifest::Game(game)) => found.push(game),
+            Some(Manifest::Other) => {}
+            // Steam may be writing it right now.
+            None => complete = false,
+        }
+    }
+    Ok((sorted(found), complete))
+}
+
+enum Manifest {
+    Game(Found),
+    /// Not installed, or not a game.
+    Other,
+}
+
+fn manifest(root: &Path, text: &str) -> Option<Manifest> {
+    const INSTALLED: u32 = 4;
+    let file = vdf::parse(text)?;
+    let app = file.get("AppState")?;
+    let field = |name: &str| app.get(name)?.text();
+    let (id, name) = (field("appid")?, field("name")?);
+    let folder = format!("steamapps/common/{}", field("installdir")?);
+    let state: u32 = field("StateFlags")?.parse().ok()?;
+    if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let tool = id == "228980"
+        || ["Proton ", "Steam Linux Runtime"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix));
+    if tool || state & INSTALLED == 0 || inside(root, &folder).is_none() {
+        return Some(Manifest::Other);
+    }
+    Some(Manifest::Game(game(Provider::Steam, id, name, folder)))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GogInfo {
+    game_id: String,
+    root_game_id: Option<String>,
+    name: String,
+}
+
+fn gog(root: &Path) -> Games {
+    let mut found = Vec::new();
+    let mut complete = true;
+    for entry in fs::read_dir(root)? {
+        let name = entry?.file_name();
+        let Some(name) = name.to_str() else {
+            complete = false;
+            continue;
+        };
+        let Some(folder) = inside(root, name).filter(|path| path.is_dir()) else {
+            continue;
+        };
+        // On a Mac the same file is inside the app.
+        for part in ["", "Contents/Resources"] {
+            match gog_game(&folder.join(part), name) {
+                Ok(Some(game)) => found.push(game),
+                Ok(None) => {}
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(_) => complete = false,
+            }
+        }
+    }
+    Ok((sorted(found), complete))
+}
+
+/// A folder can hold one such file for the game and one for each of its add-ons.
+fn gog_game(folder: &Path, relative: &str) -> std::io::Result<Option<Found>> {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if !name.starts_with("goggame-") || !name.ends_with(".info") {
+            continue;
+        }
+        let text = read(&entry.path())?;
+        let info: GogInfo = serde_json::from_str(text.trim_start_matches('\u{feff}'))?;
+        if info.root_game_id.is_none_or(|root| root == info.game_id) {
+            let relative = relative.to_owned();
+            return Ok(Some(game(
+                Provider::Gog,
+                &info.game_id,
+                &info.name,
+                relative,
+            )));
+        }
+    }
+    Ok(None)
+}
+
+fn game(provider: Provider, id: &str, title: &str, relative_path: String) -> Found {
+    Found {
+        kind: WorkKind::Game,
+        provider,
+        external_id: id.to_owned(),
+        title: title.to_owned(),
+        relative_path,
+    }
+}
+
+fn sorted(mut found: Vec<Found>) -> Vec<Found> {
+    found.sort_by(|a, b| a.relative_path.cmp(&b.relative_path));
+    found
+}
+
+/// The real path of something under the root, unless it is missing or a link leads elsewhere.
+fn inside(root: &Path, relative: &str) -> Option<PathBuf> {
+    if !domain::is_contained(relative) {
+        return None;
+    }
+    let path = fs::canonicalize(root.join(relative)).ok()?;
+    path.starts_with(root).then_some(path)
+}
+
+fn read(path: &Path) -> std::io::Result<String> {
+    let mut bytes = Vec::new();
+    File::open(path)?
+        .take(FILE_LIMIT + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > FILE_LIMIT {
+        return Err(ErrorKind::FileTooLarge.into());
+    }
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}

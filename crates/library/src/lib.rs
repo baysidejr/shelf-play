@@ -16,7 +16,14 @@ use serde_json::{Value, json};
 use sqlx::sqlite::SqliteConnection;
 use sqlx::{Connection, Row};
 
+mod browse;
+mod matches;
+mod scan;
 mod upgrade;
+
+pub use browse::{Cursor, Filter, Page};
+pub use matches::{Moved, Preference};
+pub use scan::{Outcome, Scan};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LibraryError {
@@ -42,6 +49,12 @@ pub enum LibraryError {
         backup: PathBuf,
         cause: Box<LibraryError>,
     },
+    #[error("a game and a movie cannot be one title")]
+    DifferentKinds,
+    #[error("the title was joined to another one later. Undo that first")]
+    LaterMerge,
+    #[error("the library changed since this page was made. Start again from the first page")]
+    StalePage,
     #[error("the library is damaged: {0}")]
     Damaged(String),
     #[error(transparent)]
@@ -391,14 +404,20 @@ async fn point_at(db: &mut SqliteConnection, history: &Id, revision: u32) -> Res
         .bind(history.as_str())
         .execute(&mut *db)
         .await?;
-    let note = json!({ "entityId": history, "revision": revision }).to_string();
-    sqlx::query(
-        "INSERT INTO outbox (topic, payload_json, created_ms) VALUES ('history.changed', ?, ?)",
-    )
-    .bind(note)
-    .bind(now())
-    .execute(db)
-    .await?;
+    let note = json!({ "entityId": history, "revision": revision });
+    announce(db, "history.changed", &note).await?;
+    // Cards say whether their game has a history.
+    scan::bump(db).await
+}
+
+/// Leaves a note, in the transaction of the change itself, for everything that shows it.
+async fn announce(db: &mut SqliteConnection, topic: &str, note: &Value) -> Result<()> {
+    sqlx::query("INSERT INTO outbox (topic, payload_json, created_ms) VALUES (?, ?, ?)")
+        .bind(topic)
+        .bind(note.to_string())
+        .bind(now())
+        .execute(db)
+        .await?;
     Ok(())
 }
 
