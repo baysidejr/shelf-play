@@ -7,6 +7,7 @@
 //! | `POST /v1/home` | Bring up the TV app. Takes the secret, as it comes from outside the TV app |
 //! | `POST /v1/quit` | Close the TV app and this service, for an upgrade. Takes the secret too |
 //! | `GET /v1/bootstrap` | The profile, and where to start reading events |
+//! | `GET`, `PUT /v1/choices` | The player for films, and whether the TV app opens at sign-in |
 //! | `GET /v1/capabilities` | What works on this computer, and why the rest does not |
 //! | `GET /v1/library` | A page of titles. Takes `kind`, `provider`, `available`, `hidden`, `query`, `cursor` and `limit` |
 //! | `GET /v1/recent` | What the profile played last |
@@ -59,9 +60,10 @@ use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
     API_VERSION, ActivatePackage, Appearance, AppearanceView, BackupPlan, CapabilityReport,
-    Changes, DeviceState, DevicesView, Diagnostics, DiscFilm, DriveGame, Hello, HistoryPage,
-    HomeResult, JobView, LaunchRequest, LaunchState, Problem, RegisterCartridge, ShownTheme,
-    StartBackup, TagNews, TagTarget, TagsView, WaitingPackage, WorkPage, WorkView,
+    Changes, ChoicesView, Choose, DeviceState, DevicesView, Diagnostics, DiscFilm, DriveGame,
+    Hello, HistoryPage, HomeResult, JobView, LaunchRequest, LaunchState, Problem,
+    RegisterCartridge, ShownTheme, StartBackup, TagNews, TagTarget, TagsView, WaitingPackage,
+    WorkPage, WorkView,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -76,6 +78,8 @@ use crate::appearance::{ThemeError, Themes};
 use crate::backups::{BackupError, Backups};
 use crate::capabilities::{Now, report};
 use crate::cartridges::{CartridgeError, Cartridges};
+use crate::choices;
+use crate::covers::Covers;
 use crate::discs::{DiscError, Discs};
 use crate::home::{Home, HomeError};
 use crate::log::Log;
@@ -100,6 +104,7 @@ pub struct Service<L> {
     pub cartridges: Arc<Cartridges>,
     pub discs: Arc<Discs>,
     pub backups: Arc<Backups>,
+    pub covers: Arc<Covers>,
     pub endpoint: Endpoint,
     pub data: PathBuf,
     pub quit: Arc<Notify>,
@@ -119,6 +124,7 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/bootstrap", get(bootstrap))
         .route("/v1/capabilities", get(capabilities))
         .route("/v1/diagnostics", get(diagnostics))
+        .route("/v1/choices", get(chosen).put(choose))
         .route("/v1/library", get(browse))
         .route("/v1/recent", get(recent))
         .route("/v1/works/{id}", get(work))
@@ -356,6 +362,29 @@ async fn diagnostics<L: Launcher + 'static>(
     Json(service.log.view())
 }
 
+async fn chosen<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> Reply<ChoicesView> {
+    let view = tokio::task::spawn_blocking(move || choices::view(&service.data)).await;
+    let view = view.map_err(std::io::Error::other).flatten();
+    Ok(Json(view.map_err(LibraryError::Io)?))
+}
+
+async fn choose<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<Choose>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(wanted) = body?;
+    let done = tokio::task::spawn_blocking(move || choices::choose(&service.data, &wanted)).await;
+    match done.map_err(std::io::Error::other).flatten() {
+        Ok(()) => Ok(StatusCode::NO_CONTENT),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let message = "That is not on this computer.";
+            Err(Refused::new(StatusCode::CONFLICT, "NOT_THERE", message))
+        }
+        Err(error) => Err(LibraryError::Io(error).into()),
+    }
+}
+
 /// Checks that the caller may read the endpoint file, and speaks the same version.
 fn admit(endpoint: &Endpoint, hello: &Hello) -> Result<(), Refused> {
     if !endpoint.accepts(&hello.secret) {
@@ -422,6 +451,7 @@ async fn capabilities<L: Launcher + 'static>(
         button,
         drive: !drives.is_empty(),
         reader: service.tags.is_connected(),
+        covers: service.covers.status(),
     };
     let report = tokio::task::spawn_blocking(move || report(&service.data, now)).await;
     Ok(Json(report.map_err(|error| {

@@ -7,7 +7,9 @@ extends Node
 signal changed(topics: Array[String])
 
 const API_VERSION: int = 1
-const START_SECONDS: float = 10.0
+const START_SECONDS: float = 20.0
+## A service that was cut off leaves its address behind. On Windows nothing says that nobody is there.
+const JOIN_SECONDS: float = 2.0
 const RETRY_SECONDS: float = 0.1
 const REPLY_SECONDS: float = 30.0
 const UNREACHABLE: int = 0
@@ -110,7 +112,7 @@ func _join() -> Dictionary:
 	_base = "http://%s/v1" % endpoint["address"]
 	var hello: String = JSON.stringify({"secret": endpoint["secret"], "version": API_VERSION})
 	var headers: PackedStringArray = ["Content-Type: application/json"]
-	var reply: Dictionary = await _send(HTTPClient.METHOD_POST, "/session", headers, hello)
+	var reply: Dictionary = await _send(HTTPClient.METHOD_POST, "/session", headers, hello, JOIN_SECONDS)
 	if reply["status"] != 200:
 		return reply
 	_token = reply["body"]["token"]
@@ -158,9 +160,10 @@ func _headers() -> PackedStringArray:
 
 
 func _send(
-	method: HTTPClient.Method, path: String, headers: PackedStringArray, body: String = ""
+	method: HTTPClient.Method, path: String, headers: PackedStringArray, body: String = "",
+	seconds: float = REPLY_SECONDS
 ) -> Dictionary:
-	var answer: Array = await _raw(method, path, headers, body)
+	var answer: Array = await _raw(method, path, headers, body, seconds)
 	if answer.is_empty():
 		return {"status": UNREACHABLE, "body": null}
 	var bytes: PackedByteArray = answer[3]
@@ -177,10 +180,11 @@ static func _parse(bytes: PackedByteArray, reply: Dictionary) -> void:
 
 
 func _raw(
-	method: HTTPClient.Method, path: String, headers: PackedStringArray, body: String = ""
+	method: HTTPClient.Method, path: String, headers: PackedStringArray, body: String = "",
+	seconds: float = REPLY_SECONDS
 ) -> Array:
 	var request: HTTPRequest = HTTPRequest.new()
-	request.timeout = REPLY_SECONDS
+	request.timeout = seconds
 	# Otherwise it takes one step in each frame, and a page of the library takes many. The app cannot
 	# close before a thread is done, so the one that waits for news has none.
 	request.use_threads = not path.begins_with("/events")

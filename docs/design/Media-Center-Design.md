@@ -441,7 +441,7 @@ As built, `media-core` listens to Zaparoo on this computer. A tag can be paired 
 
 As built, the volume is told apart by the serial number of its file system on Windows and by its UUID on Linux. A cartridge holds a GOG game or a folder with a program, at the top of the drive or in a folder called `Games`. Approving one writes `cartridge.json` and records its digest, the program's digest and how the program is started. All of these are checked when the drive is connected and again right before a start. Files are not read while a drive just stays connected, so that it can go to sleep.
 
-**Disc backup workflow.** Use a supported external adapter such as MakeMKV for media the owner is authorized to back up. Probe capabilities for full-disc backup and title export separately. If only one works, explain the difference. Never silently convert a requested full backup into one title. Use an explicit owner confirmation identifying drive, content, format, destination and estimated space. Enforce one job per drive and one reserved destination. This design contains no decryption or access-control bypass logic.
+**Disc backup workflow.** Use a supported external adapter such as MakeMKV for media the owner is authorized to back up. Probe capabilities for full-disc backup and title export separately. If only one works, explain the difference. Never silently convert a requested full backup into one title. Use an explicit owner confirmation identifying drive, content, format, destination and estimated space. Enforce one job per drive and one reserved destination. This design contains no decryption or access-control bypass logic. The owner decided that a copy is saved without copy protection, which MakeMKV removes with its own `backup --decrypt`.
 
 | Job state | Persisted decision and next step |
 |---|---|
@@ -486,6 +486,8 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `POST /v1/quit` | Secret, because setup asks for it | The TV app and the service close. Answers `BUSY` while a disc is being saved. |
 | `GET /v1/bootstrap` | None | Active profile, library generation, session epoch, event cursor, and the place that the game being played was started from. |
 | `GET /v1/capabilities` | None | The system, and the status of each thing the app can do with the reason when it does not work. |
+| `GET /v1/choices` | None | The players for films that are there, the chosen one, and whether the TV app opens at sign-in. |
+| `PUT /v1/choices` | Any of `player`, `opensAtSignIn` | Changes what it names. `NOT_THERE` when this computer does not have it. |
 | `GET /v1/diagnostics` | None | Counters since the service started: starts, failures, taps, slow answers and problems. No titles, tags or paths. |
 | `GET /v1/library` | Optional kind, provider, available, query, opaque cursor, limit 1–5,000 | Stable page of WorkCards, generation and next cursor or null. |
 | `GET /v1/works/{id}` | Work ID | Metadata, source summaries, current availability, artwork IDs and optional history summary. |
@@ -920,7 +922,7 @@ Then the trace meets native frame, query and switch targets and identifies all d
 
 ### Suggested first engineering tickets
 
-MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through MC-16 complete M2. MC-17 through MC-24 complete M3. MC-25 through MC-30 complete M4. MC-31 through MC-35 complete M5. Each ticket is one reviewable change.
+MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through MC-16 complete M2. MC-17 through MC-24 complete M3. MC-25 through MC-30 complete M4. MC-31 through MC-35 complete M5. MC-36 through MC-40 build what the owner decided afterwards. Each ticket is one reviewable change.
 
 | Ticket | Depends on | Deliverable |
 |---|---|---|
@@ -971,6 +973,16 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | MC-34 | MC-30 | Keep a small local log without names or paths, show its counters in Settings, and add a screen that shows what the remote and the reader send while nothing can start. Interrupt every write at least 20 times (NFR-9). |
 | MC-35 | MC-32 to MC-34 | Run the complete suite on release builds and list which systems and devices were really tried. |
 
+**MC-36 to MC-40** come from the owner's answers on December 28, 2026:
+
+| Ticket | Depends on | Deliverable |
+|---|---|---|
+| MC-36 | MC-32 | Let Settings open the TV app at sign-in. Off after a new installation, and kept by an upgrade. |
+| MC-37 | MC-25 | Offer PowerDVD in Settings where it is installed, and `player.json` where it exists. The computer's own player is the default. |
+| MC-38 | MC-26 | Look up covers at The Movie Database for films without one, with the owner's own key. Apply only one exact match (EC-8), keep the key out of logs and addresses in errors, and fetch a cover again before six months are over. |
+| MC-39 | MC-31 | Put the licenses of Godot, Rust and every library into the package. |
+| MC-40 | MC-29 | Save a whole disc without its copy protection. MakeMKV does that step, so Media Center holds no code or keys for it (OS-4). |
+
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 
 **M2 status, December 2026.** MC-10 to MC-16 are built. `godot/tests/run_routes.gd` follows every way through both themes, on all eleven sample libraries and at both TV sizes, with the arrows, OK and Back. Play starts the same games in both themes. The themes have no modal of their own, so the "no focus escapes a modal" part of AC-8 waits for the host's sheets in M3. `godot/tests/run_contrast.gd` measures each text against the pixels behind it. The lowest it found is 4.53 to 1. Text is always light, so a theme's light surface color is darkened until text on it is readable. The round trip in AC-13 runs with a scripted AI client and a scripted designer. The installer and the history library are tested on their own, and the TV app reaches them in M3. A person still has to build the screens by hand, and a real AI model has to try the same.
@@ -978,6 +990,8 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 **M4 status, December 2026.** MC-25 to MC-30 are built. Drives, discs, MakeMKV and Zaparoo were stand-ins in all tests, so the trials with real hardware are listed in [Questions](../questions.md).
 
 **M5 status, December 2026.** MC-31 to MC-35 are built. The complete suite also runs on release builds, and [What was really tried](../tested.md) lists the systems and devices. A test ends the programs 20 times in the middle of each kind of write: the library, a publication, a launch, a theme, a project, an upgrade, a cartridge and a saved disc (NFR-9). `media-center-measure` runs the protocols of NFR-1 to NFR-5 on a finished build. No run on a computer with a graphics card exists yet, so AC-28 and AC-29 are open, see [Measurements](../measurements.md).
+
+MC-36 to MC-40 are built. PowerDVD and The Movie Database were stand-ins in the tests.
 
 ### Qualification and open decisions
 

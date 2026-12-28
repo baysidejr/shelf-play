@@ -25,18 +25,26 @@ printf '\x1A\x45\xDF\xA3' >"$room/films/Harbor Lights.mkv"
 
 # A copy without this repository around it.
 cp -R dist/media-center-*/ "$room/unpacked"
+for name in godot.txt rust.txt rust-standard-library.html; do
+  [[ -s "$room/unpacked/licenses/$name" ]] || fail "The licenses in $name are missing"
+done
 setup=("$room/unpacked/media-center-setup$exe" --programs "$room/programs" --data "$room/library")
 "${setup[@]}"
 installed=("$room"/programs/versions/*/)
 installed="${installed[0]%/}"
 
 echo "The TV app starts its own service, and shows the film"
+# A service that was cut off leaves its address behind.
+printf '{"address": "127.0.0.1:9", "secret": "gone"}' >"$room/library/core.endpoint.json"
 "$installed/media-center$exe" --headless -- --data="$room/library" >"$room/tv.log" 2>&1 &
-for _ in {1..300}; do
-  [[ -f "$room/library/core.endpoint.json" ]] && break
+has_service() {
+  [[ -f "$room/library/core.endpoint.json" ]] && ! grep --quiet '"gone"' "$room/library/core.endpoint.json"
+}
+for _ in {1..200}; do
+  has_service && break
   sleep 0.1
 done
-[[ -f "$room/library/core.endpoint.json" ]] || { cat "$room/tv.log"; fail "The service did not start"; }
+has_service || { cat "$room/tv.log"; fail "The service did not start"; }
 sleep 3
 if grep -q "SCRIPT ERROR\|could not start" "$room/tv.log"; then
   cat "$room/tv.log"

@@ -33,6 +33,7 @@ var sheet: Sheet
 var cartridges: CartridgeSheets = CartridgeSheets.new(self)
 var discs: DiscSheets = DiscSheets.new(self)
 var tags: TagSheets = TagSheets.new(self)
+var choices: ChoiceRows = ChoiceRows.new(self)
 
 var _view: MediaThemeView
 ## The launch that this app made way for.
@@ -454,6 +455,10 @@ func _settings() -> void:
 		for row: String in about_tags:
 			rows.append(row)
 			acts.append(about_tags[row])
+	var about_this_computer: Dictionary[String, Callable] = await choices.rows()
+	for row: String in about_this_computer:
+		rows.append(row)
+		acts.append(about_this_computer[row])
 	rows.append("Show hidden titles")
 	acts.append(_choose_hidden)
 	rows.append("What works on this computer")
@@ -462,6 +467,8 @@ func _settings() -> void:
 	acts.append(_try_devices)
 	rows.append("How it runs")
 	acts.append(_show_counters)
+	rows.append("About Media Center")
+	acts.append(_show_about)
 	rows.append("Close")
 	var inbox: String = "To add a theme or a game's history, put its file in %s"
 	var choice: int = await ask("Settings", inbox % client.data.path_join("inbox"), rows)
@@ -551,6 +558,10 @@ func _show_counters() -> void:
 	await ask("How it runs", "\n\n".join(parts), ["Close"])
 
 
+func _show_about() -> void:
+	await _show_sheet(AboutSheet.new())
+
+
 func _choose_theme(wanted: Dictionary) -> void:
 	wanted["avoidRepeat"] = true
 	var reply: Dictionary = await client.write("/appearance", wanted, "", HTTPClient.METHOD_PUT)
@@ -587,7 +598,7 @@ static func _why_not(title: String, code: String) -> String:
 		"NOT_SUPPORTED":
 			return "%s does not say how it starts. Start it from its store." % title
 		"NO_PLAYER":
-			return "No player opens %s. Choose one in player.json." % title
+			return "No player opens %s. Settings says what works here, and why the rest doesn't." % title
 		"NO_DISC":
 			return "Put in the disc with %s first." % title
 		"NO_STEAM":

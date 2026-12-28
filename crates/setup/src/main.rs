@@ -14,12 +14,15 @@ Without <what>, this installs the build in its own folder, or upgrades to it.
   --back             Go back to the version before, with the library from then if it has to
   --at-sign-in       Start the background service with the computer, for tags and the green button
   --not-at-sign-in   Don't
+  --tv-at-sign-in    Open the TV app with the computer
+  --no-tv-at-sign-in Don't
   --remove           Remove the programs, and keep the library, themes and settings";
 
 enum What {
     Install,
     Back,
     AtSignIn(bool),
+    TvAtSignIn(bool),
     Remove,
     /// Asked by a newer version that is being left.
     Restore(PathBuf),
@@ -44,6 +47,8 @@ fn read(mut arguments: impl Iterator<Item = OsString>) -> Option<Asked> {
             "--back" => asked.what = What::Back,
             "--at-sign-in" => asked.what = What::AtSignIn(true),
             "--not-at-sign-in" => asked.what = What::AtSignIn(false),
+            "--tv-at-sign-in" => asked.what = What::TvAtSignIn(true),
+            "--no-tv-at-sign-in" => asked.what = What::TvAtSignIn(false),
             "--remove" => asked.what = What::Remove,
             "--restore" => asked.what = What::Restore(arguments.next()?.into()),
             _ => return None,
@@ -105,6 +110,11 @@ async fn work(asked: Asked) -> Result<String> {
             setup.at_sign_in(on)?;
             let does = if on { "starts" } else { "doesn't start" };
             format!("The background service {does} with the computer from now on.")
+        }
+        What::TvAtSignIn(on) => {
+            setup.tv_at_sign_in(on)?;
+            let does = if on { "opens" } else { "doesn't open" };
+            format!("Media Center {does} with the computer from now on.")
         }
         What::Remove => {
             setup.remove().await?;

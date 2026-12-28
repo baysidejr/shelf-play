@@ -87,6 +87,7 @@ async fn fill(data: &Path) {
     let tool = json!({"program": std::env::current_exe().unwrap(), "arguments":
         ["--exact", "plays_makemkv", "--ignored", "--nocapture", "--"]});
     fs::write(data.join("backup.json"), tool.to_string()).unwrap();
+    fs::write(data.join("player.json"), r#"{"program": "a player"}"#).unwrap();
 
     let mut library = Library::open(data).await.unwrap();
     let steel = "INSERT INTO works (id, kind, title, sort_title)

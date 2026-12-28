@@ -54,6 +54,7 @@ async fn serve(data: &Path, home: bool) -> Result<Option<()>, Failure> {
         drives: drives.clone(),
         show_tv: home,
         home_button: true,
+        ..Options::default()
     };
     if !home {
         return run(data, ThisComputer::new(data, drives.clone()), options).await;

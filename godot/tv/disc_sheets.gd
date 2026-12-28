@@ -132,7 +132,7 @@ func _save(drive: Dictionary) -> void:
 			else "It needs about %s." % _size(plan["bytes"])]
 		+ "has to stay in. Save only discs that you may copy.")
 	if mode == 1:
-		text += " A disc with copy protection keeps it, so not every player opens the copy."
+		text += " MakeMKV takes the copy protection away, so that other players can open the copy."
 	if await _host.ask("Save %s?" % plan["title"], text, ["Not now", "Save it"]) != 1:
 		return
 	var key: String = "%d-%d" % [Time.get_unix_time_from_system() * 1000.0, _numbers.randi()]

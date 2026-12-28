@@ -2,6 +2,7 @@
 
 mod appearance;
 mod capability;
+mod choice;
 mod device;
 mod fixture;
 mod job;
@@ -14,6 +15,7 @@ pub use appearance::{
     ActivatePackage, Appearance, AppearanceView, ShownTheme, ThemeMode, WaitingPackage,
 };
 pub use capability::{Capability, CapabilityReport, Diagnostics, Status};
+pub use choice::{ChoicesView, Choose, FilmPlayer};
 pub use device::{
     CartridgeSummary, DevicesView, DiscDriveView, DiscFilm, DiscKind, Drive, DriveGame,
     RegisterCartridge, TitleMatch,

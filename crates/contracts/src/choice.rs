@@ -1,0 +1,33 @@
+use serde::{Deserialize, Serialize};
+
+/// What films open in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FilmPlayer {
+    /// The program that this computer uses for each kind of file.
+    System,
+    PowerDvd,
+    /// The program that the owner named in `player.json`.
+    Own,
+}
+
+/// What the owner chose for this computer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChoicesView {
+    /// Whether the TV app opens when the owner signs in. `None` when it is not installed.
+    pub opens_at_sign_in: Option<bool>,
+    pub player: FilmPlayer,
+    /// The players that are there.
+    pub players: Vec<FilmPlayer>,
+}
+
+/// Changes what it names, and leaves the rest.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Choose {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opens_at_sign_in: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player: Option<FilmPlayer>,
+}

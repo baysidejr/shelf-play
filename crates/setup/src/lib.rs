@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 mod shortcuts;
 
-pub use shortcuts::{Shortcuts, System};
+pub use shortcuts::{Shortcuts, Start, System};
 
 /// How long a service gets to close its library.
 const CLOSING: Duration = Duration::from_secs(15);
@@ -74,6 +74,9 @@ struct Installed {
     current: Version,
     before: Option<Before>,
     at_sign_in: bool,
+    /// Older versions did not write this.
+    #[serde(default)]
+    tv_at_sign_in: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,17 +116,18 @@ impl<S: Shortcuts> Setup<S> {
                 self.stop().await?;
                 Installed {
                     before: Some(Before {
-                        version: known.current,
+                        version: known.current.clone(),
                         copy: library::copy_before_upgrade(&self.data).await?,
                     }),
                     current: version.clone(),
-                    at_sign_in: known.at_sign_in,
+                    ..known
                 }
             }
             None => Installed {
                 current: version.clone(),
                 before: None,
                 at_sign_in: false,
+                tv_at_sign_in: false,
             },
         };
         self.use_version(&state)?;
@@ -134,7 +138,7 @@ impl<S: Shortcuts> Setup<S> {
     /// Goes back to the version before. A library that the newer one changed goes back with it.
     pub async fn go_back(&self) -> Result<PathBuf> {
         let known = self.installed()?.ok_or(SetupError::NotInstalled)?;
-        let before = known.before.ok_or(SetupError::NothingBefore)?;
+        let before = known.before.clone().ok_or(SetupError::NothingBefore)?;
         let folder = self.folder(&before.version);
         if !folder.is_dir() {
             return Err(SetupError::NothingBefore);
@@ -157,15 +161,23 @@ impl<S: Shortcuts> Setup<S> {
         self.use_version(&Installed {
             current: before.version,
             before: None,
-            at_sign_in: known.at_sign_in,
+            ..known
         })?;
         Ok(folder)
     }
 
-    /// Whether the background service starts with the computer.
+    /// Whether the background service starts with the computer. Without it, the TV app doesn't either.
     pub fn at_sign_in(&self, on: bool) -> Result<()> {
         let mut known = self.installed()?.ok_or(SetupError::NotInstalled)?;
         known.at_sign_in = on;
+        known.tv_at_sign_in &= on;
+        self.use_version(&known)
+    }
+
+    /// Whether the TV app opens with the computer. Turning that off leaves the service as it was.
+    pub fn tv_at_sign_in(&self, on: bool) -> Result<()> {
+        let mut known = self.installed()?.ok_or(SetupError::NotInstalled)?;
+        known.tv_at_sign_in = on;
         self.use_version(&known)
     }
 
@@ -198,9 +210,13 @@ impl<S: Shortcuts> Setup<S> {
         fs::write(&draft, serde_json::to_vec_pretty(state)?)?;
         fs::rename(draft, self.programs.join("installed.json"))?;
         media_core::tell_tv_app(&self.data, &folder.join(program("media-center")))?;
-        let service = state.at_sign_in.then(|| folder.join(program("media-core")));
+        let service = folder.join(program("media-core"));
+        let start = (state.at_sign_in || state.tv_at_sign_in).then_some(Start {
+            service: &service,
+            opens_tv: state.tv_at_sign_in,
+        });
         self.shortcuts
-            .point_to(&folder.join(program("media-center")), service.as_deref())?;
+            .point_to(&folder.join(program("media-center")), start)?;
         Ok(())
     }
 

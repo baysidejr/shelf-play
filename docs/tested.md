@@ -10,7 +10,7 @@ so that nobody takes a stand-in for the real thing.
 | Linux (Ubuntu 24.04) in the cloud, without a graphics card | All checks, also on release builds. The finished build was installed, used, measured and removed. Pictures were drawn by the processor. |
 | Windows Server 2025 in CI | All checks except those that draw pictures, also on release builds. The finished build was installed, used and removed. |
 | macOS 15 in CI | All checks except those that draw pictures. Nobody has built a package for it or opened it on a Mac. |
-| Your everyday Windows PC with a 4K screen | Theme Studio and the TV app opened from the repository on December 28, and listed the 9 Steam and 3 GOG games that are installed. No game was started, and no finished build was installed. |
+| Your everyday Windows PC with a 4K screen | Theme Studio and the TV app opened from the repository on December 28, and listed the 9 Steam and 3 GOG games that are installed. The finished build was installed and opened there on the same day. No game was started yet. |
 | The living-room PC | Nothing yet. |
 
 ## Devices and other programs
@@ -24,7 +24,8 @@ so that nobody takes a stand-in for the real thing.
 | MakeMKV | A small program that prints what the MakeMKV documentation describes |
 | NFC reader and Zaparoo | A small server that sends what the Zaparoo documentation describes |
 | Games, Steam and GOG Galaxy | Sample programs. The pictures and lists of installed games were compared with the real folders on your PC. |
-| Film player | A sample program |
+| Film player, and PowerDVD | A sample program |
+| The Movie Database | A small server that answers as its documentation describes |
 | An AI that designs a theme | Scripted clients |
 
 What is left for a person is in [Questions](questions.md).

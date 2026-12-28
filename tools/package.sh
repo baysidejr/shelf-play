@@ -60,7 +60,11 @@ cp -R themes fixtures stories "$folder/"
 rm -r "$folder/fixtures/conformance" "$folder/fixtures/mcp"
 cp LICENSE "$folder/"
 cp docs/using.md docs/build-home.md "$folder/docs/"
-"$godot" --headless --path godot --script res://tools/licenses.gd -- "$PWD/$folder/GODOT-LICENSES.txt"
+# What the programs contain, with its licenses.
+mkdir "$folder/licenses"
+"$godot" --headless --path godot --script res://tools/licenses.gd -- "$PWD/$folder/licenses/godot.txt"
+cargo run --release --locked -p licenses -- "$folder/licenses/rust.txt"
+cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$folder/licenses/rust-standard-library.html"
 
 if command -v zip >/dev/null; then
   (cd dist && zip -q -r "$name.zip" "$name")

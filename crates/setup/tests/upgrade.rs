@@ -7,18 +7,19 @@ use std::sync::{Arc, Mutex};
 use broker::{Launcher, Started};
 use library::{Installed, Library};
 use media_core::{Drives, Options, endpoint_file, is_running, run};
-use setup::{Setup, SetupError, Shortcuts, Version};
+use setup::{Setup, SetupError, Shortcuts, Start, Version};
 
-/// The TV app, and the service if it starts with the computer.
-type Target = (PathBuf, Option<PathBuf>);
+/// The TV app, and the service if it starts with the computer. Then the service may open the TV app.
+type Target = (PathBuf, Option<(PathBuf, bool)>);
 
 /// Remembers where everything points to.
 #[derive(Clone, Default)]
 struct Notes(Arc<Mutex<Option<Target>>>);
 
 impl Shortcuts for Notes {
-    fn point_to(&self, app: &Path, service: Option<&Path>) -> std::io::Result<()> {
-        *self.0.lock().unwrap() = Some((app.into(), service.map(Path::to_owned)));
+    fn point_to(&self, app: &Path, start: Option<Start>) -> std::io::Result<()> {
+        let start = start.map(|start| (start.service.into(), start.opens_tv));
+        *self.0.lock().unwrap() = Some((app.into(), start));
         Ok(())
     }
 
@@ -84,11 +85,21 @@ impl Room {
             .unwrap()
     }
 
+    /// Whether the TV app opens with the computer.
+    fn opens_tv(&self) -> bool {
+        let shown = self.setup.shortcuts.0.lock().unwrap().clone();
+        shown.unwrap().1.is_some_and(|(_, opens_tv)| opens_tv)
+    }
+
     /// The version that the shortcuts point to, and whether it starts with the computer.
     fn shown(&self) -> (String, bool) {
         let (app, service) = self.setup.shortcuts.0.lock().unwrap().clone().unwrap();
         let folder = app.parent().unwrap();
-        assert!(service.iter().all(|service| service.starts_with(folder)));
+        assert!(
+            service
+                .iter()
+                .all(|(service, _)| service.starts_with(folder))
+        );
         let name = fs::read_to_string(folder.join("themes/stadia.theme.json")).unwrap();
         assert_eq!(folder.file_name().unwrap(), name.as_str());
         (name, service.is_some())
@@ -168,6 +179,38 @@ async fn a_version_with_the_same_library_keeps_what_happened_since() {
     setup.remove().await.unwrap();
     assert!(setup.shortcuts.0.lock().unwrap().is_none());
     assert_eq!(room.notes().await.len(), 3, "the library stays");
+}
+
+#[tokio::test]
+async fn the_tv_app_opens_at_sign_in_only_when_somebody_wants_that() {
+    let room = Room::new("sign-in");
+    let setup = &room.setup;
+    let refused = setup.tv_at_sign_in(true);
+    assert!(matches!(refused, Err(SetupError::NotInstalled)));
+    let (one, first) = room.build("one", library::VERSION);
+    setup.install(&one, &first).await.unwrap();
+    assert_eq!(room.shown(), ("one".into(), false));
+
+    setup.tv_at_sign_in(true).unwrap();
+    assert!(room.opens_tv());
+    let (two, second) = room.build("two", library::VERSION);
+    setup.install(&two, &second).await.unwrap();
+    assert_eq!(room.shown(), ("two".into(), true));
+    assert!(room.opens_tv(), "an upgrade keeps the choice");
+    setup.go_back().await.unwrap();
+    assert!(room.opens_tv());
+    setup.tv_at_sign_in(false).unwrap();
+    assert_eq!(room.shown(), ("one".into(), false));
+
+    // The green button and the tags work without the TV app.
+    setup.at_sign_in(true).unwrap();
+    setup.tv_at_sign_in(true).unwrap();
+    setup.tv_at_sign_in(false).unwrap();
+    assert_eq!(room.shown(), ("one".into(), true));
+    assert!(!room.opens_tv());
+    setup.tv_at_sign_in(true).unwrap();
+    setup.at_sign_in(false).unwrap();
+    assert_eq!(room.shown(), ("one".into(), false));
 }
 
 #[tokio::test(flavor = "multi_thread")]

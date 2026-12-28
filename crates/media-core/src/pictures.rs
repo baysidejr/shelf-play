@@ -6,9 +6,10 @@ use std::time::SystemTime;
 
 use domain::{Found, Pictures};
 use library::{Library, LibraryError, Shown};
-use local_games::Clients;
+use local_games::{Clients, Contents};
 use tokio::sync::Mutex;
 
+use crate::covers::Missing;
 use crate::roots::Root;
 
 /// Small enough that a button press never waits long, and large enough that the shelves are not read again
@@ -20,6 +21,7 @@ const AT_ONCE: usize = 20;
 pub struct PictureFinder {
     clients: Clients,
     seen: HashMap<PathBuf, (SystemTime, u64)>,
+    missing: Vec<Missing>,
 }
 
 impl PictureFinder {
@@ -27,7 +29,13 @@ impl PictureFinder {
         Self {
             clients,
             seen: HashMap::new(),
+            missing: Vec::new(),
         }
+    }
+
+    /// The films without a cover that were found since the last call.
+    pub fn missing(&mut self) -> Vec<Missing> {
+        std::mem::take(&mut self.missing)
     }
 
     pub async fn look(
@@ -37,8 +45,17 @@ impl PictureFinder {
         found: Vec<Found>,
     ) -> Result<(), LibraryError> {
         let (clients, root) = (self.clients.clone(), root.clone());
-        let pictures = tokio::task::spawn_blocking(move || {
+        let are_films = root.contents == Contents::Movies;
+        let (pictures, missing) = tokio::task::spawn_blocking(move || {
             let pictures = clients.pictures(&root.path, &root.contents, &found);
+            let missing = found.iter().zip(&pictures);
+            let missing = missing.filter(|(_, pictures)| are_films && pictures.cover.is_none());
+            let missing = missing.map(|(copy, pictures)| Missing {
+                external_id: root.external_id(copy),
+                title: copy.title.clone(),
+                has_backdrop: pictures.backdrop.is_some(),
+            });
+            let missing: Vec<_> = missing.collect();
             let shown = found
                 .into_iter()
                 .zip(pictures)
@@ -47,10 +64,11 @@ impl PictureFinder {
                     provider: copy.provider,
                     external_id: root.external_id(&copy),
                 });
-            shown.collect::<Vec<_>>()
+            (shown.collect::<Vec<_>>(), missing)
         })
         .await
         .map_err(std::io::Error::other)?;
+        self.missing.extend(missing);
         let new: Vec<Shown> = pictures
             .into_iter()
             .map(|mut shown| {
