@@ -1,5 +1,6 @@
-//! `media-core --data <directory>` runs the service. With `--home` at the end it brings up the TV app
-//! too, through the service that runs already if there is one.
+//! `media-core [--data <directory>]` runs the service. With `--home` at the end it brings up the TV app
+//! too, through the service that runs already if there is one. Without a directory it uses the one
+//! that a finished build has for each user.
 
 // Otherwise Windows opens a console window with it at every sign-in.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -8,24 +9,26 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use media_core::{Drives, Failure, Options, ThisComputer, ask_home, put_in_front, run};
+use media_core::{Drives, Failure, Options, ThisComputer, ask_home, put_in_front, run, usual_data};
 
 const TRIES: u32 = 100;
 const PAUSE: Duration = Duration::from_millis(100);
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let mut arguments = std::env::args_os().skip(1);
-    let given = [(); 4].map(|()| arguments.next());
-    let (data, home) = match given {
-        [Some(name), Some(data), None, _] if name == "--data" => (PathBuf::from(data), false),
-        [Some(name), Some(data), Some(home), None] if name == "--data" && home == "--home" => {
-            (PathBuf::from(data), true)
-        }
-        _ => {
-            eprintln!("Usage: media-core --data <directory> [--home]");
-            return ExitCode::from(2);
-        }
+    let mut arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    let home = arguments.last().is_some_and(|last| last == "--home");
+    if home {
+        arguments.pop();
+    }
+    let data = match arguments.as_slice() {
+        [] => usual_data(),
+        [name, data] if name == "--data" => Some(PathBuf::from(data)),
+        _ => None,
+    };
+    let Some(data) = data else {
+        eprintln!("Usage: media-core [--data <directory>] [--home]");
+        return ExitCode::from(2);
     };
     let result = tokio::select! {
         result = serve(&data, home) => result,

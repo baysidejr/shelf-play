@@ -1,11 +1,15 @@
 extends Control
 ## `tools/tv.sh` runs this with `--data=<directory>`, which shows the library of the service there.
 ##
-## Without it, this shows an example theme with sample data. Games are never started then: requests
-## appear on screen.
+## A finished build shows this user's library, and Theme Studio with `--studio`.
+## `studio-core` draws its previews with `--preview`.
+##
+## Without either, or with `--sample`, this shows an example theme with sample data. Games are never
+## started then: requests appear on screen.
 ## Choose another with `godot --path godot -- --theme=column --library=empty --reduced-motion`.
 ## `--package=<directory>` shows an installed theme instead.
 
+const STUDIO: String = "res://addons/theme_studio/studio.tscn"
 const NOTICE_SECONDS: float = 3.0
 
 @onready var _view: MediaThemeView = %ThemeView
@@ -18,7 +22,16 @@ var live: LiveHost
 
 func _ready() -> void:
 	var options: Dictionary[String, String] = _options()
-	if options.has("data"):
+	if options.has("preview"):
+		hide()
+		# Holds on to it while it waits for frames.
+		var worker: PreviewWorker = PreviewWorker.new(get_tree())
+		await worker.run(OS.get_cmdline_user_args().slice(1))
+	elif options.has("studio"):
+		get_tree().change_scene_to_file.call_deferred(STUDIO)
+	elif MediaFiles.is_packaged() and not options.has("sample") and not options.has("data"):
+		_show_library(OS.get_user_data_dir().path_join("library"))
+	elif options.has("data"):
 		_show_library(options["data"])
 	else:
 		_view.requested.connect(_show_request)
@@ -26,6 +39,8 @@ func _ready() -> void:
 
 
 func _show_library(data: String) -> void:
+	if MediaFiles.is_packaged() and DisplayServer.get_name() != "headless":
+		get_window().mode = Window.MODE_FULLSCREEN
 	live = LiveHost.new(_view)
 	add_child(live)
 	live.noticed.connect(_show_notice)
@@ -90,10 +105,10 @@ static func _options() -> Dictionary[String, String]:
 	return options
 
 
-## The samples live beside the Godot project, so this runs from a source checkout.
+## Reads a theme or sample that belongs to this app, or any other file.
 static func _read(path: String) -> Dictionary:
 	if path.is_relative_path():
-		path = ProjectSettings.globalize_path("res://").path_join("..").path_join(path)
+		path = MediaFiles.root().path_join(path)
 	if not FileAccess.file_exists(path):
 		return {}
 	var value: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))

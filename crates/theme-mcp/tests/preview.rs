@@ -17,6 +17,12 @@ fn sample(path: &str) -> Value {
     serde_json::from_str(&fs::read_to_string(root.join(path)).unwrap()).unwrap()
 }
 
+/// The program to test: the one in `THEME_MCP`, such as that of a finished build, or this build's.
+fn program() -> PathBuf {
+    let built = env!("CARGO_BIN_EXE_theme-mcp").into();
+    std::env::var_os("THEME_MCP").map_or(built, PathBuf::from)
+}
+
 /// A real client, connected to a new workspace. It checks every reply against the tool's schema.
 struct Client {
     directory: PathBuf,
@@ -30,7 +36,7 @@ impl Client {
         let directory =
             Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
         fs::create_dir_all(&directory).unwrap();
-        let mut command = Command::new(env!("CARGO_BIN_EXE_theme-mcp"));
+        let mut command = Command::new(program());
         command.arg("--workspace").arg(&directory);
         let transport = TokioChildProcess::new(command).unwrap();
         let session = ().serve(transport).await.unwrap();

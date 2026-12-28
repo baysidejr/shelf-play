@@ -23,7 +23,34 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/7-cartridges.sql"),
 ];
 
+/// The version of the library that this program makes.
+pub const VERSION: usize = STEPS.len();
+
 const FILE: &str = "library.db";
+
+/// The version of a library that nothing has open, or `None` without one.
+pub async fn version_of(root: &Path) -> Result<Option<usize>> {
+    if !root.join(FILE).exists() {
+        return Ok(None);
+    }
+    let mut db = connect(&root.join(FILE)).await?;
+    let version: i64 = sqlx::query_scalar("PRAGMA user_version")
+        .fetch_one(&mut db)
+        .await?;
+    db.close().await?;
+    Ok(usize::try_from(version).ok())
+}
+
+/// Copies a library that nothing has open, before another version of the app may change it.
+pub async fn copy_before_upgrade(root: &Path) -> Result<Option<PathBuf>> {
+    let Some(version) = version_of(root).await? else {
+        return Ok(None);
+    };
+    let mut db = connect(&root.join(FILE)).await?;
+    let copy = back_up(&mut db, root, version).await;
+    db.close().await?;
+    copy.map(Some)
+}
 
 pub(crate) async fn open(root: &Path) -> Result<SqliteConnection> {
     fs::create_dir_all(root.join("assets"))?;

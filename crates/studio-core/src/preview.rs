@@ -58,7 +58,13 @@ impl Previewer {
         job: &Value,
         picture: bool,
     ) -> Result<(Value, Vec<u8>), Box<dyn std::error::Error + Send + Sync>> {
-        let mut command = godot().ok_or("the Godot project was not found beside this program")?;
+        let (mut command, worker) = match packaged() {
+            Some(command) => (command, &["--", "--preview"][..]),
+            None => (
+                godot().ok_or("the Godot project was not found beside this program")?,
+                &["--script", "res://preview/worker.gd", "--"][..],
+            ),
+        };
         // Starting empty means that an old result is never taken for a new one.
         match tokio::fs::remove_dir_all(&self.directory).await {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
@@ -75,19 +81,17 @@ impl Previewer {
         } else {
             command.arg("--headless");
         }
-        command
-            .args(["--script", "res://preview/worker.gd", "--"])
-            .args([&input, &output]);
+        command.args(worker).args([&input, &output]);
         if picture {
             command.arg(&frame);
         }
-        let mut worker = command
+        let mut process = command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .kill_on_drop(true)
             .spawn()?;
-        let status = tokio::time::timeout(TIME_LIMIT, worker.wait()).await??;
+        let status = tokio::time::timeout(TIME_LIMIT, process.wait()).await??;
         if !status.success() {
             return Err(format!("the worker stopped with {status}").into());
         }
@@ -99,6 +103,15 @@ impl Previewer {
         };
         Ok((result, frame))
     }
+}
+
+/// The TV app of a finished build, which lies next to this program and brings its own Godot.
+fn packaged() -> Option<Command> {
+    let app = format!("media-center{}", std::env::consts::EXE_SUFFIX);
+    let app = std::env::current_exe().ok()?.with_file_name(app);
+    let mut command = Command::new(&app);
+    command.args(["--audio-driver", "Dummy"]);
+    app.is_file().then_some(command)
 }
 
 /// Runs the pinned Godot, or the one in `STUDIO_GODOT`, on the project in this checkout.

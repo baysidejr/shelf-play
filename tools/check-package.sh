@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Installs the folder that tools/package.sh made, uses it and removes it again.
+# On Windows this changes the start menu of the signed-in user, so it only runs on a CI runner there.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+fail() {
+  echo "$1" >&2
+  exit 1
+}
+
+room="$(mktemp -d)"
+trap 'rm -rf "$room" || true' EXIT
+exe=
+if command -v cygpath >/dev/null; then
+  [[ -n "${CI:-}" ]] || fail "This would change your start menu"
+  room="$(cygpath --mixed --absolute "$room")"
+  exe=.exe
+fi
+export HOME="$room/home" XDG_DATA_HOME="$room/share" XDG_CONFIG_HOME="$room/config"
+mkdir -p "$room/library"
+printf '[{"name": "films", "path": "%s", "contents": "movies"}]' "$room/films" >"$room/library/roots.json"
+mkdir -p "$room/films"
+printf '\x1A\x45\xDF\xA3' >"$room/films/Harbor Lights.mkv"
+
+# A copy without this repository around it.
+cp -R dist/media-center-*/ "$room/unpacked"
+setup=("$room/unpacked/media-center-setup$exe" --programs "$room/programs" --data "$room/library")
+"${setup[@]}"
+installed=("$room"/programs/versions/*/)
+installed="${installed[0]%/}"
+
+echo "The TV app starts its own service, and shows the film"
+"$installed/media-center$exe" --headless -- --data="$room/library" >"$room/tv.log" 2>&1 &
+for _ in {1..300}; do
+  [[ -f "$room/library/core.endpoint.json" ]] && break
+  sleep 0.1
+done
+[[ -f "$room/library/core.endpoint.json" ]] || { cat "$room/tv.log"; fail "The service did not start"; }
+sleep 3
+if grep -q "SCRIPT ERROR\|could not start" "$room/tv.log"; then
+  cat "$room/tv.log"
+  fail "The TV app has a problem"
+fi
+
+echo "Removing it closes both, and keeps the library"
+"${setup[@]}" --at-sign-in
+"${setup[@]}" --remove
+for _ in {1..100}; do
+  jobs -r | grep -q . || break
+  sleep 0.1
+done
+! jobs -r | grep -q . || fail "The TV app is still open"
+[[ -f "$room/library/library.db" ]] || fail "The library is gone"
+
+echo "Theme Studio's tools work without the repository"
+THEME_MCP="$room/unpacked/theme-mcp$exe" cargo test --release --locked -p theme-mcp --test preview -- --ignored

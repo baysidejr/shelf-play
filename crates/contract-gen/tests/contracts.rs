@@ -92,6 +92,10 @@ fn workspace_crates_depend_only_on_allowed_crates() {
         ),
         ("packaging", vec!["domain"]),
         (
+            "setup",
+            vec!["broker", "library", "media-core", "packaging"],
+        ),
+        (
             "studio-core",
             vec![
                 "contracts",

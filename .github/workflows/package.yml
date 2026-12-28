@@ -1,0 +1,49 @@
+name: Package
+
+# Builds what somebody would install, installs it and uses it. A pull request runs this only when it
+# carries the "package" label, because the release builds take a while.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    name: package-${{ matrix.os }}
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'package')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          cache-directories: .tools
+      - name: Build
+        run: tools/package.sh
+      - name: Install and use
+        run: |
+          if command -v xvfb-run >/dev/null; then
+            EXPECT_PICTURES=1 xvfb-run --auto-servernum tools/check-package.sh
+          else
+            tools/check-package.sh
+          fi

@@ -293,7 +293,7 @@ func _leave_and_stay() -> void:
 ## AC-7: the Home command finds this app, which knows how to be started again.
 func _come_home() -> void:
 	_notices.clear()
-	var program: String = StudioClient.find_program("media-core")
+	var program: String = MediaFiles.program("media-core")
 	_expect(OS.create_process(program, ["--data", _live.client.data, "--home"]) > 0, program)
 	await _notice("Welcome back")
 	var file: String = FileAccess.get_file_as_string(_live.client.data.path_join("tv.json"))
