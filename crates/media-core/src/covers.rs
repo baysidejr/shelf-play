@@ -1,5 +1,5 @@
 //! Covers of films from The Movie Database, for films without one on this computer. It asks only once the
-//! owner put a key of their own in `tmdb.txt`, and it sends nothing but the title and year of a film.
+//! owner put a key of their own in `keys.json`, and it sends nothing but the title and year of a film.
 //! See <https://developer.themoviedb.org/reference/search-movie>.
 
 use std::collections::BTreeMap;
@@ -17,10 +17,9 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
 use crate::Failure;
+use crate::keys;
 use crate::log::Log;
 
-/// Windows hides the end of a name, so a new text file can get a second one.
-const KEYS: [&str; 2] = ["tmdb.txt", "tmdb.txt.txt"];
 const ASKED: &str = "tmdb.json";
 const DAY: u64 = 24 * 60 * 60;
 /// They may be kept for six months at most.
@@ -88,11 +87,14 @@ impl Covers {
 
     /// Whether films get their covers, and what to do otherwise.
     pub fn status(&self) -> (Status, &'static str) {
-        match (key(&self.data), *self.last()) {
-            (Ok(Some(_)), Answer::Refused) => (
+        match (self.key(), *self.last()) {
+            (Err(_), _) => (
                 Status::NeedsSetup,
-                "The Movie Database refuses the key in tmdb.txt.",
+                "keys.json can't be read. Look for a missing comma or quote.",
             ),
+            (Ok(Some(_)), Answer::Refused) => {
+                (Status::NeedsSetup, "The Movie Database refuses your key.")
+            }
             (Ok(Some(_)), Answer::Silent) => (
                 Status::Unavailable,
                 "The Movie Database does not answer now.",
@@ -100,9 +102,13 @@ impl Covers {
             (Ok(Some(_)), _) => (Status::Available, ""),
             _ => (
                 Status::NeedsSetup,
-                "Put your own key for The Movie Database in tmdb.txt.",
+                "Put your own key for The Movie Database in keys.json.",
             ),
         }
+    }
+
+    fn key(&self) -> std::io::Result<Option<String>> {
+        keys::key(&self.data, "tmdb", "tmdb.txt")
     }
 
     fn last(&self) -> std::sync::MutexGuard<'_, Answer> {
@@ -123,7 +129,7 @@ impl Covers {
         library: &Mutex<Library>,
         films: &[Missing],
     ) -> Result<(), Failure> {
-        let Some(key) = key(&self.data)? else {
+        let Some(key) = self.key()? else {
             return Ok(());
         };
         let mut asked = self.asked()?;
@@ -232,22 +238,6 @@ impl Covers {
         fs::write(&draft, serde_json::to_vec(asked)?)?;
         Ok(fs::rename(draft, self.data.join(ASKED))?)
     }
-}
-
-/// `None` without a file, or while it is empty.
-fn key(data: &Path) -> std::io::Result<Option<String>> {
-    for name in KEYS {
-        match fs::read_to_string(data.join(name)) {
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
-            text => {
-                let text = text?;
-                // Some editors put a mark in front.
-                let key = text.trim_start_matches('\u{feff}').trim();
-                return Ok((!key.is_empty()).then(|| key.to_owned()));
-            }
-        }
-    }
-    Ok(None)
 }
 
 fn is_refused(error: &Failure) -> bool {
@@ -467,18 +457,6 @@ mod tests {
         assert_eq!(plain("Salt & Pepper"), plain("salt and pepper!"));
     }
 
-    #[test]
-    fn both_kinds_of_file_name_hold_the_key() {
-        let data = std::env::temp_dir().join(format!("shelf-play-key-{}", std::process::id()));
-        fs::create_dir_all(&data).unwrap();
-        assert_eq!(key(&data).unwrap(), None);
-        fs::write(data.join("tmdb.txt.txt"), "\u{feff}abc\r\n").unwrap();
-        assert_eq!(key(&data).unwrap(), Some("abc".into()));
-        fs::write(data.join("tmdb.txt"), " \n").unwrap();
-        assert_eq!(key(&data).unwrap(), None);
-        fs::remove_dir_all(data).unwrap();
-    }
-
     /// A stand-in for The Movie Database that knows one film. It notes what it is asked.
     async fn stand_in() -> (FilmSite, Arc<Quick<Vec<String>>>) {
         let heard = Arc::new(Quick::new(Vec::new()));
@@ -545,7 +523,7 @@ mod tests {
         assert!(covers.status().1.contains("refuses"));
         assert!(heard.lock().unwrap().is_empty());
 
-        fs::write(data.join("tmdb.txt"), "right\n").unwrap();
+        fs::write(data.join("keys.json"), r#"{"tmdb": "right"}"#).unwrap();
         look().await;
         assert_eq!(covers.status().0, Status::Available);
         let mut asked = heard.lock().unwrap().clone();
@@ -568,7 +546,7 @@ mod tests {
         look().await;
         assert_eq!(heard.lock().unwrap().len(), 2);
         // The long token goes into a header, and it is no part of the address.
-        fs::write(data.join("tmdb.txt"), "a.long.token").unwrap();
+        fs::write(data.join("keys.json"), r#"{"tmdb": "a.long.token"}"#).unwrap();
         fs::remove_file(data.join(ASKED)).unwrap();
         look().await;
         assert!(
