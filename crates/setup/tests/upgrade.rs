@@ -59,11 +59,9 @@ impl Room {
         fs::create_dir_all(folder.join("themes")).unwrap();
         fs::write(folder.join("themes/stadia.theme.json"), name).unwrap();
         let program = |name: &str| format!("{name}{}", std::env::consts::EXE_SUFFIX);
-        for part in ["media-center", "media-core"] {
+        for part in ["media-center", "media-core", "media-center-setup"] {
             fs::write(folder.join(program(part)), name).unwrap();
         }
-        let setup = program("media-center-setup");
-        fs::copy(env!("CARGO_BIN_EXE_media-center-setup"), folder.join(setup)).unwrap();
         let version = Version {
             name: name.into(),
             library,
@@ -138,6 +136,10 @@ async fn a_version_that_changed_the_library_gives_the_old_one_back() {
     assert_eq!(room.versions(), ["one", "two"]);
     room.note("after").await;
 
+    // The older version restores its library itself, so this has to be the real program.
+    let program = format!("media-center-setup{}", std::env::consts::EXE_SUFFIX);
+    let program = setup.programs.join("versions/one").join(program);
+    fs::copy(env!("CARGO_BIN_EXE_media-center-setup"), program).unwrap();
     setup.go_back().await.unwrap();
     assert_eq!(room.shown(), ("one".into(), true));
     assert_eq!(room.notes().await, ["before"]);
