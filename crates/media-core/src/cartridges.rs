@@ -494,7 +494,8 @@ mod tests {
         fn leave(self) {
             let folder = self.folder.clone();
             drop(self);
-            fs::remove_dir_all(folder).unwrap();
+            // Windows may still have the closed library open.
+            let _ = fs::remove_dir_all(folder);
         }
 
         async fn connect(&self, path: Option<&Path>) {
