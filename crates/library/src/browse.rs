@@ -277,6 +277,6 @@ fn card(row: &SqliteRow) -> Result<WorkCard> {
     })
 }
 
-fn provider(name: String) -> Result<Provider> {
+pub(crate) fn provider(name: String) -> Result<Provider> {
     Ok(serde_json::from_value(name.into())?)
 }

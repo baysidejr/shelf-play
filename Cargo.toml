@@ -10,11 +10,16 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+broker = { path = "crates/broker" }
 contracts = { path = "crates/contracts" }
 domain = { path = "crates/domain" }
 history-model = { path = "crates/history-model" }
+library = { path = "crates/library" }
+local-games = { path = "crates/local-games" }
+loopback = { path = "crates/loopback" }
 packaging = { path = "crates/packaging" }
 
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 jsonschema = { version = "0.68.0", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }

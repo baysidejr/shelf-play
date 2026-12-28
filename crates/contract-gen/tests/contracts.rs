@@ -63,6 +63,7 @@ fn sample_tool_calls_match_the_tool_schemas() {
 #[test]
 fn workspace_crates_depend_only_on_allowed_crates() {
     let allowed = BTreeMap::from([
+        ("broker", vec!["contracts", "domain", "library"]),
         ("contract-gen", vec!["contracts", "domain"]),
         ("contracts", vec!["domain"]),
         ("domain", vec![]),
@@ -73,6 +74,18 @@ fn workspace_crates_depend_only_on_allowed_crates() {
             vec!["contracts", "domain", "history-model", "packaging"],
         ),
         ("local-games", vec!["domain"]),
+        ("loopback", vec![]),
+        (
+            "media-core",
+            vec![
+                "broker",
+                "contracts",
+                "domain",
+                "library",
+                "local-games",
+                "loopback",
+            ],
+        ),
         ("packaging", vec!["domain"]),
         (
             "studio-core",
@@ -80,6 +93,7 @@ fn workspace_crates_depend_only_on_allowed_crates() {
                 "contracts",
                 "domain",
                 "history-model",
+                "loopback",
                 "packaging",
                 "theme-model",
             ],

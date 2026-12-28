@@ -15,13 +15,18 @@ use packaging::{Kind, PackageError};
 use serde_json::{Value, json};
 use sqlx::sqlite::SqliteConnection;
 use sqlx::{Connection, Row};
+use tokio::sync::watch;
 
 mod browse;
+mod events;
+mod launch;
 mod matches;
 mod scan;
 mod upgrade;
 
 pub use browse::{Cursor, Filter, Page};
+pub use events::Picture;
+pub use launch::{Installed, Origin, Refusal, Reserved, Settings};
 pub use matches::{Moved, Preference};
 pub use scan::{Outcome, Scan};
 
@@ -49,6 +54,8 @@ pub enum LibraryError {
         backup: PathBuf,
         cause: Box<LibraryError>,
     },
+    #[error("a launch cannot go from {0:?} to {1:?}")]
+    Transition(contracts::LaunchState, contracts::LaunchState),
     #[error("a game and a movie cannot be one title")]
     DifferentKinds,
     #[error("the title was joined to another one later. Undo that first")]
@@ -78,14 +85,23 @@ pub struct Reading {
 pub struct Library {
     root: PathBuf,
     db: SqliteConnection,
+    changed: watch::Sender<()>,
 }
 
 impl Library {
     /// Opens or creates the library in `root`, and upgrades one that an older app made.
     pub async fn open(root: &Path) -> Result<Self> {
+        let mut db = upgrade::open(root).await?;
+        let changed = watch::Sender::new(());
+        let sender = changed.clone();
+        db.lock_handle().await?.set_commit_hook(move || {
+            sender.send_replace(());
+            true
+        });
         Ok(Self {
             root: root.to_owned(),
-            db: upgrade::open(root).await?,
+            db,
+            changed,
         })
     }
 
@@ -405,19 +421,27 @@ async fn point_at(db: &mut SqliteConnection, history: &Id, revision: u32) -> Res
         .execute(&mut *db)
         .await?;
     let note = json!({ "entityId": history, "revision": revision });
-    announce(db, "history.changed", &note).await?;
+    announce(db, "history.changed", None, &note).await?;
     // Cards say whether their game has a history.
     scan::bump(db).await
 }
 
 /// Leaves a note, in the transaction of the change itself, for everything that shows it.
-async fn announce(db: &mut SqliteConnection, topic: &str, note: &Value) -> Result<()> {
-    sqlx::query("INSERT INTO outbox (topic, payload_json, created_ms) VALUES (?, ?, ?)")
-        .bind(topic)
-        .bind(note.to_string())
-        .bind(now())
-        .execute(db)
-        .await?;
+async fn announce(
+    db: &mut SqliteConnection,
+    topic: &str,
+    profile: Option<&str>,
+    note: &Value,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO outbox (topic, profile_id, payload_json, created_ms) VALUES (?, ?, ?, ?)",
+    )
+    .bind(topic)
+    .bind(profile)
+    .bind(note.to_string())
+    .bind(now())
+    .execute(db)
+    .await?;
     Ok(())
 }
 

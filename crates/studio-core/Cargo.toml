@@ -10,12 +10,12 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+axum.workspace = true
 base64 = "0.22"
 contracts.workspace = true
 domain.workspace = true
-getrandom = "0.4"
 history-model.workspace = true
+loopback.workspace = true
 packaging.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
 serde.workspace = true

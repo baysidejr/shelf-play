@@ -106,7 +106,11 @@ cases in `fixtures/conformance/navigation-cases.json`.
 | `crates/contracts` | What screens receive, and the fixtures that stand in for a real library |
 | `crates/packaging` | Reads and writes theme and history packages |
 | `crates/installer` | Installs themes, and goes back to the last one that worked |
-| `crates/library` | The library database, which holds published histories and reading progress so far |
+| `crates/library` | The library database: titles and copies, scans, histories, launches and events |
+| `crates/local-games` | Finds installed Steam and GOG games in the folders that the owner approved |
+| `crates/broker` | The one way to start a game, whatever asked for it |
+| `crates/media-core` | The service behind the TV app |
+| `crates/loopback` | The private connection that both services use |
 | `crates/history-model` | The rules for a game history |
 | `crates/theme-model` | Theme documents and their validation |
 | `crates/studio-core` | The authoring service that Theme Studio and AI clients edit projects through |

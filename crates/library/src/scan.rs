@@ -225,5 +225,11 @@ pub(crate) async fn bump(db: &mut SqliteConnection) -> Result<()> {
     )
     .fetch_one(&mut *db)
     .await?;
-    announce(db, "library.changed", &json!({ "revision": generation })).await
+    announce(
+        db,
+        "library.changed",
+        None,
+        &json!({ "revision": generation }),
+    )
+    .await
 }

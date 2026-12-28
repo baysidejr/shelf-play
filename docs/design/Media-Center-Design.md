@@ -461,19 +461,22 @@ This matrix is a qualification plan. Each operation reports `available`, `needs_
 
 ### Local runtime boundary
 
-Bind Axum to a random IPv4 loopback port, never all interfaces. The user session supervisor starts the shell with a per-session bootstrap capability using a private inherited channel or protected single-use file. Restrict discovery and token material to the current OS user. Exchange the capability through the local bootstrap adapter for a short-lived client credential. Rotate on process restart. Keep secrets out of URLs, logs, arguments, themes and fixtures. Check Host, authentication and method on every request, including event upgrades. Disallow browser origins and wildcard CORS. An authenticated process under a compromised OS account remains outside this protection.
+Bind Axum to a random IPv4 loopback port, never all interfaces. `media-core` writes the address and a random secret to `core.endpoint.json` in its data folder, readable only by the current OS user on Linux and macOS. The TV app trades the secret for a token with `POST /v1/session`, as Studio does with its own service. A token belongs to one profile and stops working after an hour without use. Both change on every start of the service. Keep secrets out of URLs, logs, arguments, themes and fixtures. Check Host, authentication and method on every request. Disallow browser origins and wildcard CORS. An authenticated process under a compromised OS account remains outside this protection.
 
-Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit sequence numbers across JSON. Return UTF-8 and a request ID. Reads are side-effect free. Commands use an `Idempotency-Key` scoped to caller and operation. Same key plus different arguments yields `409 KEY_REUSED`. The TV client derives its profile from the authenticated session. Never honor a theme's claim to be another profile or hardware origin. The trusted shell confirms destructive or disruptive actions.
+The folders that the owner approved are in `roots.json` in the same data folder. Each has a name, a path and what it holds: a Steam library, a folder of GOG games or one registered game. The library and the API know only the names.
+
+Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit sequence numbers across JSON. Return UTF-8. Reads are side-effect free. Commands use an `Idempotency-Key` scoped to caller and operation. Same key plus different arguments yields `409 KEY_REUSED`. The TV client derives its profile from the authenticated session. Never honor a theme's claim to be another profile or hardware origin. The trusted shell confirms destructive or disruptive actions.
 
 | Request | Required input | Successful result |
 |---|---|---|
-| `GET /v1/bootstrap` | Client contract version | Active profile, current theme, capability map, library generation, session epoch and event cursor. |
+| `POST /v1/session` | Secret and client contract version | Token, or `VERSION` when the TV app and service do not match. |
+| `GET /v1/bootstrap` | None | Active profile, current theme, capability map, library generation, session epoch and event cursor. |
 | `GET /v1/library` | Optional kind, provider, available, query, opaque cursor, limit 1–100 | Stable page of WorkCards, generation and next cursor or null. |
 | `GET /v1/works/{id}` | Work ID | Metadata, source summaries, current availability, artwork IDs and optional history summary. |
-| `GET /v1/works/{id}/history` | View `summary` or `full`, optional event ID | Ordered preview or full revision with position and last-read event. Null story is a successful empty state. |
+| `GET /v1/works/{id}/history` | Work ID | Active revision with highlights, full text, position and last-read event. Null is a successful empty state. |
 | `POST /v1/history/{id}/progress` | Revision and event ID | Last-read anchor, read count and total for active revision. |
 | `GET /v1/assets/{id}` | Variant `thumb`, `card`, `hero` or `original` | Authenticated local bytes with content type, size and cache validator. Bounded byte ranges for media. |
-| `POST /v1/launches` | LaunchRequest and idempotency key | 202 with receipt for accepted handoff. 409 contains typed choices when selection is needed. |
+| `POST /v1/launches` | LaunchRequest and idempotency key | 202 with receipt for accepted handoff. 409 contains typed choices when selection is needed, or what is being played. Naming that launch in `insteadOf` leaves it behind. |
 | `GET /v1/launches/{id}` | Receipt ID | Current state, reason, session certainty and restore target. |
 | `GET /v1/devices` | None | Current devices, capabilities and insertion generations. No raw tag values. |
 | `POST /v1/devices/{id}/actions` | Current generation, action `play`, `eject` or `backup`, optional confirmed plan ID | 202 with launch or job receipt. Drive locks and stale generation fail explicitly. |
@@ -482,7 +485,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `POST /v1/registrations` | Owner-approved pending device or tag handle, work ID and optional source ID | Binding receipt. Pairing occurs only in a local system sheet. |
 | `POST /v1/packages/activate` | Owner-approved staged import handle, digest, expected current version | New active theme or history revision, or validation report. Never accepts a path. |
 | `PUT /v1/appearance` | Profile-bound mode, pool, fixed theme, avoid-repeat and expected revision | Selected theme and persisted rotation settings. |
-| `GET /v1/events` | Authenticated WebSocket upgrade, then subscribe with epoch and afterSeq | Ordered scoped events or `resync_required`. |
+| `GET /v1/events` | Epoch and the last sequence number seen | Waits up to 20 seconds for ordered scoped events, or answers `resync_required`. |
 
 ```typescript
 type Id = string
@@ -510,6 +513,7 @@ interface LaunchRequest {
   editionId?: Id
   sourceId?: Id
   returnTo?: Anchor
+  insteadOf?: Id
 }
 interface LaunchReceipt {
   id: Id
@@ -521,9 +525,9 @@ interface LaunchReceipt {
 interface Problem {
   code: string
   message: string
-  requestId: Id
   retryable: boolean
-  choices?: { sourceId: Id, label: string, available: boolean }[]
+  choices?: { sourceId: Id, editionId: Id, provider: string, label: string, available: boolean }[]
+  playing?: LaunchReceipt
 }
 interface Change {
   epoch: string
@@ -557,9 +561,9 @@ interface Change {
 | Driver or provider unavailable | 503 `DEPENDENCY_UNAVAILABLE` | Preserve cached views. Retry a safe read with backoff, never replay a physical edge. |
 | Lost write acknowledgment | Timeout | Ask for receipt or retry with the identical key. Do not dispatch again on uncertainty. |
 
-A bootstrap snapshot and cursor are read in one transaction. Subscribe from that cursor. Store outbox entries in the same transaction as changes. Topics include `library.changed`, `device.changed`, `launch.changed`, `job.changed`, `history.changed` and `appearance.changed`. Sequence values increase across all profiles. Filtered gaps are legal. Deduplicate by epoch and sequence. Retain at most 10,000 events or 24 hours, whichever expires first. On a stale cursor, epoch mismatch or queue overflow, send resync and reload a snapshot. Notifications invalidate projections. They can never be replayed as launch commands.
+A bootstrap snapshot and cursor are read in one transaction. Subscribe from that cursor. Store outbox entries in the same transaction as changes. Topics include `library.changed`, `device.changed`, `launch.changed`, `job.changed`, `history.changed` and `appearance.changed`. Sequence values increase across all profiles. Filtered gaps are legal. Deduplicate by epoch and sequence. Retain at most 10,000 events or 24 hours, whichever expires first. On a stale cursor or epoch mismatch, send resync and reload a snapshot. Notifications invalidate projections. They can never be replayed as launch commands.
 
-Read pages with a keyset cursor over generation, filter signature, sort title and work ID. A changed generation returns a fresh-page instruction. Keep the selected work by ID. Batch and coalesce noncritical invalidations. Bound per-client queues to 256 events. A disconnected UI or slow viewer never blocks hardware ingestion.
+Read pages with a keyset cursor over generation, filter signature, sort title and work ID. A changed generation returns a fresh-page instruction. Keep the selected work by ID. Batch and coalesce noncritical invalidations. The outbox is the only queue, and one reply holds at most 256 events. A disconnected UI or slow viewer never blocks hardware ingestion.
 
 ## Data Models
 
@@ -860,7 +864,7 @@ Then the trace meets native frame, query and switch targets and identifies all d
 - EC-14: A user edits while AI runs the preview → Pin the preview to its immutable revision and display a newer-revision banner.
 - EC-15: A renderer is unavailable or its GPU budget is exhausted → Report the exact tier or preview failure and continue structural validation.
 - EC-16: SQLite is busy or storage becomes read-only → Bound retries. Surface degraded status and refuse unsafe writes, including unrecorded automatic launches.
-- EC-17: The local event client falls behind → Drop invalidations for that client, request resync and preserve backend responsiveness.
+- EC-17: The local event client falls behind → Its next request gets the events it missed, or `resync_required` when they are gone. Nothing waits for it.
 - EC-18: A saved theme is missing, incompatible or has no focusable initial state → Try the last known-good package then the built-in recovery surface.
 
 ## Delivery plan
