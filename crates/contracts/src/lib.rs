@@ -9,6 +9,7 @@ mod job;
 mod launch;
 mod projection;
 mod service;
+mod setup;
 mod store;
 mod tag;
 
@@ -30,6 +31,9 @@ pub use projection::{
 pub use service::{
     API_VERSION, Change, Changes, Hello, HistoryPage, HomeResult, Problem, Profile, Snapshot,
     WorkPage, WorkView,
+};
+pub use setup::{
+    AddFolder, FolderContents, FolderView, FoldersView, KeepKey, KeyName, KeyState, KeyView,
 };
 pub use store::{
     StoreCountry, StoreGame, StoreName, StoreOffer, StorePage, StorePrice, StoreSettings,

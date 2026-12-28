@@ -50,18 +50,20 @@ func follow(is_new: bool = false) -> void:
 
 
 ## Rows for Settings about the selected title.
-func rows(work: String) -> Dictionary[String, Callable]:
-	var found: Dictionary[String, Callable] = {}
+func rows(work: String) -> Array[SettingsRow]:
+	var found: Array[SettingsRow] = []
 	var reply: Dictionary = await _host.client.read("/tags")
 	if reply["status"] != 200:
 		return found
 	var title: String = _host.library.view.title_of(work)
 	var tags: Dictionary = reply["body"]
 	if tags["connected"]:
-		found["Pair a tag with %s" % title] = _pair.bind(work)
+		found.append(SettingsRow.new("Pair a tag with %s" % title, _pair.bind(work),
+			"Hold it to the reader, and it starts this title from then on"))
 	for one: Dictionary in tags["titles"]:
 		if one["workId"] == work:
-			found["Forget the tags of %s" % title] = _forget.bind(work)
+			found.append(SettingsRow.new("Forget the tags of %s" % title, _forget.bind(work),
+				"They start nothing any more"))
 	return found
 
 

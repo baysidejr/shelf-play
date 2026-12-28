@@ -17,8 +17,8 @@ media-center-setup --remove          # remove the programs, and keep the library
 ```
 
 The background service answers the green button of a Media Center remote and the tags on your cases, also while
-the TV app is closed. It opens no window by itself. On the living-room PC, choose **Open Media Center when this
-computer starts** in Settings. That also starts the service. Windows has to sign in by itself for this, and an
+the TV app is closed. It opens no window by itself. On the living-room PC, turn on **Open when this computer
+starts** in Settings, under **This computer**. That also starts the service. Windows has to sign in by itself for this, and an
 upgrade keeps the choice.
 
 Your library is in this folder:
@@ -32,6 +32,22 @@ Your library is in this folder:
 
 Arrows, OK and Back work as on any remote. On a keyboard, use the arrow keys, Enter and Escape. M opens Settings, and
 P plays the selected title. A controller works too, with its left stick or its direction pad.
+
+## Settings
+
+The left side has the pages, and the right side what you can choose on each. Back goes to the pages, and once more
+closes Settings.
+
+| Page | What is there |
+|---|---|
+| Look | The theme, how often it changes, larger text and less motion |
+| Games and films | Your folders, a search for new titles, and hidden titles |
+| This title | Hide the selected title, or pair a tag with it |
+| Timelines | The history of a game, from a file |
+| Film player | The player for films and discs, and where covers come from |
+| Online services | Your keys for The Movie Database and Claude, and whether they work |
+| Store | The country for prices, and signing out |
+| This computer | Opening at the start, what works here, and trying out the remote |
 
 ## Store
 
@@ -59,8 +75,11 @@ that Steam shows. On Linux, the window needs WebKitGTK: `sudo apt install libweb
 
 ## Games and films
 
-Name the folders with your games and films in `roots.json` in the library folder. They show up within ten minutes, or
-at once after a restart:
+Choose **Add a folder** in Settings, under **Games and films**, and go to the folder. Media Center sees by itself
+whether it has Steam games, GOG games or films. The folders of Steam and GOG on this computer are offered already.
+Their titles show up within a moment.
+
+The list is also in `roots.json` in the library folder. Changes there count within ten minutes:
 
 ```json
 [
@@ -74,8 +93,9 @@ Media Center only reads these folders. Covers and wide pictures come from the co
 on this computer, and from files next to a film such as `poster.jpg` and `fanart.jpg`.
 
 For films without a cover, Media Center can ask [The Movie Database](https://www.themoviedb.org). Get a free key in
-[your account settings there](https://www.themoviedb.org/settings/api), and put it into `keys.json` in the library
-folder:
+[your account settings there](https://www.themoviedb.org/settings/api), and enter it in Settings, under **Online services**. You can type
+or paste it there, and Media Center says whether it works. The keys are in `keys.json` in the library folder, which you
+can also edit:
 
 ```json
 {"tmdb": "your key"}
@@ -83,7 +103,7 @@ folder:
 
 Both the short key and the long token work. Media Center then sends the title and year of each of those films, and
 nothing else. It shows a cover only when exactly one film fits, so name the folder with the year:
-`Heat (1995)`. It asks again after a month when it found nothing. Empty the key to stop.
+`Heat (1995)`. It asks again after a month when it found nothing. Take the key away to stop.
 
 GOG games start directly, and Steam games start through Steam. Films open in the program that this computer uses for
 them. If PowerDVD is installed, Settings offers it too, also for discs and for folders with a copy of a whole disc.
@@ -94,7 +114,7 @@ To use another player for all of that, name it in `player.json`. Settings then o
 {"program": "C:/Program Files/VideoLAN/VLC/vlc.exe", "arguments": ["--fullscreen", "{film}"]}
 ```
 
-Settings hides the selected title, and brings hidden ones back.
+Settings hides the selected title under **This title**, and **Games and films** brings hidden ones back.
 
 ## Cartridges
 

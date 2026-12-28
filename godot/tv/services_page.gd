@@ -1,0 +1,85 @@
+class_name ServicesPage
+extends SettingsPage
+## Services on the internet that take a key of the owner's own. The service keeps the keys, and never
+## shows them.
+
+const STATES: Dictionary[String, String] = {
+	"missing": "Not set",
+	"kept": "Saved",
+	"works": "Works",
+	"refused": "Refused",
+	"silent": "No answer",
+}
+const SERVICES: Dictionary[String, Dictionary] = {
+	"tmdb": {
+		"label": "The Movie Database",
+		"hint": "Finds covers for films. The key is free.",
+		"where": "Get a free key at themoviedb.org, in your account's settings, under API.",
+	},
+	"anthropic": {
+		"label": "Claude",
+		"hint": "Writes timelines for your games. Anthropic charges you for each one.",
+		"where": "Get a key at platform.claude.com, under API keys.",
+	},
+}
+
+
+func rows(names: Array = SERVICES.keys()) -> Array[SettingsRow]:
+	var result: Array[SettingsRow] = []
+	var reply: Dictionary = await _host.client.read("/keys")
+	if reply["status"] != 200:
+		var answer: Dictionary = reply["body"] if reply["body"] is Dictionary else {}
+		result.append(SettingsRow.new("Your keys can't be read", Callable(),
+			str(answer.get("message", "Try again."))))
+		return result
+	for key: Dictionary in reply["body"]:
+		if key["name"] in names:
+			var service: Dictionary = SERVICES[key["name"]]
+			result.append(SettingsRow.new(str(service["label"]), _open.bind(key),
+				str(service["hint"]), STATES[key["state"]]))
+	return result
+
+
+func _open(key: Dictionary) -> void:
+	var service: Dictionary = SERVICES[key["name"]]
+	var path: String = "/keys/" + str(key["name"])
+	if key["state"] == "missing":
+		var ways: String = "%s\n\nYou can also put it in this file, and choose Settings again:\n%s" % [
+			service["where"], _host.client.data.path_join("keys.json")]
+		if await _host.ask("%s needs a key" % service["label"], ways, ["Enter your key", "Not now"]) == 0:
+			await _enter(service, path)
+		return
+	match await _host.ask(str(service["label"]), str(service["where"]),
+		["Check the key", "Enter another key", "Take the key away"]):
+		0:
+			_say(service, await _host.client.write(path + "/check", {}))
+		1:
+			await _enter(service, path)
+		2:
+			await _keep(service, path, "")
+
+
+func _enter(service: Dictionary, path: String) -> void:
+	var text: String = await _host.settings.ask_for_key("Your key for %s" % service["label"])
+	if not text.is_empty():
+		await _keep(service, path, text)
+
+
+func _keep(service: Dictionary, path: String, text: String) -> void:
+	_say(service, await _host.client.write(path, {"key": text}, "", HTTPClient.METHOD_PUT))
+
+
+func _say(service: Dictionary, reply: Dictionary) -> void:
+	if reply["status"] != 200:
+		_host.say_why(reply)
+		return
+	var label: String = service["label"]
+	match reply["body"]["state"]:
+		"missing":
+			_host.noticed.emit("There is no key for %s now." % label)
+		"works":
+			_host.noticed.emit("%s takes your key." % label)
+		"refused":
+			_host.noticed.emit("%s refuses this key. Look for a missing letter." % label)
+		_:
+			_host.noticed.emit("The key is saved. %s does not answer now." % label)

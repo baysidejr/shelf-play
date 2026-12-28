@@ -9,14 +9,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::extract::{Path as UrlPath, Query};
-use axum::http::header;
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::routing::get;
 use axum::{Json, Router};
 use broker::{Launcher, Started};
 use desktop::{Disc, DiscDrive, Volume};
 use futures_util::SinkExt;
 use library::{Installed, Library};
-use media_core::{Drives, Options, StoreSites, endpoint_file, run};
+use media_core::{ClaudeSite, Drives, FilmSite, Options, StoreSites, endpoint_file, run};
 use packaging::Kind;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -229,6 +229,35 @@ async fn plays_the_stores() -> StoreSites {
     }
 }
 
+/// The Movie Database and Claude on one address. Each takes one key.
+async fn plays_the_services() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let films = async |Query(query): Query<HashMap<String, String>>| {
+        let is_good = query.get("api_key").is_some_and(|key| key == "film-key");
+        if is_good {
+            StatusCode::OK
+        } else {
+            StatusCode::UNAUTHORIZED
+        }
+    };
+    let models = async |headers: HeaderMap| {
+        let is_good = headers
+            .get("x-api-key")
+            .is_some_and(|key| key == "claude-key");
+        if is_good {
+            StatusCode::OK
+        } else {
+            StatusCode::UNAUTHORIZED
+        }
+    };
+    let router = Router::new()
+        .route("/configuration", get(films))
+        .route("/v1/models", get(models));
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    address
+}
+
 /// Stands in for Zaparoo: says what the numbered files in a folder hold, as soon as they appear.
 async fn plays_zaparoo(listener: TcpListener, taps: PathBuf) {
     let (stream, _) = listener.accept().await.unwrap();
@@ -260,6 +289,7 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
     let zaparoo = tokio::spawn(plays_zaparoo(listener, data.join("taps")));
     let started = Recorder::default();
     let store_sites = plays_the_stores().await;
+    let services = plays_the_services().await;
     let arguments = ["--exact", "plays_a_store", "--ignored", "--"];
     let mut store_window = vec![std::env::current_exe().unwrap().into_os_string()];
     store_window.extend(arguments.map(Into::into));
@@ -289,6 +319,11 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
             let options = Options {
                 drives,
                 store_sites,
+                film_site: FilmSite {
+                    api: services.clone(),
+                    pictures: services.clone(),
+                },
+                claude_site: ClaudeSite(services),
                 store_window: Some(store_window),
                 ..Options::default()
             };

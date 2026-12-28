@@ -1,12 +1,14 @@
-//! The folders that the owner approved, in `roots.json`. Only this file holds their paths.
+//! The folders that the owner approved, in `roots.json`. Only this file holds their paths. Settings shows and
+//! changes them, and the owner can also edit the file.
 
 use std::collections::BTreeSet;
 use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
 
+use contracts::{AddFolder, FolderContents, FolderView, FoldersView};
 use domain::{Found, Provider};
 use library::{Library, LibraryError, Outcome};
-use local_games::{Contents, Seen, scan};
+use local_games::{Clients, Contents, Seen, scan, steam_libraries};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
@@ -51,6 +53,163 @@ pub fn read_roots(data: &Path) -> std::io::Result<Vec<Root>> {
     }
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum FolderError {
+    #[error("That folder is not there.")]
+    Gone,
+    #[error("That folder is in the list already.")]
+    Listed,
+    #[error("There are no games or films in that folder.")]
+    Nothing,
+    /// The owner's other folders are in it, so nothing may write over it.
+    #[error("roots.json can't be read. Look for a missing comma or quote.")]
+    Damaged,
+    #[error(transparent)]
+    Io(#[from] Error),
+}
+
+pub fn folders(data: &Path) -> Result<FoldersView, FolderError> {
+    let roots = readable(data)?;
+    let view = |root: &Root| FolderView {
+        name: root.name.clone(),
+        path: root.path.to_string_lossy().into_owned(),
+        contents: match root.contents {
+            Contents::Steam => FolderContents::Steam,
+            Contents::Gog => FolderContents::Gog,
+            Contents::Movies => FolderContents::Movies,
+            Contents::Manual(_) => FolderContents::Manual,
+        },
+        is_there: root.path.is_dir(),
+    };
+    let suggested = usual_folders().into_iter();
+    let suggested = suggested.filter(|(path, _)| path.is_dir() && !is_listed(&roots, path));
+    let suggested = suggested.map(|(path, contents)| {
+        view(&Root {
+            name: String::new(),
+            path,
+            contents,
+        })
+    });
+    Ok(FoldersView {
+        suggested: suggested.collect(),
+        folders: roots.iter().map(view).collect(),
+    })
+}
+
+/// Where Steam and GOG put games unless somebody tells them otherwise.
+fn usual_folders() -> Vec<(PathBuf, Contents)> {
+    let mut folders: Vec<(PathBuf, Contents)> = Vec::new();
+    for steam in Clients::usual().steam {
+        let libraries = steam_libraries(&steam).unwrap_or_default();
+        for library in [steam].into_iter().chain(libraries) {
+            if !folders.iter().any(|(known, _)| is_same(known, &library)) {
+                folders.push((library, Contents::Steam));
+            }
+        }
+    }
+    if cfg!(windows) {
+        for gog in ["C:/GOG Games", "C:/Program Files (x86)/GOG Galaxy/Games"] {
+            folders.push((gog.into(), Contents::Gog));
+        }
+    }
+    folders
+}
+
+fn is_same(one: &Path, other: &Path) -> bool {
+    match (one.canonicalize(), other.canonicalize()) {
+        (Ok(one), Ok(other)) => one == other,
+        _ => one == other,
+    }
+}
+
+fn is_listed(roots: &[Root], path: &Path) -> bool {
+    roots.iter().any(|root| is_same(&root.path, path))
+}
+
+pub fn add_folder(data: &Path, wanted: &AddFolder) -> Result<FolderView, FolderError> {
+    let mut path = PathBuf::from(&wanted.path);
+    if !path.is_absolute() || !path.is_dir() {
+        return Err(FolderError::Gone);
+    }
+    // A Steam library is the folder around this one.
+    if path.file_name().is_some_and(|name| name == "steamapps") {
+        path.pop();
+    }
+    let mut roots = readable(data)?;
+    if is_listed(&roots, &path) {
+        return Err(FolderError::Listed);
+    }
+    let contents = match wanted.contents {
+        Some(FolderContents::Steam) => Contents::Steam,
+        Some(FolderContents::Gog) => Contents::Gog,
+        Some(FolderContents::Movies) => Contents::Movies,
+        Some(FolderContents::Manual) => return Err(FolderError::Nothing),
+        None => look_into(&path).ok_or(FolderError::Nothing)?,
+    };
+    roots.push(Root {
+        name: free_name(&roots, &path),
+        path,
+        contents,
+    });
+    write_roots(data, &roots)?;
+    let mut now = folders(data)?.folders;
+    now.pop().ok_or(FolderError::Gone)
+}
+
+/// Returns false when there is no such folder.
+pub fn remove_folder(data: &Path, name: &str) -> Result<bool, FolderError> {
+    let mut roots = readable(data)?;
+    let before = roots.len();
+    roots.retain(|root| root.name != name);
+    if roots.len() < before {
+        write_roots(data, &roots)?;
+    }
+    Ok(roots.len() < before)
+}
+
+fn look_into(path: &Path) -> Option<Contents> {
+    if path.join("steamapps").is_dir() {
+        return Some(Contents::Steam);
+    }
+    let holds = |contents: &Contents| match scan(path, contents) {
+        Seen::Games { found, .. } => !found.is_empty(),
+        Seen::Gone => false,
+    };
+    [Contents::Gog, Contents::Movies].into_iter().find(holds)
+}
+
+/// The library knows the films in a folder by this name, so the same folder gets the same one again.
+fn free_name(roots: &[Root], path: &Path) -> String {
+    let name = match path.file_name() {
+        Some(name) => name.to_string_lossy().into_owned(),
+        // A whole drive, such as `E:/`.
+        None => path.to_string_lossy().replace(['/', '\\', ':'], ""),
+    };
+    let name = if name.is_empty() { "all".into() } else { name };
+    let is_free = |name: &str| roots.iter().all(|root| root.name != name);
+    if is_free(&name) {
+        return name;
+    }
+    let numbered = (2..).map(|number| format!("{name} {number}"));
+    numbered
+        .into_iter()
+        .find(|name| is_free(name))
+        .unwrap_or(name)
+}
+
+fn readable(data: &Path) -> Result<Vec<Root>, FolderError> {
+    read_roots(data).map_err(|error| match error.kind() {
+        ErrorKind::InvalidData | ErrorKind::UnexpectedEof => FolderError::Damaged,
+        _ => FolderError::Io(error),
+    })
+}
+
+fn write_roots(data: &Path, roots: &[Root]) -> std::io::Result<()> {
+    let draft = data.join("roots.tmp");
+    std::fs::write(&draft, serde_json::to_vec_pretty(roots)?)?;
+    std::fs::rename(draft, data.join("roots.json"))
+}
+
 pub async fn look_for_games(
     library: &Mutex<Library>,
     root: Root,
@@ -82,4 +241,59 @@ pub async fn look_for_games(
         library.lock().await.finish_scan(current).await?;
     }
     pictures.look(library, &root, found).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_adds_and_removes_folders() {
+        let data = std::env::temp_dir().join(format!("shelf-play-roots-{}", std::process::id()));
+        let make = |folder: &str| std::fs::create_dir_all(data.join(folder)).unwrap();
+        for folder in [
+            "Steam/steamapps",
+            "one/Films/Heat (1995)",
+            "two/Films",
+            "GOG/Tide",
+        ] {
+            make(folder);
+        }
+        std::fs::write(data.join("one/Films/Heat (1995)/heat.mkv"), "a film").unwrap();
+        let info = r#"{"gameId": "23", "rootGameId": "23", "name": "Tide"}"#;
+        std::fs::write(data.join("GOG/Tide/goggame-23.info"), info).unwrap();
+        let add = |folder: &str, contents| {
+            let path = data.join(folder).to_string_lossy().into_owned();
+            add_folder(&data, &AddFolder { path, contents })
+        };
+        let added = add("Steam/steamapps", None).unwrap();
+        assert_eq!(
+            (added.name.as_str(), added.contents),
+            ("Steam", FolderContents::Steam)
+        );
+        assert!(matches!(add("Steam", None), Err(FolderError::Listed)));
+        assert_eq!(add("GOG", None).unwrap().contents, FolderContents::Gog);
+        assert_eq!(
+            add("one/Films", None).unwrap().contents,
+            FolderContents::Movies
+        );
+        assert!(matches!(add("two/Films", None), Err(FolderError::Nothing)));
+        // Saved discs can go into an empty one.
+        let second = add("two/Films", Some(FolderContents::Movies)).unwrap();
+        assert_eq!(second.name, "Films 2");
+        assert!(matches!(add("nowhere", None), Err(FolderError::Gone)));
+
+        assert!(remove_folder(&data, "Films").unwrap());
+        assert!(!remove_folder(&data, "Films").unwrap());
+        assert_eq!(
+            add("one/Films", None).unwrap().name,
+            "Films",
+            "its films keep their names"
+        );
+
+        std::fs::write(data.join("roots.json"), "[{").unwrap();
+        assert!(matches!(add("GOG", None), Err(FolderError::Damaged)));
+        assert_eq!(std::fs::read(data.join("roots.json")).unwrap(), b"[{");
+        std::fs::remove_dir_all(data).unwrap();
+    }
 }

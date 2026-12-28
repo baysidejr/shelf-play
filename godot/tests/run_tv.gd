@@ -117,14 +117,20 @@ func _start_from_the_event() -> void:
 ## AC-22: another theme shows the same event, with the same control in focus.
 func _change_the_theme() -> void:
 	var before: Dictionary = _view.navigator.anchor()
-	await _open_settings()
-	await _picture("settings")
-	_live.press("ok")
+	await _choose_in_settings("Install column-1.mctheme")
 	await _until("the other theme is on the screen", func() -> bool:
 		return _view.navigator.anchor() == before and _view.navigator._theme["title"] != "Stadia")
 	await _until("the theme counts as working", func() -> bool:
 		var looks: Dictionary = (await _live.client.read("/appearance"))["body"]
 		return looks["appearance"]["themeId"] == "column")
+	_expect(_live.settings.list.has_focus(), "Settings stays open, in the new colors")
+	await _picture("settings")
+	await _choose_in_settings("Larger text")
+	await _until("the text is larger", func() -> bool: return _view.look().text_scale > 1.0)
+	_expect(_view.navigator.anchor() == before, "the place stays")
+	await _picture("settings-large")
+	await _choose_in_settings("Larger text")
+	await _until("the text is as before", func() -> bool: return _view.look().text_scale == 1.0)
 
 
 func _look_at_what_works() -> void:
@@ -136,20 +142,90 @@ func _look_at_what_works() -> void:
 
 
 func _choose_for_this_computer() -> void:
-	var row: String = "Open films in this computer's own player"
-	await _choose_in_settings(row)
-	await _notice("Films open in this computer's own player from now on.")
-	await _open_settings()
-	_expect(not _live.sheet.rows.has(row), "what is chosen is not offered again")
-	_expect(_live.sheet.rows.has("Open films in the player from player.json"), "the way back is")
-	await _picture("settings-choices")
-	_live.press("back")
-	await _no_sheet()
+	await _choose_in_settings("Open films in")
+	await _sheet("Open films in")
+	await _picture("film-player")
+	_expect(_live.sheet.rows == (["This computer's own player", "The player from player.json"] as Array[String]),
+		"the players that are here: %s" % [_live.sheet.rows])
+	_expect(_live.sheet.chosen == 1, "the current one is in focus")
+	_live.press("up")
+	_live.press("ok")
+	await _notice("Films open in: This computer's own player")
+	await _until("the page shows it", func() -> bool:
+		return _row("Open films in").value == "This computer's own player")
 	await _choose_in_settings("About Media Center")
 	await _sheet("About Media Center")
 	await _picture("about")
 	_live.press("ok")
 	await _no_sheet()
+	await _enter_a_key()
+	await _add_a_folder()
+
+
+## The services are stand-ins that take one key each.
+func _enter_a_key() -> void:
+	await _choose_in_settings("The Movie Database")
+	await _sheet("The Movie Database needs a key")
+	await _picture("needs-a-key")
+	_live.press("ok")
+	await _until("the keyboard is open", func() -> bool: return _live.settings.keys.visible)
+	await process_frame
+	for letter: String in "Wrong":
+		_type(letter)
+	await _picture("enter-a-key")
+	var save: Array[String] = ["right", "right", "right", "ok"]
+	for input: String in save:
+		_live.press(input)
+	await _notice("The Movie Database refuses this key. Look for a missing letter.")
+	await _until("the page says so", func() -> bool: return _row("The Movie Database").value == "Refused")
+	await _choose_in_settings("The Movie Database")
+	await _sheet("The Movie Database")
+	_live.press("down")
+	_live.press("ok")
+	await _until("the keyboard is open again", func() -> bool: return _live.settings.keys.visible)
+	await process_frame
+	_expect(_live.settings.keys.text.is_empty(), "the old key is not shown")
+	for letter: String in "film-key":
+		_type(letter)
+	for input: String in save:
+		_live.press(input)
+	await _notice("The Movie Database takes your key.")
+	await _open_page("Online services")
+	await _until("both services are listed", func() -> bool: return _live.settings.list.rows.size() == 2)
+	await _picture("services")
+
+
+func _type(letter: String) -> void:
+	var key: InputEventKey = InputEventKey.new()
+	key.unicode = letter.unicode_at(0)
+	key.pressed = true
+	root.push_input(key)
+
+
+func _add_a_folder() -> void:
+	await _open_page("Games and films")
+	await _until("the folders are listed", func() -> bool: return _row("films") != null)
+	await _picture("folders")
+	await _choose_in_settings("Add a folder")
+	await _sheet("Where are your games or films?")
+	_live.press("back")
+	await _no_sheet()
+	var page: FoldersPage = FoldersPage.new(_live)
+	var data: String = _live.client.data
+	DirAccess.make_dir_recursive_absolute(data.path_join("more films"))
+	page._add(data.path_join("more films"))
+	await _sheet("Use this folder for films?")
+	_live.press("down")
+	_live.press("ok")
+	await _notice("more films is added: Films")
+	await _until("the settings are ready", func() -> bool: return not _live.settings.is_busy)
+	await _choose_in_settings("more films")
+	await _sheet("more films")
+	_live.press("down")
+	_live.press("ok")
+	await _notice("more films is off the list. Its files are still there.")
+	await _choose_in_settings("Look for new games and films")
+	await _notice("Looking for new games and films")
 
 
 func _hide_a_title() -> void:
@@ -172,9 +248,7 @@ func _hide_a_title() -> void:
 
 
 func _replace_the_history() -> void:
-	await _open_settings()
-	_live.press("down")
-	_live.press("ok")
+	await _choose_in_settings("Install steel-story-2.mchistory")
 	await _sheet("Replace the history that you have?")
 	_live.press("down")
 	_live.press("ok")
@@ -467,16 +541,45 @@ func _come_home() -> void:
 	_expect(app["arguments"][-1] == "--data=" + _live.client.data, "and what it shows")
 
 
-func _choose_in_settings(row: String) -> void:
-	await _open_settings()
-	for press: int in _live.sheet.rows.find(row):
+## Opens the page that has this row, and presses it.
+func _choose_in_settings(label: String) -> void:
+	_open_settings()
+	await _until("Settings is ready", func() -> bool: return not _live.settings.is_busy)
+	for name_of: String in _live.settings.tabs.names:
+		await _open_page(name_of)
+		if _row(label) != null:
+			break
+	_expect(_row(label) != null, "Settings has %s" % label)
+	_live.press("right")
+	for step: int in _live.settings.list.rows.find(_row(label)):
 		_live.press("down")
 	_live.press("ok")
 
 
 func _open_settings() -> void:
-	_live.press("menu")
-	await _sheet("Settings")
+	if _live.settings == null:
+		_live.press("menu")
+
+
+func _open_page(name_of: String) -> void:
+	_open_settings()
+	var screen: SettingsScreen = _live.settings
+	if screen.list.has_focus():
+		_live.press("back")
+	screen.tabs.place = screen.tabs.names.find(name_of)
+	await screen.load_page(true)
+
+
+func _leave_settings() -> void:
+	if _live.settings != null:
+		_live.settings.closed.emit()
+		await process_frame
+
+
+func _row(label: String) -> SettingsRow:
+	var found: int = _live.settings.list.rows.find_custom(
+		func(row: SettingsRow) -> bool: return row.label == label)
+	return null if found < 0 else _live.settings.list.rows[found]
 
 
 func _sheet(title: String) -> void:
@@ -501,7 +604,9 @@ func _until(what: String, ready: Callable) -> void:
 		if await ready.call():
 			return
 		await create_timer(0.02).timeout
-	_expect(false, what)
+	push_error("%s, but it did not happen. Nothing after this can be right." % what)
+	quit(1)
+	await create_timer(TIME_LIMIT).timeout
 
 
 func _picture(name: String) -> void:

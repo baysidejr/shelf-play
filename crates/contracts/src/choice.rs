@@ -20,10 +20,13 @@ pub struct ChoicesView {
     pub player: FilmPlayer,
     /// The players that are there.
     pub players: Vec<FilmPlayer>,
+    pub large_text: bool,
+    /// Whether everything moves at once instead of gliding.
+    pub reduced_motion: bool,
 }
 
 /// Changes what it names, and leaves the rest.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Choose {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -33,4 +36,8 @@ pub struct Choose {
     /// Such as `US`. Prices in the stores depend on it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub store_country: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub large_text: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reduced_motion: Option<bool>,
 }

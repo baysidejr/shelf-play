@@ -33,9 +33,13 @@ var sheet: Sheet
 var cartridges: CartridgeSheets = CartridgeSheets.new(self)
 var discs: DiscSheets = DiscSheets.new(self)
 var tags: TagSheets = TagSheets.new(self)
-var choices: ChoiceRows = ChoiceRows.new(self)
-var store_rows: StoreRows = StoreRows.new(self)
+var packages: PackageRows = PackageRows.new(self)
 var store: StoreScreen
+var settings: SettingsScreen
+## The theme on the screen. Empty for the built-in one.
+var theme_id: String = ""
+var text_scale: float = 1.0
+var reduced_motion: bool = false
 
 var _view: MediaThemeView
 ## The launch that this app made way for.
@@ -45,7 +49,7 @@ var _last_read: String = ""
 var _window_mode: Window.Mode = Window.MODE_WINDOWED
 var _calm: Timer = Timer.new()
 ## Frames that took longer than two should, while somebody used the remote.
-var _late_frames: int = 0
+var late_frames: int = 0
 var _numbers: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -73,7 +77,7 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	if delta > LATE_SECONDS and not _calm.is_stopped():
-		_late_frames += 1
+		late_frames += 1
 
 
 func _input(_event: InputEvent) -> void:
@@ -107,6 +111,7 @@ func open(data: String) -> void:
 	await library.start(place)
 	if not place.is_empty():
 		await library.read_again(str(place["workId"]))
+	await read_display()
 	await show_theme(place)
 	if _view.navigator == null:
 		return
@@ -127,6 +132,8 @@ func open(data: String) -> void:
 func press(input: String) -> void:
 	if sheet != null:
 		sheet.press(input)
+	elif settings != null:
+		settings.press(input)
 	elif store != null:
 		store.press(input)
 	else:
@@ -155,9 +162,13 @@ func show_theme(place: Dictionary = {}) -> void:
 		_view.hide()
 		failed.emit("The built-in theme is damaged.")
 		return
+	theme_id = theme.get("id", "")
 	_view.show()
 	if not place.is_empty():
 		_view.return_to(place)
+	if settings != null:
+		settings.restyle(_view.look())
+		settings.take_focus()
 	if not theme.is_empty():
 		# One for the layout, and one to draw it.
 		await get_tree().process_frame
@@ -175,7 +186,7 @@ func _open(theme: Dictionary, assets: String) -> bool:
 		return false
 	var old: MediaArtCache = _view.art
 	_view.art = LiveArt.new(client, [assets])
-	for issue: Dictionary in _view.open(theme, library.projection):
+	for issue: Dictionary in _view.open(theme, library.projection, reduced_motion, text_scale):
 		if issue["severity"] == "error":
 			_view.art = old
 			return false
@@ -295,8 +306,7 @@ func _on_requested(request: Dictionary) -> void:
 		"explain_place":
 			noticed.emit("The event you last read is no longer here. This is the closest one.")
 		"add_sources":
-			await ask("Add your games", "List your Steam and GOG folders in this file. They show up "
-				+ "here within ten minutes.\n\n" + client.data.path_join("roots.json"), ["Close"])
+			open_settings("Games and films")
 		"open_store":
 			open_store()
 		"open_disc":
@@ -304,10 +314,9 @@ func _on_requested(request: Dictionary) -> void:
 		"open_cartridges":
 			await cartridges.show()
 		"open_settings", "menu":
-			await _settings()
+			open_settings()
 		"open_system":
-			if await ask("Leave Media Center?", "", ["Stay", "Close Media Center"]) == 1:
-				await close()
+			await offer_to_leave()
 		_:
 			noticed.emit("%s will come later." % DESTINATIONS.get(action, "This"))
 
@@ -317,15 +326,17 @@ func ask(title: String, text: String, rows: Array[String], shown: Callable = Cal
 	var question: Sheet = Sheet.new(title, text, rows)
 	if shown.is_valid():
 		shown.call(question)
-	return await _show_sheet(question)
+	return await show_sheet(question)
 
 
-func _show_sheet(new: Sheet) -> int:
+func show_sheet(new: Sheet) -> int:
 	sheet = new
 	_view.get_parent().add_child(sheet)
 	var choice: int = await sheet.closed
 	sheet = null
-	if store != null:
+	if settings != null:
+		settings.take_focus()
+	elif store != null:
 		store.take_focus()
 	else:
 		_view.take_focus()
@@ -345,6 +356,46 @@ func _close_store() -> void:
 	store.queue_free()
 	store = null
 	_view.take_focus()
+
+
+func open_settings(page: String = "") -> void:
+	if settings != null:
+		return
+	settings = SettingsScreen.new(self, _view.look(), page)
+	settings.closed.connect(_close_settings)
+	_view.add_sibling(settings)
+
+
+func _close_settings() -> void:
+	settings.queue_free()
+	settings = null
+	_view.take_focus()
+
+
+func offer_to_leave() -> void:
+	if await ask("Leave Media Center?", "", ["Stay", "Close Media Center"]) == 1:
+		await close()
+
+
+func show_sheet_of(kind: GDScript) -> void:
+	await show_sheet(kind.new())
+
+
+## The title that the theme has selected.
+func selected() -> String:
+	return _view.navigator.work
+
+
+func theme_title() -> String:
+	return _view.navigator.title()
+
+
+## How the owner wants to see everything.
+func read_display() -> void:
+	var reply: Dictionary = await client.read("/choices")
+	if reply["status"] == 200:
+		text_scale = MediaThemeView.LARGE_TEXT if reply["body"]["largeText"] else 1.0
+		reduced_motion = reply["body"]["reducedMotion"]
 
 
 ## Answers the open sheet with Back, for something that somebody did just now.
@@ -457,173 +508,6 @@ func _offer(body: Dictionary, choices: Array, other_release: bool) -> void:
 		if always == 1:
 			await client.write("/preferences", {"sourceId": body["sourceId"]})
 	await launch(body)
-
-
-func _settings() -> void:
-	var waiting: Dictionary = await client.read("/packages")
-	var looks: Dictionary = await client.read("/appearance")
-	if waiting["status"] != 200 or looks["status"] != 200:
-		noticed.emit("The settings could not be read. Try again.")
-		return
-	var rows: Array[String] = []
-	var acts: Array[Callable] = []
-	for package: Dictionary in waiting["body"]:
-		rows.append("Install %s" % package["file"])
-		acts.append(_activate.bind(package))
-	var installed: Array = looks["body"]["installed"]
-	for theme: String in installed:
-		rows.append("Use the theme %s" % theme)
-		acts.append(_choose_theme.bind({"mode": "fixed", "themeId": theme, "pool": installed}))
-	if installed.size() > 1:
-		for mode: Array in [["startup", "at every start"], ["daily", "every day"], ["weekly", "every week"]]:
-			rows.append("A different theme %s" % mode[1])
-			acts.append(_choose_theme.bind({"mode": mode[0], "pool": installed}))
-	var selected: String = _view.navigator.work
-	if not selected.is_empty():
-		rows.append("Hide %s" % library.view.title_of(selected))
-		acts.append(_hide.bind(selected, true))
-		var about_tags: Dictionary[String, Callable] = await tags.rows(selected)
-		for row: String in about_tags:
-			rows.append(row)
-			acts.append(about_tags[row])
-	var about_stores: Dictionary[String, Callable] = await store_rows.rows()
-	for row: String in about_stores:
-		rows.append(row)
-		acts.append(about_stores[row])
-	var about_this_computer: Dictionary[String, Callable] = await choices.rows()
-	for row: String in about_this_computer:
-		rows.append(row)
-		acts.append(about_this_computer[row])
-	rows.append("Show hidden titles")
-	acts.append(_choose_hidden)
-	rows.append("What works on this computer")
-	acts.append(_explain)
-	rows.append("Try the remote and the reader")
-	acts.append(_try_devices)
-	rows.append("How it runs")
-	acts.append(_show_counters)
-	rows.append("About Media Center")
-	acts.append(_show_about)
-	rows.append("Close")
-	var inbox: String = "To add a theme or a game's history, put its file in %s"
-	var choice: int = await ask("Settings", inbox % client.data.path_join("inbox"), rows)
-	if choice >= 0 and choice < acts.size():
-		await acts[choice].call()
-
-
-func _hide(work: String, hidden: bool) -> void:
-	var title: String = library.view.title_of(work)
-	var reply: Dictionary = await client.write("/works/%s/hidden" % work, {"hidden": hidden}, "",
-		HTTPClient.METHOD_PUT)
-	if reply["status"] != 204:
-		noticed.emit("That did not work. Try again.")
-	elif hidden:
-		noticed.emit("%s is hidden. Settings brings it back." % title)
-
-
-func _choose_hidden() -> void:
-	var reply: Dictionary = await client.read("/library?hidden=true&limit=100")
-	if reply["status"] != 200:
-		noticed.emit("That could not be read. Try again.")
-		return
-	var cards: Array = reply["body"]["cards"]
-	if cards.is_empty():
-		noticed.emit("Nothing is hidden.")
-		return
-	var titles: Array[String] = []
-	for card: Dictionary in cards:
-		titles.append(card["title"])
-	var choice: int = await ask("Put which title back?", "", titles)
-	if choice >= 0:
-		await _hide(cards[choice]["id"], false)
-
-
-func _explain() -> void:
-	var reply: Dictionary = await client.read("/capabilities")
-	if reply["status"] != 200:
-		noticed.emit("That could not be read. Try again.")
-		return
-	var works: Array[String] = []
-	# Several things often have the same reason.
-	var rest: Dictionary[String, String] = {}
-	for one: Dictionary in reply["body"]["capabilities"]:
-		if one["status"] == "available":
-			works.append(one["label"])
-		else:
-			var reason: String = one["reason"]
-			var label: String = one["label"]
-			rest[reason] = "%s, %s" % [rest[reason], label] if rest.has(reason) else label
-	var text: String = "Works: %s." % ", ".join(works)
-	for reason: String in rest:
-		text += "\n\n%s: %s" % [rest[reason], reason]
-	await ask("What works on this computer", text, ["Close"])
-
-
-func _try_devices() -> void:
-	var tags_view: Dictionary = await client.read("/tags")
-	var has_reader: bool = tags_view["status"] == 200 and tags_view["body"]["connected"]
-	var reply: Dictionary = await client.write("/tags/trial", {}, "", HTTPClient.METHOD_PUT)
-	if reply["status"] != 204:
-		say_why(reply)
-		return
-	await _show_sheet(TrialSheet.new(client, has_reader))
-	await client.write("/tags/trial", {}, "", HTTPClient.METHOD_DELETE)
-
-
-func _show_counters() -> void:
-	var reply: Dictionary = await client.read("/diagnostics")
-	if reply["status"] != 200:
-		noticed.emit("That could not be read. Try again.")
-		return
-	var counted: Dictionary = reply["body"]
-	var since: String = Time.get_datetime_string_from_unix_time(
-		int(counted["since"]) + int(Time.get_time_zone_from_system()["bias"]) * 60, true)
-	var parts: Array[String] = [
-		"Since %s, when the background service started:" % since,
-		"Started: %d. Failed: %d. Unclear: %d." % [
-			counted["started"], counted["failed"], counted["unclear"]],
-		"Tags tapped: %d. Times the reader's program was gone: %d." % [
-			counted["taps"], counted["readerLost"]],
-		"Answers: %d, of which %d took longer than a tenth of a second. At most %d waited at once." % [
-			counted["answers"], counted["slowAnswers"], counted["mostWaiting"]],
-		"Problems: %d. Late frames since this app was opened: %d." % [
-			counted["problems"], _late_frames],
-		"The log holds no titles, tags or paths: %s" % client.data.path_join("log"),
-	]
-	await ask("How it runs", "\n\n".join(parts), ["Close"])
-
-
-func _show_about() -> void:
-	await _show_sheet(AboutSheet.new())
-
-
-func _choose_theme(wanted: Dictionary) -> void:
-	wanted["avoidRepeat"] = true
-	var reply: Dictionary = await client.write("/appearance", wanted, "", HTTPClient.METHOD_PUT)
-	if reply["status"] == 204:
-		await show_theme()
-	else:
-		noticed.emit("That theme can't be used any more.")
-
-
-func _activate(package: Dictionary) -> void:
-	var body: Dictionary = {"digest": package["digest"]}
-	var reply: Dictionary = await client.write("/packages/activate", body)
-	var answer: Dictionary = reply["body"] if reply["body"] is Dictionary else {}
-	if answer.get("code", "") == "REVISION_CONFLICT":
-		var text: String = "What you have read stays marked, as far as it is still there."
-		if await ask("Replace the history that you have?", text, ["Keep mine", "Replace it"]) != 1:
-			return
-		body["expectedRevision"] = int(answer["activeRevision"])
-		reply = await client.write("/packages/activate", body)
-		answer = reply["body"] if reply["body"] is Dictionary else {}
-	if reply["status"] != 200:
-		var reason: String = answer.get("message", "The library service did not answer.")
-		await ask("%s was not installed" % package["file"], reason, ["Close"])
-	elif answer.has("themeId"):
-		await show_theme()
-	else:
-		noticed.emit("The history is installed.")
 
 
 static func _why_not(title: String, code: String) -> String:

@@ -29,6 +29,11 @@ var _stack: Array[Dictionary] = []
 var _requests: Array[Dictionary] = []
 
 
+## The name of the theme.
+func title() -> String:
+	return _theme["title"]
+
+
 func _init(theme: Dictionary, view: MediaLibraryView) -> void:
 	_theme = theme
 	library = view
