@@ -50,13 +50,14 @@ fn list() -> io::Result<Vec<DiscDrive>> {
     use std::os::windows::process::CommandExt;
 
     const NO_WINDOW: u32 = 0x0800_0000;
+    /// The service can't close before this is over.
+    const LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
     let script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8
         ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_CDROMDrive |
             Select-Object Drive, MediaLoaded, VolumeName)";
-    let output = std::process::Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .creation_flags(NO_WINDOW)
-        .output()?;
+    let mut command = std::process::Command::new("powershell.exe");
+    command.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+    let output = crate::output_within(command.creation_flags(NO_WINDOW), LIMIT)?;
     if !output.status.success() {
         return Err(io::Error::other("Windows could not list the disc drives"));
     }

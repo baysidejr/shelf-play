@@ -35,6 +35,8 @@ pub enum SetupError {
     NoCopy,
     #[error("The copy of {0} is damaged. Run this again.")]
     Damaged(String),
+    #[error("The start menu could not be updated: {0}. Restart this computer, and run this again.")]
+    Shortcuts(std::io::Error),
     #[error("{0}")]
     Service(Failure),
     #[error(transparent)]
@@ -185,7 +187,7 @@ impl<S: Shortcuts> Setup<S> {
     pub async fn remove(&self) -> Result<()> {
         self.installed()?.ok_or(SetupError::NotInstalled)?;
         self.stop().await?;
-        self.shortcuts.clear()?;
+        self.shortcuts.clear().map_err(SetupError::Shortcuts)?;
         fs::remove_file(self.programs.join("installed.json"))?;
         // On Windows the program that runs now stays until somebody deletes the folder.
         let _ = remove(&self.programs.join("versions"));
@@ -216,8 +218,8 @@ impl<S: Shortcuts> Setup<S> {
             opens_tv: state.tv_at_sign_in,
         });
         self.shortcuts
-            .point_to(&folder.join(program("media-center")), start)?;
-        Ok(())
+            .point_to(&folder.join(program("media-center")), start)
+            .map_err(SetupError::Shortcuts)
     }
 
     /// Keeps only what `installed.json` names. What Windows still uses goes next time.

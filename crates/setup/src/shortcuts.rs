@@ -26,10 +26,14 @@ mod windows {
     use std::os::windows::process::CommandExt;
     use std::path::Path;
     use std::process::Command;
+    use std::time::Duration;
+
+    use desktop::output_within;
 
     use super::{Shortcuts, Start, System};
 
     const NO_WINDOW: u32 = 0x0800_0000;
+    const LIMIT: Duration = Duration::from_secs(60);
     const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
     const NAME: &str = "Media Center";
     /// Takes the paths from variables, so that no name can become a part of the script.
@@ -48,7 +52,7 @@ mod windows {
         }";
 
     fn run(command: &mut Command) -> Result<()> {
-        let output = command.creation_flags(NO_WINDOW).output()?;
+        let output = output_within(command.creation_flags(NO_WINDOW), LIMIT)?;
         if output.status.success() {
             return Ok(());
         }
@@ -67,7 +71,8 @@ mod windows {
     fn not_at_sign_in() -> Result<()> {
         let mut known = Command::new("reg.exe");
         known.args(["query", RUN, "/v", NAME]);
-        if known.creation_flags(NO_WINDOW).output()?.status.success() {
+        let found = output_within(known.creation_flags(NO_WINDOW), LIMIT)?;
+        if found.status.success() {
             run(Command::new("reg.exe").args(["delete", RUN, "/v", NAME, "/f"]))?;
         }
         Ok(())

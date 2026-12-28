@@ -4,7 +4,9 @@
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 mod discs;
 mod drives;
@@ -86,6 +88,51 @@ fn steam_address(app: u32) -> String {
     format!("steam://rungameid/{app}")
 }
 
+/// Like `Command::output`, for a program that may hang. PowerShell does when the virus scanner is stuck.
+pub fn output_within(command: &mut Command, limit: Duration) -> io::Result<Output> {
+    let end = Instant::now() + limit;
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let stdout = all_of(child.stdout.take());
+    let stderr = all_of(child.stderr.take());
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if Instant::now() >= end {
+            let name = command.get_program().to_string_lossy();
+            let error = format!("{name} did not answer within {} seconds", limit.as_secs());
+            let _ = child.kill();
+            // Even a program that was ended can take long to go.
+            std::thread::spawn(move || child.wait());
+            return Err(io::Error::new(io::ErrorKind::TimedOut, error));
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    // A program that it started can keep these open.
+    let rest = |pipe: mpsc::Receiver<Vec<u8>>| pipe.recv_timeout(Duration::from_secs(1));
+    Ok(Output {
+        status,
+        stdout: rest(stdout).unwrap_or_default(),
+        stderr: rest(stderr).unwrap_or_default(),
+    })
+}
+
+fn all_of(pipe: Option<impl io::Read + Send + 'static>) -> mpsc::Receiver<Vec<u8>> {
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = Vec::new();
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut text);
+        }
+        let _ = sender.send(text);
+    });
+    receiver
+}
+
 fn quiet(command: &mut Command) -> &mut Command {
     command
         .stdin(Stdio::null())
@@ -97,8 +144,6 @@ fn quiet(command: &mut Command) -> &mut Command {
 /// as Win+Alt+Enter. Fails when another program has those keys.
 #[cfg(windows)]
 pub fn on_home_button(pressed: impl Fn() + Send + 'static) -> io::Result<()> {
-    use std::sync::mpsc;
-
     use winapi_easy::input::VirtualKey;
     use winapi_easy::input::hotkey::{GlobalHotkeySet, Modifier};
 
@@ -189,7 +234,40 @@ mod tests {
     }
 
     #[test]
+    fn a_program_that_hangs_is_given_up() {
+        let this = || {
+            let mut command = Command::new(std::env::current_exe().unwrap());
+            command.args(["--ignored", "--exact"]);
+            command
+        };
+        let answer = output_within(
+            this().args(["--nocapture", "tests::speaks"]),
+            Duration::from_secs(20),
+        );
+        let answer = answer.unwrap();
+        assert!(answer.status.success());
+        assert!(String::from_utf8_lossy(&answer.stdout).contains("Harbor"));
+
+        let began = Instant::now();
+        let hangs = output_within(this().arg("tests::hangs"), Duration::from_millis(300));
+        assert_eq!(hangs.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        assert!(began.elapsed() < Duration::from_secs(20));
+    }
+
+    #[test]
     #[ignore = "the test above starts it"]
+    fn speaks() {
+        println!("Harbor");
+    }
+
+    #[test]
+    #[ignore = "a test above starts it"]
+    fn hangs() {
+        std::thread::sleep(Duration::from_secs(60));
+    }
+
+    #[test]
+    #[ignore = "a test above starts it"]
     fn is_started() {
         let folder = std::env::temp_dir().canonicalize().unwrap();
         assert_eq!(

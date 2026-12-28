@@ -14,6 +14,7 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
+desktop.workspace = true
 library.workspace = true
 media-core = { path = "../media-core" }
 packaging.workspace = true
@@ -25,7 +26,6 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 [dev-dependencies]
 broker.workspace = true
 contracts.workspace = true
-desktop.workspace = true
 domain.workspace = true
 installer.workspace = true
 loopback.workspace = true
