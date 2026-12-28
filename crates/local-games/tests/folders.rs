@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use domain::{Found, Provider, WorkKind};
-use local_games::{Contents, Seen, scan, steam_libraries};
+use local_games::{CannotPlay, Contents, Seen, gog_task, scan, steam_libraries};
 
 struct Folder(PathBuf);
 
@@ -149,4 +149,59 @@ fn a_link_does_not_lead_out_of_the_folder() {
     other.write("game/goggame-1.info", "{\"gameId\":\"1\",\"name\":\"N\"}");
     std::os::unix::fs::symlink(other.0.join("game"), folder.0.join("game")).unwrap();
     assert_eq!(folder.games(&Contents::Gog), (vec![], true));
+}
+
+#[test]
+fn a_gog_game_says_how_it_starts() {
+    let folder = Folder::new("gog-task");
+    let info = |tasks: &str| {
+        format!("\u{feff}{{\"gameId\":\"21\",\"name\":\"Steel\",\"playTasks\":[{tasks}]}}")
+    };
+    let task = |fields: &str| {
+        folder.write(
+            "Steel Sky/goggame-21.info",
+            &info(&format!(
+                "{{\"isPrimary\":true,\"type\":\"FileTask\",{fields}}}"
+            )),
+        );
+        gog_task(&folder.0, "Steel Sky", "21")
+    };
+    folder.write("Steel Sky/DOSBOX/dosbox.exe", "");
+    folder.write("secret.exe", "");
+    // An add-on has a file of its own.
+    folder.write(
+        "Steel Sky/goggame-22.info",
+        "{\"gameId\":\"22\",\"name\":\"Songs\"}",
+    );
+
+    let found = task(
+        r#""category":"game","path":"DOSBOX\\dosbox.exe","workingDir":"DOSBOX","arguments":"-conf \"..\\a b.conf\" -c exit""#,
+    )
+    .unwrap();
+    assert_eq!(found.program, folder.0.join("Steel Sky/DOSBOX/dosbox.exe"));
+    assert_eq!(found.folder, folder.0.join("Steel Sky/DOSBOX"));
+    assert_eq!(found.arguments, r#"-conf "..\a b.conf" -c exit"#);
+    assert!(!found.is_launcher);
+    let found = task(r#""category":"launcher","path":"DOSBOX/dosbox.exe""#).unwrap();
+    assert_eq!(found.folder, folder.0.join("Steel Sky"));
+    assert!(found.is_launcher);
+
+    for (fields, reason) in [
+        (r#""path":"gone.exe""#, CannotPlay::Missing),
+        (r#""path":"DOSBOX""#, CannotPlay::Missing),
+        (r#""path":"""#, CannotPlay::Missing),
+        (r#""path":"..\\secret.exe""#, CannotPlay::Unclear),
+        (r#""path":"C:\\Windows\\notepad.exe""#, CannotPlay::Unclear),
+        (
+            r#""path":"DOSBOX/dosbox.exe","workingDir":"..""#,
+            CannotPlay::Unclear,
+        ),
+    ] {
+        assert_eq!(task(fields), Err(reason), "{fields}");
+    }
+    folder.write("Steel Sky/goggame-21.info", &info(""));
+    let nothing = gog_task(&folder.0, "Steel Sky", "21");
+    assert_eq!(nothing, Err(CannotPlay::Unclear));
+    let gone = gog_task(&folder.0, "Orbit", "21");
+    assert_eq!(gone, Err(CannotPlay::Missing));
 }

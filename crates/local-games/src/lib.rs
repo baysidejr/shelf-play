@@ -8,7 +8,10 @@ use std::path::{Path, PathBuf};
 use domain::{Found, Provider, WorkKind};
 use serde::{Deserialize, Serialize};
 
+mod play;
 mod vdf;
+
+pub use play::{CannotPlay, PlayTask, gog_task};
 
 const FILE_LIMIT: u64 = 1024 * 1024;
 
@@ -152,16 +155,24 @@ fn gog(root: &Path) -> Games {
     Ok((sorted(found), complete))
 }
 
-/// A folder can hold one such file for the game and one for each of its add-ons.
-fn gog_game(folder: &Path, relative: &str) -> std::io::Result<Option<Found>> {
+/// The files in which a GOG installer describes a game and its add-ons.
+fn game_infos(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if !name.starts_with("goggame-") || !name.ends_with(".info") {
-            continue;
+        if name.starts_with("goggame-") && name.ends_with(".info") {
+            files.push(entry.path());
         }
-        let text = read(&entry.path())?;
+    }
+    Ok(files)
+}
+
+/// A folder can hold one such file for the game and one for each of its add-ons.
+fn gog_game(folder: &Path, relative: &str) -> std::io::Result<Option<Found>> {
+    for file in game_infos(folder)? {
+        let text = read(&file)?;
         let info: GogInfo = serde_json::from_str(text.trim_start_matches('\u{feff}'))?;
         if info.root_game_id.is_none_or(|root| root == info.game_id) {
             let relative = relative.to_owned();

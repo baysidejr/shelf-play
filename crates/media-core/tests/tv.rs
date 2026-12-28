@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use broker::{Launcher, Started};
 use library::{Installed, Library};
-use media_core::{endpoint_file, run};
+use media_core::{Options, endpoint_file, run};
 use packaging::Kind;
 use serde_json::{Value, json};
 
@@ -115,7 +115,7 @@ async fn somebody_uses_the_tv_app() {
     let started = Recorder::default();
     let service = tokio::spawn({
         let (data, started) = (data.clone(), started.clone());
-        async move { run(&data, started, false).await }
+        async move { run(&data, started, Options::default()).await }
     });
     while !endpoint_file(&data).exists() {
         assert!(!service.is_finished(), "the service stopped");

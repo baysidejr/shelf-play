@@ -66,6 +66,7 @@ fn workspace_crates_depend_only_on_allowed_crates() {
         ("broker", vec!["contracts", "domain", "library"]),
         ("contract-gen", vec!["contracts", "domain"]),
         ("contracts", vec!["domain"]),
+        ("desktop", vec![]),
         ("domain", vec![]),
         ("history-model", vec![]),
         ("installer", vec!["domain", "packaging", "theme-model"]),
@@ -80,6 +81,7 @@ fn workspace_crates_depend_only_on_allowed_crates() {
             vec![
                 "broker",
                 "contracts",
+                "desktop",
                 "domain",
                 "installer",
                 "library",

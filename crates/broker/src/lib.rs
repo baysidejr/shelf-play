@@ -6,24 +6,27 @@ use std::sync::Arc;
 use contracts::{LaunchReceipt, LaunchRequest, LaunchState};
 use domain::Id;
 use library::{Installed, Library, LibraryError, Origin, Refusal, Reserved};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, oneshot};
 
 /// Starts copies on this computer.
 pub trait Launcher: Send + Sync {
-    /// Whether it can start anything on this computer.
-    fn is_set_up(&self) -> bool {
-        true
-    }
-
     /// Checks that the copy is still there and starts it once. Never tries again by itself.
     /// Has to give up at some point, because nothing else can start until it answers.
     fn start(&self, copy: &Installed) -> impl Future<Output = Started> + Send;
 }
 
+/// What the launcher saw when a program ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    Over,
+    /// It ended so soon that it may have opened another program, or crashed.
+    Unclear,
+}
+
+#[derive(Debug)]
 pub enum Started {
-    /// The program runs, and the launcher will notice when it ends.
-    Running,
+    /// The program runs, and this tells when it ends.
+    Running(oneshot::Receiver<End>),
     /// Another program took over, such as a store client.
     HandedOff,
     /// It certainly did not start. The code says why.
@@ -41,11 +44,6 @@ impl<L: Launcher> Broker<L> {
     pub async fn new(library: Arc<Mutex<Library>>, launcher: L) -> Result<Self, LibraryError> {
         library.lock().await.settle_launches().await?;
         Ok(Self { library, launcher })
-    }
-
-    /// Whether games can be started on this computer.
-    pub fn is_set_up(&self) -> bool {
-        self.launcher.is_set_up()
     }
 
     /// Asking again with the same key gives the same receipt and starts nothing. Run this in a task
@@ -69,19 +67,35 @@ impl<L: Launcher> Broker<L> {
             .await?;
         // Starting can take seconds, and the shelves stay usable meanwhile.
         drop(library);
+        let mut end = None;
         let (state, error) = match self.launcher.start(&copy).await {
-            Started::Running => (LaunchState::Running, None),
+            Started::Running(told) => {
+                end = Some(told);
+                (LaunchState::Running, None)
+            }
             Started::HandedOff => (LaunchState::HandedOff, None),
             Started::No(code) => (LaunchState::Failed, Some(code)),
             Started::Unknown => (LaunchState::Unknown, None),
         };
         let mut library = self.library.lock().await;
-        Ok(Ok(library.advance(&receipt.id, state, error).await?))
+        let receipt = library.advance(&receipt.id, state, error).await?;
+        if let Some(end) = end {
+            tokio::spawn(record_end(self.library.clone(), receipt.id.clone(), end));
+        }
+        Ok(Ok(receipt))
     }
+}
 
-    /// The launcher saw the program end.
-    pub async fn ended(&self, id: &Id) -> Result<LaunchReceipt, LibraryError> {
-        let mut library = self.library.lock().await;
-        library.advance(id, LaunchState::Ended, None).await
+async fn record_end(library: Arc<Mutex<Library>>, id: Id, end: oneshot::Receiver<End>) {
+    let state = match end.await {
+        Ok(End::Over) => LaunchState::Ended,
+        Ok(End::Unclear) | Err(_) => LaunchState::Unknown,
+    };
+    // It is unknown already when something else was started meanwhile. Only a certain end is news.
+    let result = library.lock().await.advance(&id, state, None).await;
+    if let Err(error) = result
+        && !matches!(error, LibraryError::Transition(..))
+    {
+        eprintln!("broker: {error}");
     }
 }

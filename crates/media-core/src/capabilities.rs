@@ -13,17 +13,17 @@ use crate::roots::{Root, read_roots};
 struct Found<'a> {
     system: &'a str,
     roots: Result<Vec<Root>, String>,
-    /// Whether games can be started at all.
-    launcher: bool,
     home: bool,
+    /// Whether this service hears the remote's Home button.
+    button: bool,
 }
 
-pub fn report(data: &Path, launcher: bool) -> CapabilityReport {
+pub fn report(data: &Path, button: bool) -> CapabilityReport {
     let found = Found {
         system: std::env::consts::OS,
         roots: read_roots(data).map_err(|error| error.to_string()),
-        launcher,
         home: home::is_set_up(data),
+        button,
     };
     describe(&found, |root| root.path.is_dir())
 }
@@ -74,9 +74,6 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
         let (status, reason) = if !steam && found.system != "windows" {
             let reason = "The GOG games that are found are made for Windows.";
             (Unsupported, reason.into())
-        } else if !found.launcher {
-            let reason = "Starting games is not set up on this computer yet.";
-            (NeedsSetup, reason.into())
         } else {
             (status, reason)
         };
@@ -85,13 +82,9 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
     let home = if found.home { Available } else { NeedsSetup };
     let reason = "Open the TV app once by hand.";
     add("home.command", "Bring back the TV app", home, reason);
+    let button = if found.button { Available } else { NeedsSetup };
     let reason = "Let the remote's software run the Home command.";
-    add(
-        "home.button",
-        "Home button of the remote",
-        NeedsSetup,
-        reason,
-    );
+    add("home.button", "Home button of the remote", button, reason);
     for (id, label) in [
         ("play.movies", "Play movie files"),
         ("play.disc", "Play discs"),
@@ -135,8 +128,8 @@ mod tests {
                 let found = Found {
                     system,
                     roots: Ok(vec![root(other, kept)]),
-                    launcher: true,
                     home: true,
+                    button: true,
                 };
                 let report = describe(&found, |_| true);
                 assert_eq!(report.system, system);
@@ -158,8 +151,8 @@ mod tests {
         let mut found = Found {
             system: "windows",
             roots: Ok(vec![root("games", Contents::Gog)]),
-            launcher: true,
             home: false,
+            button: false,
         };
         let report = describe(&found, |_| false);
         assert_eq!(status(&report, "play.gog"), Status::Unavailable);

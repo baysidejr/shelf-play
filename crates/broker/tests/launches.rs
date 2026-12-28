@@ -3,17 +3,28 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex as Record;
+use std::time::Duration;
 
-use broker::{Broker, Launcher, Started};
+use broker::{Broker, End, Launcher, Started};
 use contracts::{Anchor, LaunchReceipt, LaunchRequest, LaunchState};
 use domain::Id;
 use library::{Installed, Library, LibraryError, Origin, Refusal, Settings};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, oneshot};
 
 /// Writes down what it was asked to start.
 struct Recorder {
     started: Arc<Record<Vec<String>>>,
-    answer: Started,
+    answer: Answers,
+    running: Running,
+}
+
+type Running = Arc<Record<Vec<oneshot::Sender<End>>>>;
+
+#[derive(Clone, Copy)]
+enum Answers {
+    Running,
+    HandedOff,
+    No(&'static str),
 }
 
 impl Launcher for Recorder {
@@ -21,7 +32,15 @@ impl Launcher for Recorder {
         // Lets another request in, as a slow store client would.
         tokio::task::yield_now().await;
         self.started.lock().unwrap().push(copy.external_id.clone());
-        self.answer
+        match self.answer {
+            Answers::Running => {
+                let (tell, end) = oneshot::channel();
+                self.running.lock().unwrap().push(tell);
+                Started::Running(end)
+            }
+            Answers::HandedOff => Started::HandedOff,
+            Answers::No(code) => Started::No(code),
+        }
     }
 }
 
@@ -29,6 +48,7 @@ struct Home {
     root: PathBuf,
     library: Arc<Mutex<Library>>,
     started: Arc<Record<Vec<String>>>,
+    running: Running,
 }
 
 type Answer = Result<LaunchReceipt, Refusal>;
@@ -61,13 +81,15 @@ impl Home {
             root,
             library: Arc::new(Mutex::new(library)),
             started: Arc::default(),
+            running: Arc::default(),
         }
     }
 
-    async fn broker(&self, answer: Started) -> Broker<Recorder> {
+    async fn broker(&self, answer: Answers) -> Broker<Recorder> {
         let launcher = Recorder {
             started: self.started.clone(),
             answer,
+            running: self.running.clone(),
         };
         Broker::new(self.library.clone(), launcher).await.unwrap()
     }
@@ -78,6 +100,20 @@ impl Home {
             .execute(library.database())
             .await
             .unwrap();
+    }
+
+    /// The program that was started last ends.
+    async fn ends(&self, launch: &Id, end: End, expected: LaunchState) {
+        let tell = self.running.lock().unwrap().pop().unwrap();
+        tell.send(end).unwrap();
+        for _ in 0..200 {
+            let receipt = self.library.lock().await.launch(&id("ann"), launch).await;
+            if receipt.unwrap().state == expected {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("the end was not recorded as {expected:?}");
     }
 
     fn started(&self) -> Vec<String> {
@@ -140,7 +176,7 @@ const ORIGINS: [Origin; 4] = [
 #[tokio::test]
 async fn every_entry_point_starts_the_same_copy() {
     let home = Home::new("entry-points").await;
-    let broker = home.broker(Started::Running).await;
+    let broker = home.broker(Answers::Running).await;
     home.library
         .lock()
         .await
@@ -167,7 +203,7 @@ async fn every_entry_point_starts_the_same_copy() {
             .unwrap();
         assert_eq!(receipt.source_id, id("remake-steam"));
         assert_eq!(receipt.return_to, Some(anchor));
-        broker.ended(&receipt.id).await.unwrap();
+        home.ends(&receipt.id, End::Over, LaunchState::Ended).await;
     }
     assert_eq!(home.started(), ["remake-steam"; 4]);
 }
@@ -176,7 +212,7 @@ async fn every_entry_point_starts_the_same_copy() {
 #[tokio::test]
 async fn copies_are_offered_until_somebody_chooses() {
     let home = Home::new("choices").await;
-    let broker = home.broker(Started::HandedOff).await;
+    let broker = home.broker(Answers::HandedOff).await;
     let ann = id("ann");
     let answer = launch(&broker, "a", Origin::Remote, &request("steel")).await;
     assert_eq!(
@@ -227,7 +263,7 @@ async fn copies_are_offered_until_somebody_chooses() {
 #[tokio::test]
 async fn an_event_never_starts_another_release_unasked() {
     let home = Home::new("editions").await;
-    let broker = home.broker(Started::Running).await;
+    let broker = home.broker(Answers::Running).await;
     home.library
         .lock()
         .await
@@ -240,7 +276,7 @@ async fn an_event_never_starts_another_release_unasked() {
     };
     let receipt = launch(&broker, "a", Origin::History, &asked).await.unwrap();
     assert_eq!(receipt.source_id, id("classic-gog"));
-    broker.ended(&receipt.id).await.unwrap();
+    home.ends(&receipt.id, End::Over, LaunchState::Ended).await;
 
     home.sql("UPDATE installations SET available = 0 WHERE source_id = 'classic-gog'")
         .await;
@@ -256,7 +292,7 @@ async fn an_event_never_starts_another_release_unasked() {
 #[tokio::test]
 async fn one_request_starts_once() {
     let home = Home::new("once").await;
-    let broker = home.broker(Started::Running).await;
+    let broker = home.broker(Answers::Running).await;
     let orbit = request("orbit");
     // The same button twice, and a tag at the same moment.
     let (first, again, tag) = tokio::join!(
@@ -296,7 +332,7 @@ async fn one_request_starts_once() {
 #[tokio::test]
 async fn a_store_client_that_never_reports_back_does_not_block_the_remote() {
     let home = Home::new("handed-off").await;
-    let broker = home.broker(Started::HandedOff).await;
+    let broker = home.broker(Answers::HandedOff).await;
     launch(&broker, "a", Origin::Remote, &request("orbit"))
         .await
         .unwrap();
@@ -315,14 +351,16 @@ async fn a_store_client_that_never_reports_back_does_not_block_the_remote() {
 #[tokio::test]
 async fn a_restart_starts_nothing_again() {
     let home = Home::new("restart").await;
-    let broker = home.broker(Started::No("COPY_MISSING")).await;
+    let broker = home.broker(Answers::No("COPY_MISSING")).await;
     let failed = launch(&broker, "a", Origin::Remote, &request("orbit"))
         .await
         .unwrap();
     assert_eq!(failed.state, LaunchState::Failed);
     assert_eq!(failed.error_code.as_deref(), Some("COPY_MISSING"));
     assert_eq!(home.started(), ["orbit-gog"]);
-    let again = broker.ended(&failed.id).await;
+    let mut library = home.library.lock().await;
+    let again = library.advance(&failed.id, LaunchState::Ended, None).await;
+    drop(library);
     assert!(matches!(again, Err(LibraryError::Transition(..))));
 
     home.sql(
@@ -332,7 +370,7 @@ async fn a_restart_starts_nothing_again() {
          FROM json_each('[\"reserved\", \"dispatching\", \"running\", \"ended\"]')",
     )
     .await;
-    home.broker(Started::Running).await;
+    home.broker(Answers::Running).await;
     let mut library = home.library.lock().await;
     for (name, expected) in [
         ("l-reserved", LaunchState::Failed),
@@ -347,4 +385,21 @@ async fn a_restart_starts_nothing_again() {
         );
     }
     assert_eq!(home.started(), [""; 0]);
+}
+
+#[tokio::test]
+async fn a_program_that_ends_at_once_may_still_be_running_the_game() {
+    let home = Home::new("too-soon").await;
+    let broker = home.broker(Answers::Running).await;
+    let orbit = launch(&broker, "a", Origin::Tag, &request("orbit"))
+        .await
+        .unwrap();
+    home.ends(&orbit.id, End::Unclear, LaunchState::Unknown)
+        .await;
+    // Something else starts without a question, and the end of the first one is still recorded.
+    let steel = LaunchRequest {
+        source_id: Some(id("classic-gog")),
+        ..request("steel")
+    };
+    launch(&broker, "b", Origin::Tag, &steel).await.unwrap();
 }

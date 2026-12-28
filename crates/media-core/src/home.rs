@@ -4,6 +4,7 @@
 use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use contracts::HomeResult;
@@ -11,14 +12,18 @@ use library::{Library, LibraryError};
 use loopback::Endpoint;
 use serde::Deserialize;
 use tokio::process::{Child, Command};
-use tokio::sync::{Mutex, watch};
-use tokio::time::timeout;
+use tokio::sync::{Mutex, mpsc, watch};
+use tokio::time::{Instant, sleep, timeout};
 
 use crate::{Failure, endpoint_file};
 
 /// An open TV app asks for news again at once, so this is long even for a busy computer.
 const ANSWER: Duration = Duration::from_secs(3);
 const REQUEST: Duration = Duration::from_secs(10);
+/// A TV app that was just started needs a moment to open its window.
+const OPENING: Duration = Duration::from_secs(10);
+/// `godot/tv/live.gd` gives its window this title.
+const TITLE: &str = "Media Center";
 
 /// How to start the TV app. The app itself writes this whenever it opens.
 #[derive(Debug, Deserialize)]
@@ -44,6 +49,7 @@ pub struct Home {
     heard: watch::Sender<i64>,
     /// The TV app, if this service started it. The lock makes a second press wait for the first.
     started: Mutex<Option<Child>>,
+    button: OnceLock<()>,
 }
 
 impl Home {
@@ -52,7 +58,39 @@ impl Home {
             data: data.into(),
             heard: watch::Sender::new(0),
             started: Mutex::new(None),
+            button: OnceLock::new(),
         }
+    }
+
+    /// Whether this service hears the remote's Home button.
+    pub fn has_button(&self) -> bool {
+        self.button.get().is_some()
+    }
+
+    /// Answers each press of the remote's Home button from now on.
+    pub async fn listen(&self, library: &Mutex<Library>) {
+        let (press, mut presses) = mpsc::unbounded_channel();
+        // Nobody listens any more once this service closes.
+        let result = desktop::on_home_button(move || {
+            let _ = press.send(());
+        });
+        if let Err(error) = result {
+            eprintln!("media-core: the remote's Home button is not available: {error}");
+            return;
+        }
+        let _ = self.button.set(());
+        while presses.recv().await.is_some() {
+            if let Err(error) = self.bring_up(library).await {
+                eprintln!("media-core: {error}");
+            }
+        }
+    }
+
+    /// Shows the TV app, in front of whatever else is on the screen.
+    pub async fn bring_up(&self, library: &Mutex<Library>) -> Result<HomeResult, HomeError> {
+        let result = self.show(library).await?;
+        tokio::spawn(put_in_front());
+        Ok(result)
     }
 
     /// Notes that a TV app is there and has read this far.
@@ -64,7 +102,7 @@ impl Home {
         });
     }
 
-    pub async fn show(&self, library: &Mutex<Library>) -> Result<HomeResult, HomeError> {
+    async fn show(&self, library: &Mutex<Library>) -> Result<HomeResult, HomeError> {
         let mut started = self.started.lock().await;
         let asked = library.lock().await.ask_home().await?;
         // One that is still starting reads its first news in a moment, and is on the way anyway.
@@ -92,6 +130,20 @@ impl Home {
             .spawn()?;
         *started = Some(child);
         Ok(HomeResult::Started)
+    }
+}
+
+/// Windows gives this right to the program that got the key press, so the Home command and the
+/// service both try.
+pub async fn put_in_front() {
+    let deadline = Instant::now() + OPENING;
+    while Instant::now() < deadline {
+        let result = tokio::task::spawn_blocking(|| desktop::bring_to_front(TITLE)).await;
+        match result {
+            Ok(Ok(false)) => sleep(Duration::from_millis(100)).await,
+            Ok(Err(error)) => return eprintln!("media-core: {error}"),
+            _ => return,
+        }
     }
 }
 

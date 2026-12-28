@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 broker = { path = "crates/broker" }
 contracts = { path = "crates/contracts" }
+desktop = { path = "crates/desktop" }
 domain = { path = "crates/domain" }
 history-model = { path = "crates/history-model" }
 installer = { path = "crates/installer" }
