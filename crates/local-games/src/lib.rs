@@ -1,4 +1,4 @@
-//! Finds installed games in folders that the owner approved, from the files that Steam and the GOG
+//! Finds installed games and films in folders that the owner approved, from the files that Steam and the GOG
 //! installers leave next to them. Needs no account, network or running client.
 
 use std::fs::{self, File};
@@ -8,9 +8,13 @@ use std::path::{Path, PathBuf};
 use domain::{Found, Provider, WorkKind};
 use serde::{Deserialize, Serialize};
 
+mod movies;
+mod pictures;
 mod play;
 mod vdf;
 
+pub use movies::{Film, film, is_disc};
+pub use pictures::Clients;
 pub use play::{CannotPlay, PlayTask, gog_task};
 
 const FILE_LIMIT: u64 = 1024 * 1024;
@@ -23,6 +27,8 @@ pub enum Contents {
     Steam,
     /// Holds one folder per game, as the GOG installers make them.
     Gog,
+    /// Films, as files and as copies of whole discs.
+    Movies,
     /// One game that the owner registered by hand. Its path leads to the file that starts it.
     Manual(Found),
 }
@@ -44,6 +50,7 @@ pub fn scan(root: &Path, contents: &Contents) -> Seen {
     let result = match contents {
         Contents::Steam => steam(&root),
         Contents::Gog => gog(&root),
+        Contents::Movies => movies::movies(&root),
         Contents::Manual(game) => {
             let there = inside(&root, &game.relative_path).is_some_and(|path| path.is_file());
             Ok((there.then(|| game.clone()).into_iter().collect(), true))
@@ -112,7 +119,15 @@ fn manifest(root: &Path, text: &str) -> Option<Manifest> {
     if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    let tool = id == "228980"
+    const SHARED_FILES: &str = "228980";
+    const STEAM_VR: &str = "250820";
+    // Steam has not looked up the real name yet.
+    let name = if name.starts_with("appid_") {
+        field("installdir")?
+    } else {
+        name
+    };
+    let tool = [SHARED_FILES, STEAM_VR].contains(&id)
         || ["Proton ", "Steam Linux Runtime"]
             .iter()
             .any(|prefix| name.starts_with(prefix));

@@ -1,14 +1,16 @@
-//! Starts a copy on this computer: GOG games directly, and Steam games through the Steam client.
+//! Starts a copy on this computer: GOG games directly, Steam games through the Steam client, and films
+//! in the player that the owner chose.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use broker::{End, Launcher, Started};
-use desktop::Program;
+use desktop::{Arguments, Program};
 use domain::Provider;
 use library::Installed;
-use local_games::{CannotPlay, Contents, Seen, gog_task, scan};
+use local_games::{CannotPlay, Contents, Film, Seen, film, gog_task, scan};
+use serde::Deserialize;
 
 use crate::roots::{Root, read_roots};
 
@@ -46,6 +48,7 @@ fn start(data: &Path, copy: &Installed) -> Started {
         Provider::Steam if root.contents == Contents::Steam => steam(&root, copy),
         Provider::Gog if !cfg!(windows) => Started::No("WRONG_SYSTEM"),
         Provider::Gog if root.contents == Contents::Gog => gog(&root, copy),
+        Provider::File if root.contents == Contents::Movies => movie(data, &root, copy),
         _ => Started::No("NOT_SUPPORTED"),
     }
 }
@@ -79,9 +82,76 @@ fn gog(root: &Root, copy: &Installed) -> Started {
     let program = Program {
         path: task.program,
         folder: task.folder,
-        arguments: task.arguments,
+        arguments: Arguments::Line(task.arguments),
     };
-    let mut child = match desktop::start(&program) {
+    match (run(&program), task.is_launcher) {
+        (Started::Running(_), true) => Started::HandedOff,
+        (started, _) => started,
+    }
+}
+
+fn movie(data: &Path, root: &Root, copy: &Installed) -> Started {
+    let Some((file, kind)) = film(&root.path, &copy.relative_path) else {
+        return Started::No("COPY_MISSING");
+    };
+    match player(data) {
+        Ok(Some(player)) => run(&player.program(&file)),
+        Ok(None) if kind == Film::File => match desktop::open_file(&file) {
+            Ok(()) => Started::HandedOff,
+            Err(_) => Started::No("NO_PLAYER"),
+        },
+        Ok(None) | Err(_) => Started::No("NO_PLAYER"),
+    }
+}
+
+/// The owner's film player, in `player.json`. It keeps its own place in each film, and its own menus.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Player {
+    program: PathBuf,
+    /// `{film}` stands for the file, or for the folder with a copy of a disc.
+    #[serde(default = "just_the_film")]
+    arguments: Vec<String>,
+}
+
+const FILM: &str = "{film}";
+
+fn just_the_film() -> Vec<String> {
+    vec![FILM.into()]
+}
+
+impl Player {
+    fn program(&self, film: &Path) -> Program {
+        let arguments = self
+            .arguments
+            .iter()
+            .map(|argument| match argument.as_str() {
+                FILM => film.into(),
+                other => other.into(),
+            });
+        Program {
+            folder: self.program.parent().unwrap_or(Path::new("")).into(),
+            path: self.program.clone(),
+            arguments: Arguments::List(arguments.collect()),
+        }
+    }
+}
+
+/// `None` when the owner did not choose one. Then a file opens in the program for its kind.
+pub fn player(data: &Path) -> std::io::Result<Option<Player>> {
+    let text = match std::fs::read(data.join("player.json")) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        text => text?,
+    };
+    let player: Player = serde_json::from_slice(&text)?;
+    if !player.program.is_file() {
+        return Err(ErrorKind::NotFound.into());
+    }
+    Ok(Some(player))
+}
+
+fn run(program: &Program) -> Started {
+    let mut child = match desktop::start(program) {
         Ok(child) => child,
         Err(error) if desktop::needs_administrator(&error) => {
             return Started::No("NEEDS_ADMINISTRATOR");
@@ -97,9 +167,6 @@ fn gog(root: &Root, copy: &Installed) -> Started {
         // Nobody listens once this service closes.
         let _ = tell.send(if known { End::Over } else { End::Unclear });
     });
-    if task.is_launcher {
-        return Started::HandedOff;
-    }
     Started::Running(end)
 }
 
@@ -168,9 +235,57 @@ mod tests {
         let _ = fs::remove_dir_all(&root.path);
     }
 
+    #[tokio::test]
+    async fn a_film_opens_in_the_chosen_player() {
+        let data = std::env::temp_dir().join(format!("shelf-play-film-{}", std::process::id()));
+        let folder = data.join("films/Harbor/VIDEO_TS");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("VIDEO_TS.IFO"), "").unwrap();
+        let root = Root {
+            name: "films".into(),
+            path: data.join("films"),
+            contents: Contents::Movies,
+        };
+        let copy = Installed {
+            provider: Provider::File,
+            external_id: "films/Harbor".into(),
+            root_ref: "films".into(),
+            relative_path: "Harbor".into(),
+        };
+        // No program opens a folder by itself.
+        assert!(matches!(
+            movie(&data, &root, &copy),
+            Started::No("NO_PLAYER")
+        ));
+
+        let program = data.join("player.exe");
+        fs::copy(std::env::current_exe().unwrap(), &program).unwrap();
+        let chosen = serde_json::json!({"program": program, "arguments":
+            ["--exact", "launcher::tests::plays", "--ignored", "--skip", "{film}"]});
+        fs::write(data.join("player.json"), chosen.to_string()).unwrap();
+        let Started::Running(end) = movie(&data, &root, &copy) else {
+            panic!("it did not start");
+        };
+        end.await.unwrap();
+        let film = fs::read_to_string(data.join("played")).unwrap();
+        assert_eq!(Path::new(&film), root.path.join("Harbor"));
+
+        fs::remove_file(&program).unwrap();
+        assert!(matches!(
+            movie(&data, &root, &copy),
+            Started::No("NO_PLAYER")
+        ));
+        fs::remove_dir_all(&data).unwrap();
+        assert!(matches!(
+            movie(&data, &root, &copy),
+            Started::No("COPY_MISSING")
+        ));
+    }
+
     #[test]
     #[ignore = "the tests above start it"]
     fn plays() {
-        fs::write("played", "").unwrap();
+        let last = std::env::args().next_back().unwrap();
+        fs::write("played", last).unwrap();
     }
 }

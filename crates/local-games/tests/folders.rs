@@ -4,7 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use domain::{Found, Provider, WorkKind};
-use local_games::{CannotPlay, Contents, Seen, gog_task, scan, steam_libraries};
+use local_games::{
+    CannotPlay, Clients, Contents, Film, Seen, film, gog_task, scan, steam_libraries,
+};
 
 struct Folder(PathBuf);
 
@@ -56,7 +58,13 @@ fn expected(games: &[(&str, &str)]) -> Vec<(String, String)> {
 #[test]
 fn steam_games_are_found_without_the_client() {
     let folder = Folder::new("steam");
-    for name in ["Steel Sky", "Half Done", "Steamworks Shared", "Proton 9.0"] {
+    for name in [
+        "Steel Sky",
+        "Half Done",
+        "Steamworks Shared",
+        "Proton 9.0",
+        "SteamVR",
+    ] {
         fs::create_dir_all(folder.0.join("steamapps/common").join(name)).unwrap();
     }
     folder.steam("10", "Steel Sky", "Steel Sky", 4);
@@ -70,6 +78,7 @@ fn steam_games_are_found_without_the_client() {
         4,
     );
     folder.steam("14", "Proton 9.0", "Proton 9.0", 4);
+    folder.steam("250820", "appid_250820", "SteamVR", 4);
     let found = expected(&[("10", "steamapps/common/Steel Sky")]);
     assert_eq!(folder.games(&Contents::Steam), (found.clone(), true));
 
@@ -79,6 +88,18 @@ fn steam_games_are_found_without_the_client() {
         "\"AppState\" { \"appid\" \"15",
     );
     assert_eq!(folder.games(&Contents::Steam), (found, false));
+}
+
+/// Steam writes such a name until it has looked up the real one.
+#[test]
+fn a_steam_game_without_a_name_is_called_what_its_folder_is_called() {
+    let folder = Folder::new("placeholder");
+    fs::create_dir_all(folder.0.join("steamapps/common/Orbit")).unwrap();
+    folder.steam("16", "appid_16", "Orbit", 4);
+    let Seen::Games { found, .. } = scan(&folder.0, &Contents::Steam) else {
+        panic!("the folder is gone");
+    };
+    assert_eq!(found[0].title, "Orbit");
 }
 
 #[test]
@@ -204,4 +225,165 @@ fn a_gog_game_says_how_it_starts() {
     assert_eq!(nothing, Err(CannotPlay::Unclear));
     let gone = gog_task(&folder.0, "Orbit", "21");
     assert_eq!(gone, Err(CannotPlay::Missing));
+}
+
+#[test]
+fn films_are_files_and_copies_of_discs() {
+    let folder = Folder::new("films");
+    for file in [
+        "Harbor (1999)/harbor.1080p.x264.mkv",
+        "Harbor (1999)/harbor.srt",
+        "Harbor (1999)/Extras/interview.mkv",
+        "Harbor (1999)/harbor-trailer.mp4",
+        "Night.Train.mp4",
+        "Series/Part One.mkv",
+        "Series/Part Two.MKV",
+        "DVD/Tide/VIDEO_TS/VIDEO_TS.IFO",
+        "DVD/Tide/VIDEO_TS/VTS_01_1.VOB",
+        "Blu-ray/Orbit/BDMV/index.bdmv",
+        "Blu-ray/Orbit/BDMV/STREAM/00001.m2ts",
+        ".backup-1/Half Done/VIDEO_TS/VIDEO_TS.IFO",
+        "notes.txt",
+    ] {
+        folder.write(file, "");
+    }
+    let Seen::Games { found, complete } = scan(&folder.0, &Contents::Movies) else {
+        panic!("the folder is gone");
+    };
+    assert!(complete);
+    let found: Vec<_> = found
+        .iter()
+        .map(|film| (film.title.as_str(), film.relative_path.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("Orbit", "Blu-ray/Orbit"),
+            ("Tide", "DVD/Tide"),
+            ("Harbor (1999)", "Harbor (1999)/harbor.1080p.x264.mkv"),
+            ("Night Train", "Night.Train.mp4"),
+            ("Part One", "Series/Part One.mkv"),
+            ("Part Two", "Series/Part Two.MKV"),
+        ]
+    );
+    assert_eq!(film(&folder.0, "DVD/Tide").unwrap().1, Film::DiscFolder);
+    assert_eq!(film(&folder.0, "Night.Train.mp4").unwrap().1, Film::File);
+    assert_eq!(film(&folder.0, "DVD"), None);
+    assert_eq!(film(&folder.0, "../films"), None);
+}
+
+fn names(folder: &Folder, copy: &Found, contents: &Contents, clients: &Clients) -> [String; 2] {
+    let pictures = clients.pictures(&folder.0, contents, copy);
+    [pictures.cover, pictures.backdrop].map(|file| {
+        let file = file.unwrap_or_default();
+        let file = file.strip_prefix(folder.0.canonicalize().unwrap());
+        file.unwrap_or(Path::new(""))
+            .to_string_lossy()
+            .replace('\\', "/")
+    })
+}
+
+#[test]
+fn stores_keep_pictures_in_their_own_folders() {
+    let folder = Folder::new("store-pictures");
+    let real = folder.0.canonicalize().unwrap();
+    for file in [
+        "steam/appcache/librarycache/10/library_600x900.jpg",
+        "steam/appcache/librarycache/10/library_hero.jpg",
+        "steam/appcache/librarycache/11/aa/library_capsule.jpg",
+        "steam/appcache/librarycache/11/bb/library_hero.jpg",
+        "steam/appcache/librarycache/11/bb/library_hero_blur.jpg",
+        "galaxy/123/gog/77/ab_glx_vertical_cover.webp",
+        "galaxy/123/gog/77/cd_glx_bg_top_padding_7.webp",
+        "galaxy/123/gog/77/ef_glx_square_icon_v2.webp",
+        "galaxy/common/Cookies",
+    ] {
+        folder.write(file, "");
+    }
+    let clients = Clients {
+        steam: vec![real.join("steam")],
+        galaxy: Some(real.join("galaxy")),
+    };
+    let copy = |provider, id: &str| Found {
+        kind: WorkKind::Game,
+        provider,
+        external_id: id.into(),
+        title: "Any".into(),
+        relative_path: "any".into(),
+    };
+    let steam = |id| {
+        names(
+            &folder,
+            &copy(Provider::Steam, id),
+            &Contents::Steam,
+            &clients,
+        )
+    };
+    let cache = "steam/appcache/librarycache";
+    assert_eq!(
+        steam("10"),
+        ["library_600x900", "library_hero"].map(|name| format!("{cache}/10/{name}.jpg"))
+    );
+    assert_eq!(
+        steam("11"),
+        ["aa/library_capsule", "bb/library_hero"].map(|name| format!("{cache}/11/{name}.jpg"))
+    );
+    assert_eq!(steam("12"), ["", ""]);
+    let gog = names(
+        &folder,
+        &copy(Provider::Gog, "77"),
+        &Contents::Gog,
+        &clients,
+    );
+    assert_eq!(
+        gog,
+        ["ab_glx_vertical_cover", "cd_glx_bg_top_padding_7"]
+            .map(|name| format!("galaxy/123/gog/77/{name}.webp"))
+    );
+}
+
+#[test]
+fn films_have_pictures_next_to_them() {
+    let folder = Folder::new("film-pictures");
+    for file in [
+        "Harbor (1999)/harbor.1080p.mkv",
+        "Harbor (1999)/Poster.JPG",
+        "Harbor (1999)/fanart.jpg",
+        "Lantern/BDMV/index.bdmv",
+        "Lantern/folder.png",
+        "Pair/one.mkv",
+        "Pair/one-poster.webp",
+        "Pair/two.mkv",
+        "Pair/poster.jpg",
+        "Loose.mp4",
+        "Loose.jpg",
+        "poster.jpg",
+    ] {
+        folder.write(file, "");
+    }
+    let Seen::Games { found, .. } = scan(&folder.0, &Contents::Movies) else {
+        panic!("the folder is gone");
+    };
+    let pictures: Vec<(String, [String; 2])> = found
+        .iter()
+        .map(|film| {
+            let pictures = names(&folder, film, &Contents::Movies, &Clients::default());
+            (film.title.clone(), pictures)
+        })
+        .collect();
+    let expected = [
+        (
+            "Harbor (1999)",
+            ["Harbor (1999)/Poster.JPG", "Harbor (1999)/fanart.jpg"],
+        ),
+        ("Lantern", ["Lantern/folder.png", ""]),
+        ("Loose", ["Loose.jpg", ""]),
+        // The picture of a folder says nothing about one of its two films.
+        ("one", ["Pair/one-poster.webp", ""]),
+        ("two", ["", ""]),
+    ];
+    assert_eq!(
+        pictures,
+        expected.map(|(title, files)| (title.to_owned(), files.map(str::to_owned)))
+    );
 }

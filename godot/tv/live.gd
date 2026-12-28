@@ -344,6 +344,12 @@ func _settings() -> void:
 		for mode: Array in [["startup", "at every start"], ["daily", "every day"], ["weekly", "every week"]]:
 			rows.append("A different theme %s" % mode[1])
 			acts.append(_choose_theme.bind({"mode": mode[0], "pool": installed}))
+	var selected: String = _view.navigator.work
+	if not selected.is_empty():
+		rows.append("Hide %s" % library.view.title_of(selected))
+		acts.append(_hide.bind(selected, true))
+	rows.append("Show hidden titles")
+	acts.append(_choose_hidden)
 	rows.append("What works on this computer")
 	acts.append(_explain)
 	rows.append("Close")
@@ -351,6 +357,33 @@ func _settings() -> void:
 	var choice: int = await ask("Settings", inbox % client.data.path_join("inbox"), rows)
 	if choice >= 0 and choice < acts.size():
 		await acts[choice].call()
+
+
+func _hide(work: String, hidden: bool) -> void:
+	var title: String = library.view.title_of(work)
+	var reply: Dictionary = await client.write("/works/%s/hidden" % work, {"hidden": hidden}, "",
+		HTTPClient.METHOD_PUT)
+	if reply["status"] != 204:
+		noticed.emit("That did not work. Try again.")
+	elif hidden:
+		noticed.emit("%s is hidden. Settings brings it back." % title)
+
+
+func _choose_hidden() -> void:
+	var reply: Dictionary = await client.read("/library?hidden=true&limit=100")
+	if reply["status"] != 200:
+		noticed.emit("That could not be read. Try again.")
+		return
+	var cards: Array = reply["body"]["cards"]
+	if cards.is_empty():
+		noticed.emit("Nothing is hidden.")
+		return
+	var titles: Array[String] = []
+	for card: Dictionary in cards:
+		titles.append(card["title"])
+	var choice: int = await ask("Put which title back?", "", titles)
+	if choice >= 0:
+		await _hide(cards[choice]["id"], false)
 
 
 func _explain() -> void:
@@ -409,6 +442,8 @@ static func _why_not(title: String, code: String) -> String:
 			return "%s wants to run as administrator. Turn that off for it in Windows." % title
 		"NOT_SUPPORTED":
 			return "%s does not say how it starts. Start it from its store." % title
+		"NO_PLAYER":
+			return "No player opens %s. Choose one in player.json." % title
 		"NO_STEAM":
 			return "Steam could not be opened."
 		"WRONG_SYSTEM":

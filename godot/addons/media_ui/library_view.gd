@@ -71,6 +71,12 @@ func art_of(work: String) -> String:
 	return _text_or_empty(_by_id[work]["artId"]) if _by_id.has(work) else ""
 
 
+## Wide artwork, or the cover if there is none.
+func backdrop_of(work: String) -> String:
+	var wide: String = "" if not has_details(work) else _text_or_empty(_details[work]["backdropId"])
+	return art_of(work) if wide.is_empty() else wide
+
+
 func history_of(work: String) -> String:
 	return _text_or_empty(_by_id[work]["historyId"]) if _by_id.has(work) else ""
 

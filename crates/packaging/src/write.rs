@@ -101,6 +101,11 @@ pub fn write(
     Ok(manifest)
 }
 
+/// Whether a file is a picture that the apps can show, and of the type that its name says.
+pub fn is_picture(path: &Path) -> bool {
+    check_picture(&path.to_string_lossy(), path).is_ok()
+}
+
 /// `name` is only for its extension and for messages.
 pub(crate) fn check_picture(name: &str, path: &Path) -> Result<(), PackageError> {
     let expected = match name.rsplit_once('.') {

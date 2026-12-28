@@ -7,12 +7,15 @@ use contracts::{Capability, CapabilityReport, Status};
 use local_games::Contents;
 
 use crate::home;
+use crate::launcher::player;
 use crate::roots::{Root, read_roots};
 
 /// What was found on this computer.
 struct Found<'a> {
     system: &'a str,
     roots: Result<Vec<Root>, String>,
+    /// False when the owner chose a player that is not there.
+    player: bool,
     home: bool,
     /// Whether this service hears the remote's Home button.
     button: bool,
@@ -22,6 +25,7 @@ pub fn report(data: &Path, button: bool) -> CapabilityReport {
     let found = Found {
         system: std::env::consts::OS,
         roots: read_roots(data).map_err(|error| error.to_string()),
+        player: player(data).is_ok(),
         home: home::is_set_up(data),
         button,
     };
@@ -29,7 +33,7 @@ pub fn report(data: &Path, button: bool) -> CapabilityReport {
 }
 
 fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport {
-    use Status::{Available, NeedsSetup, Unavailable, Unsupported};
+    use Status::{Available, NeedsSetup, Unsupported};
     let mut capabilities = Vec::new();
     let mut add = |id: &str, label: &str, status: Status, reason: &str| {
         capabilities.push(Capability {
@@ -44,28 +48,12 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
     add("history.read", "Read game histories", Available, "");
     for (store, steam) in [("GOG", false), ("Steam", true)] {
         let id = store.to_lowercase();
-        let (status, reason) = match &found.roots {
-            Err(error) => (NeedsSetup, format!("roots.json can't be read: {error}.")),
-            Ok(roots) => {
-                let mut mine = roots
-                    .iter()
-                    .filter(|root| match root.contents {
-                        Contents::Steam => steam,
-                        Contents::Gog => !steam,
-                        Contents::Manual(_) => false,
-                    })
-                    .peekable();
-                if mine.peek().is_none() {
-                    let reason = format!("No {store} folder is listed in roots.json.");
-                    (NeedsSetup, reason)
-                } else if let Some(gone) = mine.find(|root| !is_there(root)) {
-                    let reason = format!("The folder {:?} is not connected.", gone.name);
-                    (Unavailable, reason)
-                } else {
-                    (Available, String::new())
-                }
-            }
+        let contents = if steam {
+            Contents::Steam
+        } else {
+            Contents::Gog
         };
+        let (status, reason) = folders(found, &contents, store, &is_there);
         let label = format!("Find installed {store} games");
         add(&format!("find.{id}"), &label, status, &reason);
 
@@ -79,6 +67,16 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
         };
         add(&format!("play.{id}"), &label, status, &reason);
     }
+    let (status, reason) = folders(found, &Contents::Movies, "movie", &is_there);
+    add("find.movies", "Find movies", status, &reason);
+    let (status, reason) = match (status, found.player) {
+        (Available, false) => (
+            NeedsSetup,
+            "The program in player.json is not there.".into(),
+        ),
+        _ => (status, reason),
+    };
+    add("play.movies", "Play movies", status, &reason);
     let home = if found.home { Available } else { NeedsSetup };
     let reason = "Open the TV app once by hand.";
     add("home.command", "Bring back the TV app", home, reason);
@@ -86,7 +84,6 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
     let reason = "Let the remote's software run the Home command.";
     add("home.button", "Home button of the remote", button, reason);
     for (id, label) in [
-        ("play.movies", "Play movie files"),
         ("play.disc", "Play discs"),
         ("backup.disc", "Back up discs"),
         ("cartridge.read", "Read cartridges"),
@@ -96,6 +93,39 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
     CapabilityReport {
         system: found.system.into(),
         capabilities,
+    }
+}
+
+/// Whether the folders for one kind of contents can be read. `name` is what the owner calls it.
+fn folders(
+    found: &Found,
+    contents: &Contents,
+    name: &str,
+    is_there: impl Fn(&Root) -> bool,
+) -> (Status, String) {
+    let roots = match &found.roots {
+        Ok(roots) => roots,
+        Err(error) => {
+            return (
+                Status::NeedsSetup,
+                format!("roots.json can't be read: {error}."),
+            );
+        }
+    };
+    let mut mine = roots
+        .iter()
+        .filter(|root| root.contents == *contents)
+        .peekable();
+    if mine.peek().is_none() {
+        let reason = format!("No {name} folder is listed in roots.json.");
+        return (Status::NeedsSetup, reason);
+    }
+    match mine.find(|root| !is_there(root)) {
+        Some(gone) => {
+            let reason = format!("The folder {:?} is not connected.", gone.name);
+            (Status::Unavailable, reason)
+        }
+        None => (Status::Available, String::new()),
     }
 }
 
@@ -128,6 +158,7 @@ mod tests {
                 let found = Found {
                     system,
                     roots: Ok(vec![root(other, kept)]),
+                    player: true,
                     home: true,
                     button: true,
                 };
@@ -151,11 +182,16 @@ mod tests {
         let mut found = Found {
             system: "windows",
             roots: Ok(vec![root("games", Contents::Gog)]),
+            player: false,
             home: false,
             button: false,
         };
         let report = describe(&found, |_| false);
         assert_eq!(status(&report, "play.gog"), Status::Unavailable);
+        found.roots = Ok(vec![root("films", Contents::Movies)]);
+        let report = describe(&found, |_| true);
+        assert_eq!(status(&report, "find.movies"), Status::Available);
+        assert_eq!(status(&report, "play.movies"), Status::NeedsSetup);
         found.roots = Err("a comma is missing".into());
         let report = describe(&found, |_| true);
         assert_eq!(status(&report, "find.gog"), Status::NeedsSetup);

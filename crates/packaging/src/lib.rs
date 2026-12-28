@@ -11,7 +11,7 @@ mod write;
 
 pub use manifest::{Entry, Kind, MANIFEST, Manifest};
 pub use read::{Unpacked, unpack};
-pub use write::{Asset, digest, write};
+pub use write::{Asset, digest, is_picture, write};
 
 /// Why a package can't be made or trusted.
 #[derive(Debug, thiserror::Error)]

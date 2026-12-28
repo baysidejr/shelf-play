@@ -8,7 +8,7 @@ mod rotation;
 pub use history::{Artifact, ArtifactKind, Category, Chapter, Event, Evidence, Precision, Story};
 pub use id::{Id, InvalidId};
 pub use library::{
-    Edition, Found, Installation, Library, LibraryError, Provider, Source, Work, WorkKind,
-    is_contained, sort_title,
+    Edition, Found, Installation, Library, LibraryError, Pictures, Provider, Source, Work,
+    WorkKind, is_contained, sort_title,
 };
 pub use rotation::{Day, Mode, Rotation};

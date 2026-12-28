@@ -396,7 +396,7 @@ Before changing theme, snapshot route, stable content IDs and focused semantic r
 2. Normalize external identities under provider namespaces. Use authoritative IDs or reviewed equivalences to merge works. Similar names produce match suggestions, never silent merges. Preserve editions, languages and provider badges. Manual split/merge must preview history, pins, launches and NFC mappings before committing. Retain a recoverable mapping journal.
 3. Stage each scan under a generation. Commit only records positively observed. Mark absent installations unavailable only after a complete scan of that root. A disconnected drive, failed network query or expired session is not evidence of deletion. Keep cached titles, artwork and user metadata. Refuse stale scan results.
 4. Sort by normalized title and work ID for stable pagination. Filters All, Installed, GOG, Steam and Physical have equal prominence. A per-work Sources view lists usable copies, requirements and provider-specific install or update actions. No sponsored rows, mandatory storefront or Steam-first fallback.
-5. Discover movie folders independently of Disc. Prefer user sidecars and artwork, then approved metadata providers such as TMDB when configured. Save managed metadata and appropriately sized artwork alongside a backup when permitted. Do not overwrite user-authored files. Store only opaque managed references in public responses.
+5. Discover movie folders independently of Disc. A film is a video file, or a folder with a copy of a whole DVD or Blu-ray. Folders and files with extras, samples and trailers are left out. Prefer user sidecars and artwork, then approved metadata providers such as TMDB when configured. Save managed metadata and appropriately sized artwork alongside a backup when permitted. Do not overwrite user-authored files. Store only opaque managed references in public responses.
 
 ### One launch broker
 
@@ -482,6 +482,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/library` | Optional kind, provider, available, query, opaque cursor, limit 1–100 | Stable page of WorkCards, generation and next cursor or null. |
 | `GET /v1/works/{id}` | Work ID | Metadata, source summaries, current availability, artwork IDs and optional history summary. |
 | `GET /v1/works/{id}/history` | Work ID | Active revision with highlights, full text, position and last-read event. Null is a successful empty state. |
+| `PUT /v1/works/{id}/hidden` | Whether to hide it | Takes a title off the shelves, or puts it back. Its history and progress stay. |
 | `POST /v1/history/{id}/progress` | Revision and event ID | Last-read anchor, read count and total for active revision. |
 | `GET /v1/assets/{id}` | Variant `thumb`, `card`, `hero` or `original` | Authenticated local bytes with content type, size and cache validator. Bounded byte ranges for media. |
 | `POST /v1/launches` | LaunchRequest and idempotency key | 202 with receipt for accepted handoff. 409 contains typed choices when selection is needed, or what is being played. Naming that launch in `insteadOf` leaves it behind. |
@@ -895,7 +896,7 @@ Then the trace meets native frame, query and switch targets and identifies all d
 
 ### Suggested first engineering tickets
 
-MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through MC-16 complete M2. MC-17 through MC-24 complete M3. Each ticket is one reviewable change.
+MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through MC-16 complete M2. MC-17 through MC-24 complete M3. MC-25 through MC-30 complete M4. Each ticket is one reviewable change.
 
 | Ticket | Depends on | Deliverable |
 |---|---|---|
@@ -924,6 +925,17 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | MC-22 | MC-13, MC-21 | Connect the TV app to `media-core`. Install themes, rotate them, publish histories and keep places in the real library (AC-11, AC-12, AC-21). |
 | MC-23 | MC-21 | Report capabilities per system, allow one core per user, and restore a closed TV app from an activation command (AC-27, first half of AC-7). |
 | MC-24 | MC-19 to MC-23 | Start GOG and Steam games, notice when they end, and answer the green button. Then on the media PC with the owner: scan the real library, start one GOG, one Steam and one dual-source game, and check the green button. Link store accounts only if the owner wants that. |
+
+**MC-25 to MC-30** were split from M4 on December 28, 2026:
+
+| Ticket | Depends on | Deliverable |
+|---|---|---|
+| MC-25 | MC-24 | Find films in folders the owner approved, and play them in a player of their choice (the Movies half of AC-5). Hide titles that are not wanted on the shelves. |
+| MC-26 | MC-25 | Show the pictures that lie next to films, and the covers that Steam and GOG Galaxy keep on this computer. The library copies them, so they stay when a drive goes away. |
+| MC-27 | MC-24 | Notice drives as they come and go. Register a cartridge, start its game, and hold back one that changed (AC-4, EC-5, EC-7). |
+| MC-28 | MC-25 | Show what is in the disc drive, play it and eject it (the Disc half of AC-5). |
+| MC-29 | MC-28 | Back up a disc through a supported tool, publish it once it is verified, and recover after an interruption (AC-6, EC-6). |
+| MC-30 | MC-27 | Pair tags through Zaparoo and start one title per fresh tap, also with the TV app closed (AC-1, EC-1, EC-2, EC-4). |
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 

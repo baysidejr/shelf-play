@@ -24,6 +24,8 @@ pub struct WorkCard {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkDetail {
     pub summary: Option<String>,
+    /// Wide artwork. Without it the cover backs `selection.backdrop`.
+    pub backdrop_id: Option<Id>,
     /// Backs `selection.next` while this work is selected.
     pub next_id: Option<Id>,
     pub editions: Vec<EditionSummary>,
@@ -172,6 +174,7 @@ fn detail(library: &Library, order: &[&Id], work: &Work) -> WorkDetail {
         .collect();
     WorkDetail {
         summary: work.summary.clone(),
+        backdrop_id: None,
         next_id: next(library, order, &work.id),
         editions: library
             .editions

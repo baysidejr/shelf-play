@@ -56,6 +56,7 @@
   "details": {
     "harbor": {
       "summary": "A made-up film saved as a local file.",
+      "backdropId": null,
       "nextId": "steel-sky",
       "editions": [
         {
@@ -75,6 +76,7 @@
     },
     "lantern": {
       "summary": "A made-up puzzle game installed from GOG without a client.",
+      "backdropId": null,
       "nextId": "steel-sky",
       "editions": [
         {
@@ -94,6 +96,7 @@
     },
     "orbit": {
       "summary": "A made-up station builder with one edition installed and one missing.",
+      "backdropId": null,
       "nextId": "steel-sky",
       "editions": [
         {
@@ -124,6 +127,7 @@
     },
     "steel-sky": {
       "summary": "Robert Foster escapes his captors and returns to Union City with his robot friend Joey.",
+      "backdropId": null,
       "nextId": "orbit",
       "editions": [
         {

@@ -34,7 +34,7 @@ func shown_picture() -> String:
 func _wanted() -> String:
 	if data.has("assetId"):
 		return "%s/%s" % [MediaArtCache.THEME, data["assetId"]]
-	return "%s/%s" % [MediaArtCache.LIBRARY, navigator.library.art_of(navigator.work)]
+	return "%s/%s" % [MediaArtCache.LIBRARY, navigator.library.backdrop_of(navigator.work)]
 
 
 func _draw_picture(rect: Rect2) -> void:

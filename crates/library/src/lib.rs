@@ -22,6 +22,7 @@ mod browse;
 mod events;
 mod launch;
 mod matches;
+mod pictures;
 mod scan;
 mod upgrade;
 
@@ -29,6 +30,7 @@ pub use browse::{Cursor, Filter, Page};
 pub use events::Picture;
 pub use launch::{Installed, Origin, Refusal, Reserved, Settings};
 pub use matches::{Moved, Preference};
+pub use pictures::Shown;
 pub use scan::{Outcome, Scan};
 
 #[derive(Debug, thiserror::Error)]
@@ -241,16 +243,7 @@ impl Library {
             return Ok(());
         }
         for asset in assets {
-            sqlx::query(
-                "INSERT INTO assets (id, digest, media_type, byte_count) VALUES (?, ?, ?, ?)
-                 ON CONFLICT DO NOTHING",
-            )
-            .bind(asset.id.as_str())
-            .bind(&asset.digest)
-            .bind(asset.media_type)
-            .bind(asset.bytes)
-            .execute(&mut *tx)
-            .await?;
+            keep_asset(&mut tx, asset).await?;
         }
         if known.is_empty() {
             sqlx::query("INSERT INTO histories (id, work_id) VALUES (?, ?)")
@@ -369,6 +362,20 @@ struct Asset {
     digest: String,
     media_type: &'static str,
     bytes: i64,
+}
+
+async fn keep_asset(db: &mut SqliteConnection, asset: &Asset) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO assets (id, digest, media_type, byte_count) VALUES (?, ?, ?, ?)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(asset.id.as_str())
+    .bind(&asset.digest)
+    .bind(asset.media_type)
+    .bind(asset.bytes)
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 fn rename_assets(story: &mut Story, names: &BTreeMap<String, Id>) -> Result<()> {
