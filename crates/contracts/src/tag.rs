@@ -39,6 +39,9 @@ pub struct TagNews {
     pub title: Option<String>,
     /// What was started, or what is still being played.
     pub launch: Option<LaunchReceipt>,
+    /// What Zaparoo calls the reader. Only while somebody tries it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reader: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +51,10 @@ pub enum TagResult {
     Unknown,
     /// It has no number of its own, or something else acts on it too.
     Unusable,
+    /// Somebody tries the reader out. The tag would start the title named here.
+    Checked,
+    /// The same, and a tag was taken away.
+    Removed,
     Paired,
     /// Somebody wants to pair it, and it starts the title named here already.
     Taken,

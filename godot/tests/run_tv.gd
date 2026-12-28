@@ -258,11 +258,42 @@ func _use_a_tag() -> void:
 	_live.press("down")
 	_live.press("ok")
 	await _notice("Starting %s" % title)
+	await _try_devices(title)
 	await _choose_in_settings("Forget the tags of %s" % title)
 	await _notice("Its tags start nothing any more.")
 	_tap("removed")
 	_tap("added")
 	await _notice("No title belongs to that tag yet. Settings pairs it with one.")
+
+
+## MC-34: nothing starts while somebody tries things out.
+func _try_devices(title: String) -> void:
+	await _choose_in_settings("Try the remote and the reader")
+	await _until("the trial is open", func() -> bool: return _live.sheet is TrialSheet)
+	var trial: TrialSheet = _live.sheet
+	_tap("removed")
+	await _until("it says that the tag is gone", func() -> bool: return "taken away" in trial.lines[0])
+	_tap("added")
+	await _until("it knows the tag", func() -> bool:
+		return trial.lines[0] == "Reader r1: a tag that starts %s" % title)
+	for code: Key in [KEY_ENTER, KEY_F9]:
+		var key: InputEventKey = InputEventKey.new()
+		key.keycode = code
+		key.pressed = true
+		root.push_input(key)
+	_expect(trial.lines[1] == "Key Enter means Ok", trial.lines[1])
+	_expect(trial.lines[0] == "Key F9 does nothing in Media Center", trial.lines[0])
+	await _picture("trial")
+	_expect(_notices.is_empty(), "nothing started: %s" % [_notices])
+	_live.press("back")
+	_expect(_live.sheet == trial, "one press of Back is part of the trial")
+	_live.press("back")
+	await _no_sheet()
+	await _choose_in_settings("How it runs")
+	await _sheet("How it runs")
+	await _picture("how-it-runs")
+	_live.press("back")
+	await _no_sheet()
 
 
 func _tap(what: String) -> void:

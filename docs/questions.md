@@ -16,11 +16,12 @@ Nothing here holds up the work. Each line says what is built meanwhile.
 
 | Try this | Why a person has to |
 |---|---|
-| Press the green button with the TV app closed, open and behind a full-screen game. | Only the real remote and receiver show which keys arrive, and Windows decides which window may come in front. |
+| Open Settings, then **Try the remote and the reader**, and press every button once. Write down each one that does nothing or the wrong thing. | Only the real remote and receiver show which keys arrive. |
+| Press the green button with the TV app closed, open and behind a full-screen game. | Windows decides which window may come in front. |
 | Start one GOG game, one Steam game and one that you have in both stores. Quit each one. | The tests start sample programs, never a real game. |
 | Make a cartridge of a real SSD, play from it, unplug it from the TV app and connect it to another port. | Only a real drive shows whether Windows lets go of it, and under which letter it comes back. |
 | Put a DVD and a Blu-ray in the drive. Play, save and eject each one, and take one out while it is being saved. | The tests use folders in place of discs, and a stand-in for MakeMKV. |
-| Pair a tag with a film, then start it with the TV app closed. Tap another case while it plays. | No reader was here. Please note the reader's name, and whether Zaparoo says when a tag is taken away. |
+| Pair a tag with a film, then start it with the TV app closed. Tap another case while it plays. | No reader was here. **Try the remote and the reader** shows what it sends. Please note the reader's name, and whether Zaparoo says when a tag is taken away. |
 | Run `media-center-measure` and keep the `measurements.md` that it writes. | The targets are for that PC and that TV. [Measurements](measurements.md) says what is still unknown. |
 
 ## To try on any PC

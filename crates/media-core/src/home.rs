@@ -4,7 +4,7 @@
 use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use contracts::HomeResult;
@@ -15,6 +15,7 @@ use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, mpsc, watch};
 use tokio::time::{Instant, sleep, timeout};
 
+use crate::log::Log;
 use crate::{Failure, endpoint_file};
 
 /// An open TV app asks for news again at once, so this is long even for a busy computer.
@@ -60,15 +61,17 @@ pub struct Home {
     /// The TV app, if this service started it. The lock makes a second press wait for the first.
     started: Mutex<Option<Child>>,
     button: OnceLock<()>,
+    log: Arc<Log>,
 }
 
 impl Home {
-    pub fn new(data: &Path) -> Self {
+    pub fn new(data: &Path, log: Arc<Log>) -> Self {
         Self {
             data: data.into(),
             heard: watch::Sender::new(0),
             started: Mutex::new(None),
             button: OnceLock::new(),
+            log,
         }
     }
 
@@ -85,13 +88,13 @@ impl Home {
             let _ = press.send(());
         });
         if let Err(error) = result {
-            eprintln!("media-core: the remote's Home button is not available: {error}");
+            self.log.problem("the remote's Home button", &error);
             return;
         }
         let _ = self.button.set(());
         while presses.recv().await.is_some() {
             if let Err(error) = self.bring_up(library).await {
-                eprintln!("media-core: {error}");
+                self.log.problem("the Home button", &error);
             }
         }
     }

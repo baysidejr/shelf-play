@@ -22,6 +22,7 @@ const QUICK: int = 6_900
 const CALM: int = 16_000
 const RESTING: int = 100_000
 const CALM_AFTER_SECONDS: float = 10.0
+const LATE_SECONDS: float = 1.0 / 30.0
 
 const RELOADS: Array[String] = [
 	"library.changed", "history.changed", "launch.changed", "device.changed"]
@@ -40,6 +41,8 @@ var _away: bool = false
 var _last_read: String = ""
 var _window_mode: Window.Mode = Window.MODE_WINDOWED
 var _calm: Timer = Timer.new()
+## Frames that took longer than two should, while somebody used the remote.
+var _late_frames: int = 0
 var _numbers: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -62,6 +65,11 @@ func _notification(what: int) -> void:
 			_away = true
 			_calm.stop()
 			_wait_up_to(RESTING)
+
+
+func _process(delta: float) -> void:
+	if delta > LATE_SECONDS and not _calm.is_stopped():
+		_late_frames += 1
 
 
 func _input(_event: InputEvent) -> void:
@@ -178,7 +186,10 @@ func _on_changed(topics: Array[String]) -> void:
 	if topics.has("app.closing"):
 		get_tree().quit()
 		return
-	if topics.has("home.asked"):
+	if topics.has("home.asked") and sheet is TrialSheet:
+		var trial: TrialSheet = sheet
+		trial.add_line("The green button arrives, also while this app is closed")
+	elif topics.has("home.asked"):
 		_playing = ""
 		_come_to_front()
 	elif topics.has("launch.changed"):
@@ -289,9 +300,14 @@ func _on_requested(request: Dictionary) -> void:
 
 ## Shows a sheet and returns the index of the chosen row, or -1 after Back.
 func ask(title: String, text: String, rows: Array[String], shown: Callable = Callable()) -> int:
-	sheet = Sheet.new(title, text, rows)
+	var question: Sheet = Sheet.new(title, text, rows)
 	if shown.is_valid():
-		shown.call(sheet)
+		shown.call(question)
+	return await _show_sheet(question)
+
+
+func _show_sheet(new: Sheet) -> int:
+	sheet = new
 	_view.get_parent().add_child(sheet)
 	var choice: int = await sheet.closed
 	sheet = null
@@ -442,6 +458,10 @@ func _settings() -> void:
 	acts.append(_choose_hidden)
 	rows.append("What works on this computer")
 	acts.append(_explain)
+	rows.append("Try the remote and the reader")
+	acts.append(_try_devices)
+	rows.append("How it runs")
+	acts.append(_show_counters)
 	rows.append("Close")
 	var inbox: String = "To add a theme or a game's history, put its file in %s"
 	var choice: int = await ask("Settings", inbox % client.data.path_join("inbox"), rows)
@@ -495,6 +515,40 @@ func _explain() -> void:
 	for reason: String in rest:
 		text += "\n\n%s: %s" % [rest[reason], reason]
 	await ask("What works on this computer", text, ["Close"])
+
+
+func _try_devices() -> void:
+	var tags_view: Dictionary = await client.read("/tags")
+	var has_reader: bool = tags_view["status"] == 200 and tags_view["body"]["connected"]
+	var reply: Dictionary = await client.write("/tags/trial", {}, "", HTTPClient.METHOD_PUT)
+	if reply["status"] != 204:
+		say_why(reply)
+		return
+	await _show_sheet(TrialSheet.new(client, has_reader))
+	await client.write("/tags/trial", {}, "", HTTPClient.METHOD_DELETE)
+
+
+func _show_counters() -> void:
+	var reply: Dictionary = await client.read("/diagnostics")
+	if reply["status"] != 200:
+		noticed.emit("That could not be read. Try again.")
+		return
+	var counted: Dictionary = reply["body"]
+	var since: String = Time.get_datetime_string_from_unix_time(
+		int(counted["since"]) + int(Time.get_time_zone_from_system()["bias"]) * 60, true)
+	var parts: Array[String] = [
+		"Since %s, when the background service started:" % since,
+		"Started: %d. Failed: %d. Unclear: %d." % [
+			counted["started"], counted["failed"], counted["unclear"]],
+		"Tags tapped: %d. Times the reader's program was gone: %d." % [
+			counted["taps"], counted["readerLost"]],
+		"Answers: %d, of which %d took longer than a tenth of a second. At most %d waited at once." % [
+			counted["answers"], counted["slowAnswers"], counted["mostWaiting"]],
+		"Problems: %d. Late frames since this app was opened: %d." % [
+			counted["problems"], _late_frames],
+		"The log holds no titles, tags or paths: %s" % client.data.path_join("log"),
+	]
+	await ask("How it runs", "\n\n".join(parts), ["Close"])
 
 
 func _choose_theme(wanted: Dictionary) -> void:

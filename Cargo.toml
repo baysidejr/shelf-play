@@ -21,7 +21,7 @@ local-games = { path = "crates/local-games" }
 loopback = { path = "crates/loopback" }
 packaging = { path = "crates/packaging" }
 
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio"] }
 jsonschema = { version = "0.68.0", default-features = false }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }

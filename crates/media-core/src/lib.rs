@@ -15,6 +15,7 @@ use discs::Discs;
 use home::Home;
 use library::{Library, LibraryError};
 use local_games::Clients;
+use log::Log;
 use loopback::{Endpoint, Sessions};
 use server::Service;
 use tags::Tags;
@@ -28,6 +29,7 @@ mod cartridges;
 mod discs;
 mod home;
 mod launcher;
+mod log;
 mod makemkv;
 mod pictures;
 mod roots;
@@ -106,15 +108,21 @@ pub async fn run(
     let library = Arc::new(Mutex::new(Library::open(data).await?));
     library.lock().await.first_profile().await?;
     let broker = Arc::new(Broker::new(library.clone(), launcher).await?);
-    let tags = Arc::new(Tags::open(data)?);
+    let log = Arc::new(Log::open(data));
+    let tags = Arc::new(Tags::open(data, log.clone())?);
     let themes = appearance::Themes::open(data)?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     let endpoint = Endpoint::new(listener.local_addr()?)?;
     endpoint.publish(&endpoint_file(data))?;
-    let home = Arc::new(Home::new(data));
+    let home = Arc::new(Home::new(data, log.clone()));
     let cartridges = Arc::new(Cartridges::new(options.drives.clone()));
     let discs = Arc::new(Discs::new(options.drives));
-    let backups = Arc::new(Backups::new(data, library.clone(), discs.clone()));
+    let backups = Arc::new(Backups::new(
+        data,
+        library.clone(),
+        discs.clone(),
+        log.clone(),
+    ));
     // Before the first look for films, which would find a copy that was just put in its place.
     backups.recover().await?;
     let quit = Arc::new(Notify::new());
@@ -130,13 +138,14 @@ pub async fn run(
         endpoint,
         data: data.into(),
         quit: quit.clone(),
+        log: log.clone(),
         sessions: Sessions::default(),
     });
     let show = async {
         if options.show_tv
             && let Err(error) = home.bring_up(&library).await
         {
-            eprintln!("media-core: {error}");
+            log.problem("the TV app", &error);
         }
         if options.home_button {
             home.listen(&library).await;
@@ -145,7 +154,7 @@ pub async fn run(
     };
     tokio::select! {
         result = axum::serve(listener, router) => result?,
-        result = keep_up(data, &library) => result?,
+        result = keep_up(data, &library, &log) => result?,
         result = cartridges.watch(&library) => result?,
         result = discs.watch(&library) => result?,
         // Leaves a moment for the reply, and for the TV app to close.
@@ -160,7 +169,7 @@ pub async fn run(
 }
 
 /// Looks for games now and then. The cached library answers meanwhile.
-async fn keep_up(data: &Path, library: &Mutex<Library>) -> Result<(), LibraryError> {
+async fn keep_up(data: &Path, library: &Mutex<Library>, log: &Log) -> Result<(), LibraryError> {
     let mut pictures = PictureFinder::new(Clients::usual());
     loop {
         match read_roots(data) {
@@ -168,9 +177,10 @@ async fn keep_up(data: &Path, library: &Mutex<Library>) -> Result<(), LibraryErr
                 for root in roots {
                     look_for_games(library, root, &mut pictures).await?;
                 }
+                log.note("looked for games and films");
             }
             // The shelves stay as they are until the file is right again.
-            Err(error) => eprintln!("media-core: {error}"),
+            Err(error) => log.problem("roots.json", &error),
         }
         library.lock().await.forget_old_events().await?;
         tokio::time::sleep(LOOK_AGAIN).await;

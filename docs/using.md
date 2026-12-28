@@ -101,3 +101,7 @@ media-core --home
 ## When something doesn't work
 
 Settings, then **What works on this computer**, names each thing that is missing and what to do about it.
+
+**Try the remote and the reader** shows which button or tag arrives, and starts nothing. **How it runs** counts what
+the background service did since it started. Its log is in the `log` folder of the library folder. The log holds no
+titles, tags or paths, so you can show it to somebody who helps you.

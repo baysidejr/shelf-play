@@ -18,6 +18,7 @@ use tokio::sync::{Mutex, oneshot, watch};
 
 use crate::cartridges::blocking;
 use crate::discs::{DiscError, Discs, FilmDisc};
+use crate::log::Log;
 use crate::makemkv::{MakeMkv, makemkv};
 use crate::roots::{Root, read_roots};
 
@@ -90,15 +91,22 @@ pub struct Backups {
     discs: Arc<Discs>,
     /// The jobs that can still be stopped.
     cancels: Mutex<HashMap<Id, oneshot::Sender<()>>>,
+    log: Arc<Log>,
 }
 
 impl Backups {
-    pub fn new(data: &Path, library: Arc<Mutex<Library>>, discs: Arc<Discs>) -> Self {
+    pub fn new(
+        data: &Path,
+        library: Arc<Mutex<Library>>,
+        discs: Arc<Discs>,
+        log: Arc<Log>,
+    ) -> Self {
         Self {
             data: data.into(),
             library,
             discs,
             cancels: Mutex::default(),
+            log,
         }
     }
 
@@ -300,7 +308,7 @@ impl Backups {
             .set_job(&work.id, state, None, reason.as_deref())
             .await;
         if let Err(error) = written {
-            eprintln!("media-core: {error}");
+            self.log.problem("a backup", &error);
         }
     }
 
@@ -578,7 +586,12 @@ mod tests {
             let discs = Arc::new(Discs::new(drives));
             discs.look(&library, false).await.unwrap();
             Self {
-                backups: Arc::new(Backups::new(&data, library.clone(), discs.clone())),
+                backups: Arc::new(Backups::new(
+                    &data,
+                    library.clone(),
+                    discs.clone(),
+                    Arc::new(Log::open(&data)),
+                )),
                 folder,
                 inside,
                 library,
