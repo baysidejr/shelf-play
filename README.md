@@ -57,6 +57,21 @@ A drive with a GOG game, or with a folder that has one program in it, can become
 Cartridges in the TV app. From then on it offers that game whenever it is connected, and needs your approval again
 if the game's program changes.
 
+Disc in the TV app plays, saves and ejects a DVD or Blu-ray. Playing needs a player in `player.json`. If it opens a
+disc in another way than a file, add `discArguments`, where `{drive}` stands for the drive and `{film}` for its folder:
+
+```json
+{"program": "C:/Program Files/VideoLAN/VLC/vlc.exe", "arguments": ["--fullscreen", "{film}"],
+ "discArguments": ["--fullscreen", "dvd:///{drive}/"]}
+```
+
+Saving a disc needs [MakeMKV](https://www.makemkv.com/) and a `movies` folder in `roots.json`. If MakeMKV is not in
+its usual place, name it in `.library/backup.json`:
+
+```json
+{"program": "D:/Tools/MakeMKV/makemkvcon64.exe"}
+```
+
 To install a theme or a history, put its file in
 `.library/inbox` and choose it in Settings, which also lists what works on this computer.
 

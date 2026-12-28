@@ -17,7 +17,14 @@
 //! | `POST /v1/launches` | Start a title. Needs an `Idempotency-Key` header |
 //! | `POST /v1/preferences` | Start this copy from now on, without asking |
 //! | `GET /v1/launches/{id}` | What became of a launch |
-//! | `GET /v1/devices` | Drives that are cartridges, or could become one |
+//! | `GET /v1/devices` | Drives that are cartridges or could become one, and disc drives |
+//! | `POST /v1/devices/look` | Look at all drives again |
+//! | `POST /v1/devices/{id}/film` | Give a disc a title in the library, so that it can start |
+//! | `GET /v1/devices/{id}/backup` | What saving a disc would mean |
+//! | `POST /v1/backups` | Save a disc, once the owner agreed. Needs an `Idempotency-Key` header |
+//! | `GET /v1/jobs` | Discs that are being saved, and how the last ones ended |
+//! | `POST /v1/jobs/{id}/cancel` | Stop one |
+//! | `DELETE /v1/jobs/{id}` | Clear away one that ended, with what is left of it |
 //! | `GET /v1/devices/{id}/games` | The games on a drive |
 //! | `POST /v1/devices/{id}/eject` | Let go of a drive |
 //! | `POST /v1/registrations` | Approve a game on a drive as a cartridge |
@@ -29,7 +36,7 @@
 //! | `POST /v1/packages/activate` | Install one of them, once the owner agreed |
 //! | `GET /v1/events?epoch=E&after=N` | Wait for changes |
 
-use std::path::{Path as FilePath, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -45,9 +52,10 @@ use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
-    API_VERSION, ActivatePackage, Appearance, AppearanceView, CapabilityReport, Changes,
-    DeviceState, DevicesView, DriveGame, Hello, HistoryPage, HomeResult, LaunchRequest,
-    LaunchState, Problem, RegisterCartridge, ShownTheme, WaitingPackage, WorkPage, WorkView,
+    API_VERSION, ActivatePackage, Appearance, AppearanceView, BackupPlan, CapabilityReport,
+    Changes, DeviceState, DevicesView, DiscFilm, DriveGame, Hello, HistoryPage, HomeResult,
+    JobView, LaunchRequest, LaunchState, Problem, RegisterCartridge, ShownTheme, StartBackup,
+    WaitingPackage, WorkPage, WorkView,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -59,8 +67,10 @@ use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
 use crate::appearance::{ThemeError, Themes};
+use crate::backups::{BackupError, Backups};
 use crate::capabilities::report;
 use crate::cartridges::{CartridgeError, Cartridges};
+use crate::discs::{DiscError, Discs};
 use crate::home::{Home, HomeError};
 use crate::roots::read_roots;
 
@@ -71,39 +81,24 @@ const RECENT: usize = 20;
 /// Shorter than common HTTP client timeouts.
 const LONGEST_WAIT: Duration = Duration::from_secs(20);
 
-struct Service<L> {
-    library: Arc<Mutex<Library>>,
-    broker: Broker<L>,
-    themes: Themes,
-    home: Arc<Home>,
-    cartridges: Arc<Cartridges>,
-    endpoint: Endpoint,
-    data: PathBuf,
-    sessions: Sessions<Id>,
+pub struct Service<L> {
+    pub library: Arc<Mutex<Library>>,
+    pub broker: Broker<L>,
+    pub themes: Themes,
+    pub home: Arc<Home>,
+    pub cartridges: Arc<Cartridges>,
+    pub discs: Arc<Discs>,
+    pub backups: Arc<Backups>,
+    pub endpoint: Endpoint,
+    pub data: PathBuf,
+    pub sessions: Sessions<Id>,
 }
 
 type Shared<L> = State<Arc<Service<L>>>;
 type Reply<T> = Result<Json<T>, Refused>;
 
-pub fn router<L: Launcher + 'static>(
-    library: Arc<Mutex<Library>>,
-    broker: Broker<L>,
-    themes: Themes,
-    home: Arc<Home>,
-    cartridges: Arc<Cartridges>,
-    endpoint: Endpoint,
-    data: &FilePath,
-) -> Router {
-    let service = Arc::new(Service {
-        library,
-        broker,
-        themes,
-        home,
-        cartridges,
-        endpoint,
-        data: data.into(),
-        sessions: Sessions::default(),
-    });
+pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
+    let service = Arc::new(service);
     Router::new()
         .route("/v1/session", post(start_session).delete(end_session))
         .route("/v1/home", post(go_home))
@@ -120,6 +115,13 @@ pub fn router<L: Launcher + 'static>(
         .route("/v1/preferences", post(prefer))
         .route("/v1/launches/{id}", get(launched))
         .route("/v1/devices", get(devices))
+        .route("/v1/devices/look", post(look))
+        .route("/v1/devices/{id}/film", post(add_film))
+        .route("/v1/devices/{id}/backup", get(backup_plan))
+        .route("/v1/backups", post(start_backup))
+        .route("/v1/jobs", get(jobs))
+        .route("/v1/jobs/{id}", delete(clear_job))
+        .route("/v1/jobs/{id}/cancel", post(cancel_job))
         .route("/v1/devices/{id}/games", get(drive_games))
         .route("/v1/devices/{id}/eject", post(eject))
         .route("/v1/registrations", post(register))
@@ -208,6 +210,32 @@ impl From<CartridgeError> for Refused {
             CartridgeError::CannotPlay | CartridgeError::Drive(_) => {
                 Self::new(StatusCode::UNPROCESSABLE_ENTITY, "DEVICE", message)
             }
+        }
+    }
+}
+
+impl From<DiscError> for Refused {
+    fn from(error: DiscError) -> Self {
+        let message = error.to_string();
+        match error {
+            DiscError::Library(error) => error.into(),
+            DiscError::Gone => Self::new(StatusCode::CONFLICT, "DEVICE_CHANGED", message),
+            DiscError::InUse => Self::new(StatusCode::CONFLICT, "BUSY", message),
+            DiscError::Drive(_) => Self::new(StatusCode::UNPROCESSABLE_ENTITY, "DEVICE", message),
+        }
+    }
+}
+
+impl From<BackupError> for Refused {
+    fn from(error: BackupError) -> Self {
+        let message = error.to_string();
+        let conflict = |code| Self::new(StatusCode::CONFLICT, code, message);
+        match error {
+            BackupError::Library(error) => error.into(),
+            BackupError::Disc(error) => error.into(),
+            BackupError::NoTool | BackupError::NoDestination => conflict("NOT_SET_UP"),
+            BackupError::InUse => conflict("BUSY"),
+            BackupError::TooLate => conflict("TOO_LATE"),
         }
     }
 }
@@ -321,7 +349,9 @@ async fn capabilities<L: Launcher + 'static>(
 ) -> Reply<CapabilityReport> {
     let button = service.home.has_button();
     // A sleeping drive can take seconds.
-    let report = tokio::task::spawn_blocking(move || report(&service.data, button)).await;
+    let drives = service.discs.view(&service.library).await?;
+    let drive = !drives.is_empty();
+    let report = tokio::task::spawn_blocking(move || report(&service.data, button, drive)).await;
     Ok(Json(report.map_err(|error| {
         LibraryError::Io(std::io::Error::other(error))
     })?))
@@ -487,6 +517,16 @@ async fn picture<L: Launcher + 'static>(
     Ok((headers, bytes).into_response())
 }
 
+/// Names one press of a button, however often the request for it is sent.
+fn key(headers: &HeaderMap) -> Result<String, Refused> {
+    headers
+        .get("Idempotency-Key")
+        .and_then(|key| key.to_str().ok())
+        .filter(|key| (1..=MAX_KEY).contains(&key.len()))
+        .map(str::to_owned)
+        .ok_or_else(|| Refused::invalid("The Idempotency-Key header needs 1 to 100 characters."))
+}
+
 async fn launch<L: Launcher + 'static>(
     State(service): Shared<L>,
     Caller(profile): Caller,
@@ -494,13 +534,7 @@ async fn launch<L: Launcher + 'static>(
     body: Result<Json<LaunchRequest>, JsonRejection>,
 ) -> Result<Response, Refused> {
     let Json(request) = body?;
-    let key = headers
-        .get("Idempotency-Key")
-        .and_then(|key| key.to_str().ok());
-    let key = key
-        .filter(|key| (1..=MAX_KEY).contains(&key.len()))
-        .ok_or_else(|| Refused::invalid("The Idempotency-Key header needs 1 to 100 characters."))?
-        .to_owned();
+    let key = key(&headers)?;
     // The TV app is the only client. Tags and cartridges reach the broker from inside.
     let origin = match request.return_to {
         Some(ref anchor) if anchor.event_id.is_some() => Origin::History,
@@ -594,15 +628,21 @@ async fn devices<L: Launcher + 'static>(
         .cartridges
         .drives(&service.library, &profile, &known);
     let drives = drives.await?;
+    let disc_drives = service.discs.view(&service.library).await?;
     let any = |state| drives.iter().any(|drive| drive.state == state);
     let cartridge = [DeviceState::Ready, DeviceState::NeedsReview];
     Ok(Json(DevicesView {
-        disc: DeviceState::Empty,
+        disc: if disc_drives.iter().any(|drive| drive.film.is_some()) {
+            DeviceState::Ready
+        } else {
+            DeviceState::Empty
+        },
         cartridge: cartridge
             .into_iter()
             .find(|state| any(*state))
             .unwrap_or(DeviceState::Empty),
         drives,
+        disc_drives,
     }))
 }
 
@@ -622,9 +662,88 @@ async fn eject<L: Launcher + 'static>(
     Path(drive): Path<String>,
 ) -> Result<StatusCode, Refused> {
     let drive = id(drive)?;
-    let ejected = service.cartridges.eject(&service.library, &drive);
-    ejected.await?;
+    if drive.as_str().starts_with("disc-") {
+        keep_in(&service, &drive).await?;
+        service.discs.eject(&service.library, &drive).await?;
+    } else {
+        let ejected = service.cartridges.eject(&service.library, &drive);
+        ejected.await?;
+    }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Finds a disc drive that was just plugged in, and checks every cartridge again.
+async fn look<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Result<StatusCode, Refused> {
+    service.discs.look(&service.library, true).await?;
+    service.cartridges.look(&service.library, true).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Refuses while the disc in a drive is being saved.
+async fn keep_in<L>(service: &Service<L>, disc: &Id) -> Result<(), Refused> {
+    let drive = service.discs.check(disc).await;
+    if let Ok(film) = drive
+        && service.backups.is_using(&film.device).await?
+    {
+        return Err(BackupError::InUse.into());
+    }
+    Ok(())
+}
+
+async fn backup_plan<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(disc): Path<String>,
+) -> Reply<BackupPlan> {
+    Ok(Json(service.backups.plan(&id(disc)?).await?))
+}
+
+async fn start_backup<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    Caller(profile): Caller,
+    headers: HeaderMap,
+    body: Result<Json<StartBackup>, JsonRejection>,
+) -> Result<Response, Refused> {
+    let Json(asked) = body?;
+    let key = key(&headers)?;
+    let job = service.backups.start(&profile, &key, &asked).await?;
+    Ok((StatusCode::ACCEPTED, Json(job)).into_response())
+}
+
+async fn jobs<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> Reply<Vec<JobView>> {
+    Ok(Json(service.backups.jobs().await?))
+}
+
+async fn cancel_job<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(job): Path<String>,
+) -> Result<StatusCode, Refused> {
+    service.backups.cancel(&id(job)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn clear_job<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(job): Path<String>,
+) -> Result<StatusCode, Refused> {
+    service.backups.clear(&id(job)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn add_film<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(disc): Path<String>,
+) -> Reply<DiscFilm> {
+    let disc = id(disc)?;
+    keep_in(&service, &disc).await?;
+    let film = service.discs.add(&service.library, &disc).await?;
+    Ok(Json(film))
 }
 
 /// Only the TV app's own sheet asks for this, after the owner agreed.

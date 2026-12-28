@@ -10,6 +10,35 @@ pub struct DevicesView {
     pub disc: DeviceState,
     pub cartridge: DeviceState,
     pub drives: Vec<Drive>,
+    pub disc_drives: Vec<DiscDriveView>,
+}
+
+/// A drive for DVDs or Blu-rays.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DiscDriveView {
+    /// Another one for every disc.
+    pub id: Id,
+    pub name: String,
+    pub has_disc: bool,
+    pub film: Option<DiscFilm>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DiscFilm {
+    pub title: String,
+    pub kind: DiscKind,
+    /// Its title in the library, once it was played.
+    pub work_id: Option<Id>,
+    pub source_id: Option<Id>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DiscKind {
+    Dvd,
+    Bluray,
 }
 
 /// A drive that is a cartridge, or could become one.

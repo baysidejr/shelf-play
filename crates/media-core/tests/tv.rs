@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use broker::{Launcher, Started};
-use desktop::Volume;
+use desktop::{Disc, DiscDrive, Volume};
 use library::{Installed, Library};
 use media_core::{Drives, Options, endpoint_file, run};
 use packaging::Kind;
@@ -71,11 +71,19 @@ async fn fill(data: &Path) {
     let orbit = data.join("unplugged/Games/Orbit");
     fs::create_dir_all(&orbit).unwrap();
     fs::write(orbit.join("orbit.exe"), "a program").unwrap();
+    let disc = data.join("taken-out/VIDEO_TS");
+    fs::create_dir_all(&disc).unwrap();
+    fs::write(disc.join("VIDEO_TS.IFO"), "a disc").unwrap();
     let roots = json!([
         {"name": "gog", "path": data.join("gog"), "contents": "gog"},
         {"name": "steam", "path": data.join("steam"), "contents": "steam"},
+        {"name": "films", "path": data.join("films"), "contents": "movies"},
     ]);
     fs::write(data.join("roots.json"), roots.to_string()).unwrap();
+    fs::create_dir_all(data.join("films")).unwrap();
+    let tool = json!({"program": std::env::current_exe().unwrap(), "arguments":
+        ["--exact", "plays_makemkv", "--ignored", "--nocapture", "--"]});
+    fs::write(data.join("backup.json"), tool.to_string()).unwrap();
 
     let mut library = Library::open(data).await.unwrap();
     let steel = "INSERT INTO works (id, kind, title, sort_title)
@@ -110,6 +118,24 @@ async fn fill(data: &Path) {
     );
 }
 
+/// The service starts this instead of MakeMKV. Its own tests cover what can go wrong.
+#[test]
+#[ignore = "the test below starts it"]
+fn plays_makemkv() {
+    let arguments: Vec<String> = std::env::args().skip_while(|text| text != "--").collect();
+    let has = |text: &str| arguments.iter().any(|argument| argument == text);
+    if has("info") {
+        println!("DRV:0,2,999,12,\"BD-RE\",\"HARBOR_LIGHTS\",\"E:\"");
+        println!("TINFO:0,9,0,\"1:52:13\"");
+    } else if has("mkv") {
+        println!("PRGV:100,22283,65536");
+        let film = Path::new(arguments.last().unwrap()).join("title_t00.mkv");
+        fs::write(film, [0x1A, 0x45, 0xDF, 0xA3]).unwrap();
+        // Long enough to look at the progress.
+        std::thread::sleep(Duration::from_secs(2));
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Godot"]
 async fn somebody_uses_the_tv_app() {
@@ -129,6 +155,17 @@ async fn somebody_uses_the_tv_app() {
                     name: "Red".into(),
                 });
                 red.into_iter().collect()
+            });
+            // A disc in the drive, once the test puts it there.
+            let inserted = data.join("inserted");
+            let drives = drives.with_discs(move |_| {
+                vec![DiscDrive {
+                    device: "E:".into(),
+                    disc: inserted.is_dir().then(|| Disc {
+                        path: inserted.clone(),
+                        label: "HARBOR_LIGHTS".into(),
+                    }),
+                }]
             });
             let options = Options {
                 drives,
@@ -169,11 +206,12 @@ async fn somebody_uses_the_tv_app() {
     assert!(!text.contains("SCRIPT ERROR"), "{text}");
 
     let started = started.0.lock().unwrap().clone();
-    let ([games @ .., cartridge], 4) = (started.as_slice(), started.len()) else {
+    let ([games @ .., cartridge, disc], 5) = (started.as_slice(), started.len()) else {
         panic!("{started:?}");
     };
     assert_eq!(games, ["12", "12", "21"]);
     assert!(cartridge.starts_with("c-"), "{cartridge}");
+    assert_eq!(disc.len(), 64, "{disc}");
     let themes: Value =
         serde_json::from_slice(&fs::read(data.join("appearance/themes.json")).unwrap()).unwrap();
     assert_eq!(themes["column"]["current"]["works"], true);

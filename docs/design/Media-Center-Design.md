@@ -452,6 +452,8 @@ As built, the volume is told apart by the serial number of its file system on Wi
 
 If a crash occurs after the rename, reconcile the reserved destination and completion marker before running discovery. Import the verified output once or ask the owner to inspect it. Do not restart a backup that already finished. For unsupported media, provide the specific reason and preserve existing playback options.
 
+As built, MakeMKV does the copying and is never told to decrypt a copy of a whole disc. The owner chooses the main film as one file, or the whole disc. The copy grows in the hidden folder `.shelf-play` inside the film folder. It counts as verified when the tool ended well, the video or disc structure is there and the same disc is still in the drive. A copy that was interrupted is not continued, because the tool can't. A name that is taken gets a number after it.
+
 ### Desktop platform plan
 
 | Area | Windows first | Linux | macOS |
@@ -492,8 +494,11 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/devices` | None | Current devices, capabilities and insertion generations. No raw tag values. |
 | `GET /v1/devices/{id}/games` | Drive ID | The games on a drive that the owner can approve, and the titles that they may belong to. |
 | `POST /v1/devices/{id}/eject` | Drive ID | The drive can be unplugged. A drive has another ID after every connection, so an old one answers `DEVICE_CHANGED`. |
-| `POST /v1/backup-plans` | Device ID, generation, mode, approved destination ID | Expiring plan ID, required capacity estimate and trusted confirmation summary. |
-| `GET /v1/jobs/{id}` and `POST /v1/jobs/{id}/cancel` | Job ID | Job snapshot or accepted cancellation. Publishing can return `TOO_LATE`. |
+| `POST /v1/devices/look` | None | Looks into the disc drives again. |
+| `POST /v1/devices/{id}/film` | Drive ID | The disc is a title in the library, so that it can be played and remembered. |
+| `GET /v1/devices/{id}/backup` | Drive ID | The title, the space that a copy needs, and the folders it can go to with their free space. |
+| `POST /v1/backups` | Drive ID, `film` or `disc`, the folder and an idempotency key | 202 with the job. Only the TV app's own sheet asks for this. |
+| `GET /v1/jobs`, `POST /v1/jobs/{id}/cancel` and `DELETE /v1/jobs/{id}` | Job ID | The jobs, a cancellation, or an ended job cleared away with its leftovers. Publishing can return `TOO_LATE`. |
 | `POST /v1/registrations` | Drive ID, game ID and optional work ID | The drive is a cartridge. Only the TV app's own sheet asks for this. |
 | `DELETE /v1/registrations/{id}` | Cartridge ID | It starts nothing any more. Its title and history stay. |
 | `GET /v1/recent` | None | The titles last played. |

@@ -12,7 +12,7 @@ const BUILT_IN: String = "themes/stadia.theme.json"
 ## Long enough to read what is starting.
 const NOTICE_SECONDS: float = 1.5
 const DESTINATIONS: Dictionary[String, String] = {
-	"open_disc": "Discs", "open_artifact": "Opening pictures",
+	"open_artifact": "Opening pictures",
 	"shuffle": "Shuffle", "show_sources": "Opening sources",
 }
 
@@ -23,6 +23,7 @@ var client: CoreClient = CoreClient.new()
 var library: LiveLibrary = LiveLibrary.new(client)
 var sheet: Sheet
 var cartridges: CartridgeSheets = CartridgeSheets.new(self)
+var discs: DiscSheets = DiscSheets.new(self)
 
 var _view: MediaThemeView
 ## The launch that this app made way for.
@@ -64,6 +65,8 @@ func open(data: String) -> void:
 	if _view.navigator == null:
 		return
 	cartridges.remember()
+	discs.remember()
+	await discs.follow_jobs()
 	library.updated.connect(_show_library)
 	client.changed.connect(_on_changed)
 	_view.moved.connect(_on_moved)
@@ -140,9 +143,12 @@ func _on_changed(topics: Array[String]) -> void:
 		_come_to_front()
 	elif topics.has("launch.changed"):
 		_follow_game()
+	if topics.is_empty() or topics.has("job.changed"):
+		await discs.follow_jobs()
 	if topics.is_empty() or topics.any(func(topic: String) -> bool: return topic in RELOADS):
 		await library.reload()
 		await cartridges.follow()
+		await discs.follow()
 
 
 ## Windows keeps a new window behind the one in front, unless that one leaves.
@@ -223,6 +229,8 @@ func _on_requested(request: Dictionary) -> void:
 		"add_sources":
 			await ask("Add your games", "List your Steam and GOG folders in this file. They show up "
 				+ "here within ten minutes.\n\n" + client.data.path_join("roots.json"), ["Close"])
+		"open_disc":
+			await discs.show()
 		"open_cartridges":
 			await cartridges.show()
 		"open_settings", "menu":
@@ -242,6 +250,12 @@ func ask(title: String, text: String, rows: Array[String]) -> int:
 	sheet = null
 	_view.take_focus()
 	return choice
+
+
+## The service's own explanation of why something did not work.
+func say_why(reply: Dictionary) -> void:
+	var answer: Dictionary = reply["body"] if reply["body"] is Dictionary else {}
+	noticed.emit(str(answer.get("message", "That did not work. Try again.")))
 
 
 ## Whether another program is in front.
@@ -464,6 +478,8 @@ static func _why_not(title: String, code: String) -> String:
 			return "%s does not say how it starts. Start it from its store." % title
 		"NO_PLAYER":
 			return "No player opens %s. Choose one in player.json." % title
+		"NO_DISC":
+			return "Put in the disc with %s first." % title
 		"NO_STEAM":
 			return "Steam could not be opened."
 		"WRONG_SYSTEM":

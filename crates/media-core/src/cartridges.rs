@@ -5,11 +5,11 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use contracts::{CartridgeSummary, DeviceState, Drive, DriveGame, RegisterCartridge, TitleMatch};
-use desktop::Volume;
+use desktop::{DiscDrive, DiscWatch, Volume};
 use domain::{Id, Provider};
 use library::{Approved, Cartridge, Library, LibraryError};
 use local_games::{CannotPlay, Manifest, OnCartridge, Payload, PlayTask, cartridge_task, games_on};
@@ -20,24 +20,47 @@ use tokio::sync::{Mutex, Notify};
 const LOOK_AGAIN: Duration = Duration::from_secs(2);
 
 type Listing = dyn Fn() -> Vec<Volume> + Send + Sync;
+type DiscListing = dyn Fn(bool) -> Vec<DiscDrive> + Send + Sync;
 
 /// Where the list of drives comes from. Tests bring their own.
 #[derive(Clone)]
-pub struct Drives(Arc<Listing>);
+pub struct Drives {
+    volumes: Arc<Listing>,
+    discs: Arc<DiscListing>,
+}
 
 impl Drives {
     pub fn new(list: impl Fn() -> Vec<Volume> + Send + Sync + 'static) -> Self {
-        Self(Arc::new(list))
+        Self {
+            volumes: Arc::new(list),
+            discs: Arc::new(|_| Vec::new()),
+        }
+    }
+
+    /// Adds disc drives. The list is told whether to look for drives that were plugged in since.
+    pub fn with_discs(self, list: impl Fn(bool) -> Vec<DiscDrive> + Send + Sync + 'static) -> Self {
+        Self {
+            discs: Arc::new(list),
+            ..self
+        }
     }
 
     pub fn list(&self) -> Vec<Volume> {
-        (self.0)()
+        (self.volumes)()
+    }
+
+    pub fn discs(&self, again: bool) -> Vec<DiscDrive> {
+        (self.discs)(again)
     }
 }
 
 impl Default for Drives {
     fn default() -> Self {
-        Self::new(desktop::volumes)
+        let discs = std::sync::Mutex::new(DiscWatch::default());
+        Self::new(desktop::volumes).with_discs(move |again| {
+            let mut discs = discs.lock().unwrap_or_else(PoisonError::into_inner);
+            discs.list(again)
+        })
     }
 }
 
@@ -232,7 +255,10 @@ impl Cartridges {
         let mut library = library.lock().await;
         for game in found.map_err(CartridgeError::Drive)? {
             let work_id = match &game.payload.gog {
-                Some(id) => library.work_in_store(Provider::Gog, id).await?,
+                Some(id) => library
+                    .copy_of(Provider::Gog, id)
+                    .await?
+                    .map(|(work, _)| work),
                 None => None,
             };
             let alike = match work_id {
@@ -424,7 +450,7 @@ fn payload_id(payload: &Payload) -> Result<Id, LibraryError> {
     Ok(id.map_err(std::io::Error::other)?)
 }
 
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, LibraryError> {
     let done = tokio::task::spawn_blocking(work).await;

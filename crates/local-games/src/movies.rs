@@ -48,6 +48,18 @@ pub fn film(root: &Path, relative: &str) -> Option<(PathBuf, Film)> {
     Some((root.join(relative), kind))
 }
 
+/// The film in one folder at the top of `root`, the way that a scan finds it.
+pub fn film_in(root: &Path, folder: &str) -> Option<Found> {
+    let root = root.canonicalize().ok()?;
+    let path = inside(&root, folder)?;
+    if is_disc(&path) {
+        return Some(movie(title(folder), folder.to_owned()));
+    }
+    let mut found = Vec::new();
+    look(&root, folder, 1, &mut found, &mut true).ok()?;
+    found.into_iter().next()
+}
+
 /// Whether a folder holds the files of a DVD or Blu-ray.
 pub fn is_disc(folder: &Path) -> bool {
     folder.join("VIDEO_TS/VIDEO_TS.IFO").is_file() || folder.join("BDMV/index.bdmv").is_file()

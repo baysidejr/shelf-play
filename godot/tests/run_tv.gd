@@ -37,6 +37,7 @@ func _initialize() -> void:
 	await _hide_a_title()
 	await _replace_the_history()
 	await _use_a_cartridge()
+	await _play_a_disc()
 	await _leave_and_stay()
 	await _come_home()
 	await _live.client.close()
@@ -183,6 +184,51 @@ func _use_a_cartridge() -> void:
 	await _picture("cartridge")
 	_live.press("ok")
 	await _notice("Starting Orbit")
+
+
+## AC-5: Disc says what is missing, and Movies is a place of its own.
+func _play_a_disc() -> void:
+	_live._on_requested({"action": "open_disc"})
+	await _sheet("Disc")
+	_expect(_live.sheet.rows == (["Close"] as Array[String]), "an empty drive can do nothing")
+	_live.press("ok")
+	await _no_sheet()
+	_plug_in("taken-out", "inserted")
+	await _sheet("Harbor Lights")
+	await _picture("disc")
+	_live.press("ok")
+	await _notice("Starting Harbor Lights")
+	_expect(_live.library.view.text("device.disc", "", "") == "Ready", "the theme shows the disc")
+	var movies: Array = _live.library.view.items("library.movies", "", "")
+	_expect(movies.size() == 1 and movies[0]["title"] == "Harbor Lights", "the film is a title now")
+	await _save_the_disc()
+
+
+func _save_the_disc() -> void:
+	_live._on_requested({"action": "open_disc"})
+	await _sheet("Disc")
+	await _picture("disc-choices")
+	_expect(_live.sheet.rows[1] == "Save Harbor Lights on this computer", _live.sheet.rows[1])
+	_live.press("down")
+	_live.press("ok")
+	await _sheet("What do you want to save?")
+	_live.press("ok")
+	await _sheet("Save Harbor Lights?")
+	await _picture("save-a-disc")
+	_live.press("down")
+	_live.press("ok")
+	await _notice("Saving Harbor Lights. Disc shows how far it is.")
+	await _until("the copy is under way", func() -> bool:
+		return _live.discs._jobs.any(func(job: Dictionary) -> bool: return job["percent"] == 34.0))
+	_live._on_requested({"action": "open_disc"})
+	await _sheet("Disc")
+	_expect(_live.sheet.rows == (["Saving Harbor Lights: 34%", "Close"] as Array[String]),
+		"the drive is busy: %s" % [_live.sheet.rows])
+	await _picture("saving")
+	_live.press("back")
+	await _notice("Harbor Lights is saved. You find it under Movies.")
+	await _until("the saved film is a title too", func() -> bool:
+		return _live.library.view.items("library.movies", "", "").size() == 2)
 
 
 func _plug_in(from: String, to: String) -> void:

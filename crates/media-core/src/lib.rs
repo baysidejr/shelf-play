@@ -7,20 +7,26 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use backups::Backups;
 use broker::{Broker, Launcher};
 use cartridges::Cartridges;
+use discs::Discs;
 use home::Home;
 use library::{Library, LibraryError};
 use local_games::Clients;
-use loopback::Endpoint;
+use loopback::{Endpoint, Sessions};
+use server::Service;
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 
 mod appearance;
+mod backups;
 mod capabilities;
 mod cartridges;
+mod discs;
 mod home;
 mod launcher;
+mod makemkv;
 mod pictures;
 mod roots;
 mod server;
@@ -71,16 +77,23 @@ pub async fn run(
     let endpoint = Endpoint::new(listener.local_addr()?)?;
     endpoint.publish(&endpoint_file(data))?;
     let home = Arc::new(Home::new(data));
-    let cartridges = Arc::new(Cartridges::new(options.drives));
-    let router = server::router(
-        library.clone(),
+    let cartridges = Arc::new(Cartridges::new(options.drives.clone()));
+    let discs = Arc::new(Discs::new(options.drives));
+    let backups = Arc::new(Backups::new(data, library.clone(), discs.clone()));
+    // Before the first look for films, which would find a copy that was just put in its place.
+    backups.recover().await?;
+    let router = server::router(Service {
+        library: library.clone(),
         broker,
         themes,
-        home.clone(),
-        cartridges.clone(),
+        home: home.clone(),
+        cartridges: cartridges.clone(),
+        discs: discs.clone(),
+        backups,
         endpoint,
-        data,
-    );
+        data: data.into(),
+        sessions: Sessions::default(),
+    });
     let show = async {
         if options.show_tv
             && let Err(error) = home.bring_up(&library).await
@@ -96,6 +109,7 @@ pub async fn run(
         result = axum::serve(listener, router) => result?,
         result = keep_up(data, &library) => result?,
         result = cartridges.watch(&library) => result?,
+        result = discs.watch(&library) => result?,
         () = show => {}
     }
     Ok(Some(()))

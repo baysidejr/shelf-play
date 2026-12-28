@@ -220,6 +220,22 @@ impl Library {
         Ok(tx.commit().await?)
     }
 
+    /// The title and copy that a provider knows under this ID.
+    pub async fn copy_of(
+        &mut self,
+        provider: Provider,
+        external: &str,
+    ) -> Result<Option<(Id, Id)>> {
+        let row =
+            sqlx::query("SELECT work_id, id FROM sources WHERE provider = ? AND external_id = ?")
+                .bind(provider.as_str())
+                .bind(external)
+                .fetch_optional(&mut self.db)
+                .await?;
+        row.map(|row| Ok((stored_id(row.try_get(0)?)?, stored_id(row.try_get(1)?)?)))
+            .transpose()
+    }
+
     /// What a profile started last, newest first.
     pub async fn recent(&mut self, profile: &Id, limit: usize) -> Result<Vec<WorkCard>> {
         let mut query = QueryBuilder::<Sqlite>::new("WITH played AS (");

@@ -4,6 +4,7 @@ mod appearance;
 mod capability;
 mod device;
 mod fixture;
+mod job;
 mod launch;
 mod projection;
 mod service;
@@ -12,8 +13,12 @@ pub use appearance::{
     ActivatePackage, Appearance, AppearanceView, ShownTheme, ThemeMode, WaitingPackage,
 };
 pub use capability::{Capability, CapabilityReport, Status};
-pub use device::{CartridgeSummary, DevicesView, Drive, DriveGame, RegisterCartridge, TitleMatch};
+pub use device::{
+    CartridgeSummary, DevicesView, DiscDriveView, DiscFilm, DiscKind, Drive, DriveGame,
+    RegisterCartridge, TitleMatch,
+};
 pub use fixture::{ArtFallback, DeviceState, Devices, Fixture, FixtureError, LaunchAdapter};
+pub use job::{BackupMode, BackupPlan, Destination, JobState, JobView, StartBackup};
 pub use launch::{Anchor, Choice, LaunchReceipt, LaunchRequest, LaunchState};
 pub use projection::{
     EditionSummary, Highlight, HistoryView, Place, Projection, SourceSummary, WorkCard, WorkDetail,

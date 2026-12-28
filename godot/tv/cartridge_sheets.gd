@@ -37,6 +37,7 @@ func follow() -> void:
 
 
 func show() -> void:
+	await _host.client.write("/devices/look", {})
 	await _host.library.reload()
 	var rows: Array[String] = []
 	var acts: Array[Callable] = []
@@ -78,7 +79,7 @@ func _play(drive: Dictionary) -> void:
 func _choose_game(drive: Dictionary) -> void:
 	var reply: Dictionary = await _host.client.read("/devices/%s/games" % drive["id"])
 	if reply["status"] != 200:
-		_say_why(reply)
+		_host.say_why(reply)
 		return
 	var games: Array = reply["body"]
 	var titles: Array[String] = []
@@ -113,7 +114,7 @@ func _choose_game(drive: Dictionary) -> void:
 		remember()
 		_host.noticed.emit("%s is ready to play from %s." % [game["title"], drive["name"]])
 	else:
-		_say_why(reply)
+		_host.say_why(reply)
 
 
 func _eject(drive: Dictionary) -> void:
@@ -123,7 +124,7 @@ func _eject(drive: Dictionary) -> void:
 		_ready.erase(drive["id"])
 		_host.noticed.emit("You can unplug %s now." % drive["name"])
 	else:
-		_say_why(reply)
+		_host.say_why(reply)
 
 
 func _forget(drive: Dictionary) -> void:
@@ -134,12 +135,7 @@ func _forget(drive: Dictionary) -> void:
 	var reply: Dictionary = await _host.client.write(
 		"/registrations/%s" % drive["cartridge"]["id"], {}, "", HTTPClient.METHOD_DELETE)
 	if reply["status"] != 204:
-		_say_why(reply)
-
-
-func _say_why(reply: Dictionary) -> void:
-	var answer: Dictionary = reply["body"] if reply["body"] is Dictionary else {}
-	_host.noticed.emit(str(answer.get("message", "That did not work. Try again.")))
+		_host.say_why(reply)
 
 
 func _drives() -> Array:
