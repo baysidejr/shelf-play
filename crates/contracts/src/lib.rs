@@ -9,6 +9,7 @@ mod job;
 mod launch;
 mod projection;
 mod service;
+mod store;
 mod tag;
 
 pub use appearance::{
@@ -29,5 +30,9 @@ pub use projection::{
 pub use service::{
     API_VERSION, Change, Changes, Hello, HistoryPage, HomeResult, Problem, Profile, Snapshot,
     WorkPage, WorkView,
+};
+pub use store::{
+    StoreCountry, StoreGame, StoreName, StoreOffer, StorePage, StorePrice, StoreSettings,
+    StoreShelf, VisitStore,
 };
 pub use tag::{TagNews, TagResult, TagTarget, TaggedTitle, TagsView};

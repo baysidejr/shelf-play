@@ -1,0 +1,129 @@
+//! Opens the window with a store's own pages, one at a time. Each store has a folder of its own that keeps its
+//! sign-in and cart, as a browser does. This service never looks inside.
+
+use std::io::{Error, ErrorKind};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::time::Duration;
+
+use contracts::StoreName;
+use tokio::process::{Child, Command};
+use tokio::time::timeout;
+
+/// A window that can't open is gone by then.
+const OPENING: Duration = Duration::from_millis(1_500);
+
+#[derive(Debug, thiserror::Error)]
+pub enum VisitError {
+    #[error("a store is open already")]
+    Busy,
+    #[error("the program for the stores is not installed")]
+    NoProgram,
+    #[error("the store could not be opened")]
+    DidNotOpen,
+    #[error(transparent)]
+    Io(#[from] Error),
+}
+
+pub struct Visits {
+    folder: PathBuf,
+    is_open: AtomicBool,
+}
+
+impl Visits {
+    pub fn new(data: &Path) -> Self {
+        Self {
+            folder: data.join("stores"),
+            is_open: AtomicBool::new(false),
+        }
+    }
+
+    /// It is in the folder of this service. `STORE_WINDOW` names another one, for tests.
+    pub fn program() -> Option<PathBuf> {
+        if let Some(program) = std::env::var_os("STORE_WINDOW") {
+            return Some(program.into());
+        }
+        let name = format!("store-window{}", std::env::consts::EXE_SUFFIX);
+        let program = std::env::current_exe().ok()?.with_file_name(name);
+        program.is_file().then_some(program)
+    }
+
+    /// `offer` is the page of a game, and what its button for the cart is called. Call `closed` once the
+    /// window is gone.
+    pub async fn open(
+        &self,
+        store: StoreName,
+        cart: &str,
+        offer: Option<(String, Option<String>)>,
+    ) -> Result<Child, VisitError> {
+        if self.is_open.swap(true, SeqCst) {
+            return Err(VisitError::Busy);
+        }
+        let result = self.start(store, cart, offer).await;
+        if result.is_err() {
+            self.closed();
+        }
+        result
+    }
+
+    pub fn closed(&self) {
+        self.is_open.store(false, SeqCst);
+    }
+
+    async fn start(
+        &self,
+        store: StoreName,
+        cart: &str,
+        offer: Option<(String, Option<String>)>,
+    ) -> Result<Child, VisitError> {
+        let program = Self::program().ok_or(VisitError::NoProgram)?;
+        let mut command = Command::new(program);
+        command.args(["--store", name(store), "--cart", cart, "--profile"]);
+        command.arg(self.folder.join(name(store)));
+        if let Some((page, item)) = offer {
+            command.args(["--page", &page]);
+            if let Some(item) = item {
+                command.args(["--item", &item]);
+            }
+        }
+        // Only there may a program move the pointer. A Wayland session has room for such programs.
+        if cfg!(target_os = "linux") {
+            command.env("GDK_BACKEND", "x11");
+        }
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let mut window = command.spawn()?;
+        match timeout(OPENING, window.wait()).await {
+            Ok(Ok(end)) if !end.success() => Err(VisitError::DidNotOpen),
+            _ => Ok(window),
+        }
+    }
+
+    /// Forgets the sign-in and the cart that are kept here. The account at the store stays.
+    pub fn forget(&self, store: StoreName) -> Result<(), VisitError> {
+        if self.is_open.swap(true, SeqCst) {
+            return Err(VisitError::Busy);
+        }
+        let done = std::fs::remove_dir_all(self.folder.join(name(store)));
+        self.closed();
+        match done {
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            done => Ok(done?),
+        }
+    }
+
+    /// Whether somebody opened this store here before.
+    pub fn is_kept(&self, store: StoreName) -> bool {
+        self.folder.join(name(store)).is_dir()
+    }
+}
+
+fn name(store: StoreName) -> &'static str {
+    match store {
+        StoreName::Gog => "gog",
+        StoreName::Steam => "steam",
+    }
+}

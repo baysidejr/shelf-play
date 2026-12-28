@@ -19,6 +19,10 @@
 //! | `POST /v1/launches` | Start a title. Needs an `Idempotency-Key` header |
 //! | `POST /v1/preferences` | Start this copy from now on, without asking |
 //! | `GET /v1/launches/{id}` | What became of a launch |
+//! | `GET /v1/store` | Games in GOG and Steam with their prices. Takes `stores`, `shelf`, `query`, `page` and `country` |
+//! | `GET /v1/store/settings` | The country for the prices, and the stores that may be signed in |
+//! | `POST /v1/store/visits` | Open a store's own pages, with a game for the cart |
+//! | `DELETE /v1/store/kept/{store}` | Forget the sign-in and cart of a store |
 //! | `GET /v1/devices` | Drives that are cartridges or could become one, and disc drives |
 //! | `POST /v1/devices/look` | Look at all drives again |
 //! | `POST /v1/devices/{id}/film` | Give a disc a title in the library, so that it can start |
@@ -62,8 +66,8 @@ use contracts::{
     API_VERSION, ActivatePackage, Appearance, AppearanceView, BackupPlan, CapabilityReport,
     Changes, ChoicesView, Choose, DeviceState, DevicesView, Diagnostics, DiscFilm, DriveGame,
     Hello, HistoryPage, HomeResult, JobView, LaunchRequest, LaunchState, Problem,
-    RegisterCartridge, ShownTheme, StartBackup, TagNews, TagTarget, TagsView, WaitingPackage,
-    WorkPage, WorkView,
+    RegisterCartridge, ShownTheme, StartBackup, StoreCountry, StoreName, StorePage, StoreSettings,
+    StoreShelf, TagNews, TagTarget, TagsView, VisitStore, WaitingPackage, WorkPage, WorkView,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -84,14 +88,23 @@ use crate::discs::{DiscError, Discs};
 use crate::home::{Home, HomeError};
 use crate::log::Log;
 use crate::roots::read_roots;
+use crate::stores::{Look, Stores, VisitError, Visits, countries, country, usual_country};
 use crate::tags::{TagError, Tags};
 
 const MAX_BODY: usize = 64 * 1024;
 const MAX_KEY: usize = 100;
 const PAGE: usize = 50;
+/// Nobody goes on for longer with a controller.
+const MOST_STORE_PAGES: u32 = 100;
 const RECENT: usize = 20;
 /// These wait for something else on purpose. The log says how long a launch took.
-const WAITS: [&str; 3] = ["/v1/events", "/v1/home", "/v1/launches"];
+const WAITS: [&str; 5] = [
+    "/v1/events",
+    "/v1/home",
+    "/v1/launches",
+    "/v1/store",
+    "/v1/store/visits",
+];
 /// Shorter than common HTTP client timeouts.
 const LONGEST_WAIT: Duration = Duration::from_secs(20);
 
@@ -105,6 +118,7 @@ pub struct Service<L> {
     pub discs: Arc<Discs>,
     pub backups: Arc<Backups>,
     pub covers: Arc<Covers>,
+    pub stores: Arc<Stores>,
     pub endpoint: Endpoint,
     pub data: PathBuf,
     pub quit: Arc<Notify>,
@@ -135,6 +149,10 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/launches", post(launch))
         .route("/v1/preferences", post(prefer))
         .route("/v1/launches/{id}", get(launched))
+        .route("/v1/store", get(store_page))
+        .route("/v1/store/settings", get(store_settings))
+        .route("/v1/store/visits", post(visit_store))
+        .route("/v1/store/kept/{store}", delete(forget_store))
         .route("/v1/devices", get(devices))
         .route("/v1/devices/look", post(look))
         .route("/v1/devices/{id}/film", post(add_film))
@@ -266,6 +284,17 @@ impl From<BackupError> for Refused {
             BackupError::InUse => conflict("BUSY"),
             BackupError::TooLate => conflict("TOO_LATE"),
         }
+    }
+}
+
+impl From<VisitError> for Refused {
+    fn from(error: VisitError) -> Self {
+        let code = match error {
+            VisitError::Busy => "BUSY",
+            VisitError::NoProgram => "NOT_SET_UP",
+            VisitError::DidNotOpen | VisitError::Io(_) => "DID_NOT_OPEN",
+        };
+        Self::new(StatusCode::CONFLICT, code, error.to_string())
     }
 }
 
@@ -452,6 +481,7 @@ async fn capabilities<L: Launcher + 'static>(
         drive: !drives.is_empty(),
         reader: service.tags.is_connected(),
         covers: service.covers.status(),
+        store_window: Visits::program().is_some(),
     };
     let report = tokio::task::spawn_blocking(move || report(&service.data, now)).await;
     Ok(Json(report.map_err(|error| {
@@ -604,7 +634,13 @@ async fn picture<L: Launcher + 'static>(
     Path(asset): Path<String>,
     headers: HeaderMap,
 ) -> Result<Response, Refused> {
-    let picture = service.library.lock().await.picture(&id(asset)?).await?;
+    let asset = id(asset)?;
+    if Stores::is_picture(&asset) {
+        let picture = service.stores.picture(&asset).await;
+        let (kind, bytes) = picture.ok_or_else(Refused::not_found)?;
+        return Ok(([(header::CONTENT_TYPE, kind)], bytes).into_response());
+    }
+    let picture = service.library.lock().await.picture(&asset).await?;
     // The name of the content, so a picture that a client has never changes.
     let tag = format!("\"{}\"", picture.digest);
     let known = headers.get(header::IF_NONE_MATCH);
@@ -726,6 +762,110 @@ async fn launched<L: Launcher + 'static>(
 ) -> Reply<contracts::LaunchReceipt> {
     let mut library = service.library.lock().await;
     Ok(Json(library.launch(&profile, &id(launch)?).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AskStore {
+    /// Names separated by commas.
+    stores: String,
+    shelf: StoreShelf,
+    #[serde(default)]
+    query: String,
+    page: Option<u32>,
+    /// Counts until the owner chose one in Settings.
+    country: Option<String>,
+}
+
+async fn store_page<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    query: Result<Query<AskStore>, QueryRejection>,
+) -> Reply<StorePage> {
+    let Query(asked) = query?;
+    let names = asked.stores.split(',');
+    let mut stores = names
+        .map(|name| serde_json::from_value::<StoreName>(name.into()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| Refused::invalid(error.to_string()))?;
+    stores.sort();
+    stores.dedup();
+    let page = asked.page.unwrap_or(1);
+    let query = asked.query.trim().to_owned();
+    if !(1..=MOST_STORE_PAGES).contains(&page) || query.chars().count() > MAX_KEY {
+        return Err(Refused::invalid("That is too much to ask."));
+    }
+    if (asked.shelf == StoreShelf::Search) == query.is_empty() {
+        return Err(Refused::invalid(
+            "Only a search has words, and it needs some.",
+        ));
+    }
+    let chosen = choices::store_country(&service.data).map_err(LibraryError::Io)?;
+    let from_client = asked.country.as_deref().and_then(country);
+    let look = Look {
+        stores,
+        shelf: asked.shelf,
+        query,
+        page,
+        country: chosen.or(from_client).unwrap_or_else(usual_country),
+    };
+    let mut page = service.stores.page(&look).await;
+    let mut library = service.library.lock().await;
+    for offer in page.games.iter_mut().flat_map(|game| &mut game.offers) {
+        let provider = match offer.store {
+            StoreName::Gog => Provider::Gog,
+            StoreName::Steam => Provider::Steam,
+        };
+        let copy = library.copy_of(provider, &offer.id).await?;
+        offer.owned = copy.map(|(work, _)| work);
+    }
+    Ok(Json(page))
+}
+
+async fn store_settings<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Reply<StoreSettings> {
+    let chosen = choices::store_country(&service.data).map_err(LibraryError::Io)?;
+    let countries = countries().iter().map(|country| StoreCountry {
+        code: country.code.into(),
+        name: country.name.into(),
+    });
+    let stores = [StoreName::Gog, StoreName::Steam].into_iter();
+    let is_kept = |store: &StoreName| service.stores.visits.is_kept(*store);
+    Ok(Json(StoreSettings {
+        country: chosen.map(|country| country.code.into()),
+        countries: countries.collect(),
+        kept: stores.filter(is_kept).collect(),
+    }))
+}
+
+async fn visit_store<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<VisitStore>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(wanted) = body?;
+    let window = service.stores.visit(wanted.store, wanted.id.as_deref());
+    let mut window = window.await.ok_or_else(Refused::not_found)??;
+    tokio::spawn(async move {
+        let _ = window.wait().await;
+        service.stores.visits.closed();
+        if let Err(error) = service.home.bring_up(&service.library).await {
+            service.log.problem("the way back from a store", &error);
+        }
+    });
+    Ok(StatusCode::ACCEPTED)
+}
+
+async fn forget_store<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(store): Path<StoreName>,
+) -> Result<StatusCode, Refused> {
+    let done = tokio::task::spawn_blocking(move || service.stores.visits.forget(store)).await;
+    done.map_err(|error| LibraryError::Io(std::io::Error::other(error)))??;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn devices<L: Launcher + 'static>(
