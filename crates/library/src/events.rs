@@ -141,6 +141,11 @@ impl Library {
         Ok(seq)
     }
 
+    /// Asks the TV app to close.
+    pub async fn ask_to_close(&mut self) -> Result<()> {
+        announce(&mut self.db, "app.closing", None, &json!({})).await
+    }
+
     /// Drops events that are older than a day or beyond the newest 10,000.
     pub async fn forget_old_events(&mut self) -> Result<()> {
         sqlx::query(

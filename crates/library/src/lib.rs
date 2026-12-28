@@ -37,6 +37,7 @@ pub use launch::{Installed, Origin, Refusal, Reserved, Settings};
 pub use matches::{Moved, Preference};
 pub use pictures::Shown;
 pub use scan::{Outcome, Scan};
+pub use upgrade::{VERSION, copy_before_upgrade, version_of};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LibraryError {

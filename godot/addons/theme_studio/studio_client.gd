@@ -36,7 +36,7 @@ func open(workspace: String) -> String:
 			_listen(_token)
 			return ""
 		if not started:
-			var program: String = find_program("studio-core")
+			var program: String = MediaFiles.program("studio-core")
 			if program.is_empty():
 				return "Build the authoring service first: cargo build --release -p studio-core"
 			if OS.create_process(program, ["--workspace", workspace]) < 0:
@@ -49,7 +49,7 @@ func open(workspace: String) -> String:
 ## The commands that let an AI client on this computer edit the same workspace, by client name.
 ## Empty when the program they start is not built.
 func ai_commands() -> Dictionary[String, String]:
-	var program: String = find_program("theme-mcp")
+	var program: String = MediaFiles.program("theme-mcp")
 	if program.is_empty():
 		return {}
 	var server: String = 'theme-studio -- "%s" --workspace "%s"' % [program, _workspace]
@@ -132,22 +132,6 @@ func assets_directory() -> String:
 ## Where finished packages go.
 func packages_directory() -> String:
 	return _workspace.path_join("packages")
-
-
-## The newest build of a program in this checkout, or the path in a variable such as `STUDIO_CORE`.
-static func find_program(program: String) -> String:
-	var chosen: String = OS.get_environment(program.to_upper().replace("-", "_"))
-	if not chosen.is_empty():
-		return chosen
-	var root: String = ProjectSettings.globalize_path("res://").path_join("../target").simplify_path()
-	var file: String = program + (".exe" if OS.get_name() == "Windows" else "")
-	var newest: int = 0
-	for profile: String in ["release", "debug"]:
-		var path: String = root.path_join(profile).path_join(file)
-		if FileAccess.file_exists(path) and FileAccess.get_modified_time(path) > newest:
-			newest = FileAccess.get_modified_time(path)
-			chosen = path
-	return chosen
 
 
 func _join() -> bool:

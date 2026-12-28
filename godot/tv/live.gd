@@ -102,7 +102,7 @@ func show_theme(place: Dictionary = {}) -> void:
 		if _open(_read(directory.path_join("theme.json")), directory.path_join("assets")):
 			theme = chosen
 			break
-	if theme.is_empty() and not _open(_read(_checkout().path_join(BUILT_IN)), ""):
+	if theme.is_empty() and not _open(_read(MediaFiles.root().path_join(BUILT_IN)), ""):
 		_view.hide()
 		failed.emit("The built-in theme is damaged.")
 		return
@@ -140,6 +140,9 @@ func _show_library() -> void:
 
 
 func _on_changed(topics: Array[String]) -> void:
+	if topics.has("app.closing"):
+		get_tree().quit()
+		return
 	if topics.has("home.asked"):
 		_playing = ""
 		_come_to_front()
@@ -191,7 +194,7 @@ func _come_to_front() -> void:
 ## The Home command of `media-core` starts the TV app this way when it is closed.
 static func _say_how_to_start(data: String) -> void:
 	var arguments: PackedStringArray = ["--data=" + data]
-	if OS.has_feature("editor"):
+	if not MediaFiles.is_packaged():
 		arguments = PackedStringArray(["--path", ProjectSettings.globalize_path("res://")]) + arguments
 	arguments.insert(arguments.size() - 1, "--")
 	var file: FileAccess = FileAccess.open(data.path_join("tv.json"), FileAccess.WRITE)
@@ -506,11 +509,6 @@ static func _why_not(title: String, code: String) -> String:
 		"COPY_MISSING":
 			return "%s is not where it was. Is its drive connected?" % title
 	return "%s did not start." % title
-
-
-## The built-in theme lies beside the Godot project, so this runs from a source checkout.
-static func _checkout() -> String:
-	return ProjectSettings.globalize_path("res://").path_join("..")
 
 
 static func _read(path: String) -> Dictionary:

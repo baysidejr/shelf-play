@@ -483,6 +483,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 |---|---|---|
 | `POST /v1/session` | Secret and client contract version | Token, or `VERSION` when the TV app and service do not match. |
 | `POST /v1/home` | Secret and client contract version, because it comes from outside the TV app | `shown` or `started`, or `NOT_SET_UP` when the TV app has never been opened here. |
+| `POST /v1/quit` | Secret, because setup asks for it | The TV app and the service close. Answers `BUSY` while a disc is being saved. |
 | `GET /v1/bootstrap` | None | Active profile, library generation, session epoch, event cursor, and the place that the game being played was started from. |
 | `GET /v1/capabilities` | None | The system, and the status of each thing the app can do with the reason when it does not work. |
 | `GET /v1/library` | Optional kind, provider, available, query, opaque cursor, limit 1–100 | Stable page of WorkCards, generation and next cursor or null. |
@@ -621,6 +622,12 @@ Use a local SQLite database owned by the Rust process. The companion `schemas/li
 | Studio workspace | Project ID, kind, current revision, revision snapshots, operation receipts, grants and asset inventory | Independently backed up. Revision 0 can be empty. Immutable exports reference an exact content digest. |
 
 Use an OS-protected configuration store for approved roots, provider credentials, reader configuration and application registrations. Keep user-level options such as prefer-local, reduce-motion and safe area in a versioned per-profile settings document. The initial DDL omits service-specific extensions such as the scan staging area, settings document storage, full-text index, package inventory, generic command receipts and Studio journal. Define their migrations in the owning milestone. JSON Schema validates shape. SQL enforces relationships. Semantic checks such as ID membership and filesystem containment still belong to the service.
+
+### Finished builds
+
+`tools/package.sh` puts the TV app, Theme Studio, the services, themes and samples into one folder. The TV app is Godot's release program with an exported project beside it. Godot's release program can't run single scripts, so Studio's previews go through the TV app with `--preview`.
+
+`crates/setup` installs that folder for one user. Every version has its own folder under `versions`, and `installed.json` names the current one and the one before. An upgrade closes the running service through `POST /v1/quit`, copies the library, and then points the shortcuts to the new version. Going back restores that copy only when the newer version changed the library's structure, and lets the older version do it. The library that is replaced is kept. Nothing is signed yet, and macOS has no package.
 
 ### Storage, resilience and maintenance
 
@@ -911,7 +918,7 @@ Then the trace meets native frame, query and switch targets and identifies all d
 
 ### Suggested first engineering tickets
 
-MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through MC-16 complete M2. MC-17 through MC-24 complete M3. MC-25 through MC-30 complete M4. Each ticket is one reviewable change.
+MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through MC-16 complete M2. MC-17 through MC-24 complete M3. MC-25 through MC-30 complete M4. MC-31 through MC-35 complete M5. Each ticket is one reviewable change.
 
 | Ticket | Depends on | Deliverable |
 |---|---|---|
@@ -951,6 +958,16 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | MC-28 | MC-25 | Show what is in the disc drive, play it and eject it (the Disc half of AC-5). |
 | MC-29 | MC-28 | Back up a disc through a supported tool, publish it once it is verified, and recover after an interruption (AC-6, EC-6). |
 | MC-30 | MC-27 | Pair tags through Zaparoo and start one title per fresh tap, also with the TV app closed (AC-1, EC-1, EC-2, EC-4). |
+
+**MC-31 to MC-35** were split from M5 on December 28, 2026:
+
+| Ticket | Depends on | Deliverable |
+|---|---|---|
+| MC-31 | MC-30 | Build one folder with the TV app, Theme Studio and their services from release builds. It runs without this repository, on Windows and Linux. |
+| MC-32 | MC-31 | Install that folder for one user, upgrade it next to the old version, and go back to the version before together with its library (AC-26). |
+| MC-33 | MC-31 | Measure start, idle use, frames, queries and theme switches with 100,000 titles, with one command that the owner can run on the media PC (AC-28, AC-29). |
+| MC-34 | MC-30 | Keep a small local log without names or paths, show its counters in Settings, and add a screen that shows what the remote and the reader send while nothing can start. Interrupt every write at least 20 times (NFR-9). |
+| MC-35 | MC-32 to MC-34 | Run the complete suite on release builds and list which systems and devices were really tried. |
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 

@@ -2,6 +2,7 @@
 //! opens the library.
 
 use std::fs::{self, File, TryLockError};
+use std::io::ErrorKind;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -18,7 +19,7 @@ use loopback::{Endpoint, Sessions};
 use server::Service;
 use tags::Tags;
 use tokio::net::TcpListener;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Notify};
 
 mod appearance;
 mod backups;
@@ -34,7 +35,7 @@ mod server;
 mod tags;
 
 pub use cartridges::Drives;
-pub use home::{ask_home, put_in_front};
+pub use home::{ask_home, ask_to_quit, put_in_front, tell_tv_app};
 pub use launcher::ThisComputer;
 pub use pictures::PictureFinder;
 pub use roots::{Root, look_for_games, read_roots};
@@ -44,9 +45,40 @@ pub type Failure = Box<dyn std::error::Error + Send + Sync>;
 /// A new drive or game shows up within this time.
 const LOOK_AGAIN: Duration = Duration::from_secs(10 * 60);
 
+const CLOSING: Duration = Duration::from_millis(500);
+
 /// Where the TV app finds the address and secret of the service.
 pub fn endpoint_file(data: &Path) -> PathBuf {
     data.join("core.endpoint.json")
+}
+
+/// Where the TV app of a finished build keeps its library. `godot/project.godot` names the folder.
+pub fn usual_data() -> Option<PathBuf> {
+    let folder = |name: &str| {
+        let folder = PathBuf::from(std::env::var_os(name)?);
+        folder.is_absolute().then_some(folder)
+    };
+    let all_apps = if cfg!(windows) {
+        folder("APPDATA")
+    } else if cfg!(target_os = "macos") {
+        folder("HOME").map(|home| home.join("Library/Application Support"))
+    } else {
+        folder("XDG_DATA_HOME").or_else(|| Some(folder("HOME")?.join(".local/share")))
+    };
+    Some(all_apps?.join("Media Center/library"))
+}
+
+/// Whether a service has this folder.
+pub fn is_running(data: &Path) -> std::io::Result<bool> {
+    let lock = match File::open(data.join("core.lock")) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+        lock => lock?,
+    };
+    match lock.try_lock() {
+        Ok(()) => Ok(false),
+        Err(TryLockError::WouldBlock) => Ok(true),
+        Err(TryLockError::Error(error)) => Err(error),
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -85,6 +117,7 @@ pub async fn run(
     let backups = Arc::new(Backups::new(data, library.clone(), discs.clone()));
     // Before the first look for films, which would find a copy that was just put in its place.
     backups.recover().await?;
+    let quit = Arc::new(Notify::new());
     let router = server::router(Service {
         library: library.clone(),
         broker: broker.clone(),
@@ -96,6 +129,7 @@ pub async fn run(
         backups,
         endpoint,
         data: data.into(),
+        quit: quit.clone(),
         sessions: Sessions::default(),
     });
     let show = async {
@@ -114,6 +148,11 @@ pub async fn run(
         result = keep_up(data, &library) => result?,
         result = cartridges.watch(&library) => result?,
         result = discs.watch(&library) => result?,
+        // Leaves a moment for the reply, and for the TV app to close.
+        () = async {
+            quit.notified().await;
+            tokio::time::sleep(CLOSING).await;
+        } => {}
         () = tags.watch(&library, &broker, &home) => {}
         () = show => {}
     }

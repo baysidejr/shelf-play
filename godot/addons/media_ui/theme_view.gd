@@ -60,9 +60,9 @@ func open_sample(
 	return open(theme, projection, name_of == "reduced-motion", text_scale)
 
 
-## The samples live beside the Godot project, so this runs from a source checkout.
+## One of the samples that belong to this app.
 static func sample(name_of: String) -> Dictionary:
-	var root: String = ProjectSettings.globalize_path("res://").path_join("..")
+	var root: String = MediaFiles.root()
 	var file: String = root.path_join("fixtures/projections/%s.json" % name_of)
 	return JSON.parse_string(FileAccess.get_file_as_string(file))
 
@@ -105,7 +105,7 @@ static func _spoil(event: Dictionary, name_of: String) -> void:
 
 ## Pictures for the samples, and for a theme whose own pictures are in `assets`.
 static func sample_art(assets: String) -> MediaArtCache:
-	var root: String = ProjectSettings.globalize_path("res://").path_join("..")
+	var root: String = MediaFiles.root()
 	var samples: String = root.path_join("fixtures/art")
 	# A draft history also uses pictures from `assets`.
 	return MediaArtCache.new([assets], [samples, assets])

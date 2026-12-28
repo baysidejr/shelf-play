@@ -10,7 +10,7 @@ use std::time::Duration;
 use contracts::HomeResult;
 use library::{Library, LibraryError};
 use loopback::Endpoint;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, mpsc, watch};
 use tokio::time::{Instant, sleep, timeout};
@@ -26,7 +26,7 @@ const OPENING: Duration = Duration::from_secs(10);
 const TITLE: &str = "Media Center";
 
 /// How to start the TV app. The app itself writes this whenever it opens.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct TvApp {
     program: PathBuf,
@@ -37,6 +37,16 @@ fn tv_app(data: &Path) -> std::io::Result<TvApp> {
     Ok(serde_json::from_slice(&std::fs::read(
         data.join("tv.json"),
     )?)?)
+}
+
+/// Says how the TV app of a finished build starts, before it was opened there.
+pub fn tell_tv_app(data: &Path, program: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(data)?;
+    let app = TvApp {
+        program: program.into(),
+        arguments: vec!["--".into(), format!("--data={}", data.display())],
+    };
+    std::fs::write(data.join("tv.json"), serde_json::to_vec(&app)?)
 }
 
 pub fn is_set_up(data: &Path) -> bool {
@@ -159,13 +169,26 @@ pub enum HomeError {
 
 /// Asks the service that has this folder. `None` means that none answers.
 pub async fn ask_home(data: &Path) -> Result<Option<HomeResult>, Failure> {
+    let reply = ask(data, "home").await?;
+    Ok(match reply {
+        Some(reply) => Some(reply.json().await?),
+        None => None,
+    })
+}
+
+/// Closes the TV app and the service that has this folder. `false` means that none answers.
+pub async fn ask_to_quit(data: &Path) -> Result<bool, Failure> {
+    Ok(ask(data, "quit").await?.is_some())
+}
+
+async fn ask(data: &Path, what: &str) -> Result<Option<reqwest::Response>, Failure> {
     let Ok(endpoint) = Endpoint::read(&endpoint_file(data)) else {
         return Ok(None);
     };
     let client = reqwest::Client::builder().no_proxy().timeout(REQUEST);
     let request = client
         .build()?
-        .post(format!("http://{}/v1/home", endpoint.address))
+        .post(format!("http://{}/v1/{what}", endpoint.address))
         .json(&contracts::Hello {
             secret: endpoint.secret,
             version: contracts::API_VERSION,
@@ -180,7 +203,7 @@ pub async fn ask_home(data: &Path) -> Result<Option<HomeResult>, Failure> {
         return Ok(None);
     }
     if reply.status().is_success() {
-        return Ok(Some(reply.json().await?));
+        return Ok(Some(reply));
     }
     let problem: contracts::Problem = reply.json().await?;
     Err(problem.message.into())

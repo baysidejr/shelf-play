@@ -54,7 +54,7 @@ func _init(client: StudioClient) -> void:
 
 ## Call once the client is connected.
 func start() -> void:
-	var root: String = ProjectSettings.globalize_path("res://").path_join("..")
+	var root: String = MediaFiles.root()
 	_theme = JSON.parse_string(
 		FileAccess.get_file_as_string(root.path_join("themes/stadia.theme.json"))
 	)

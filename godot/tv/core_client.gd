@@ -37,7 +37,7 @@ func open(directory: String) -> String:
 			return joined["body"]["message"]
 		if not started:
 			# A second one exits by itself, so it does no harm if one is just starting.
-			var program: String = StudioClient.find_program("media-core")
+			var program: String = MediaFiles.program("media-core")
 			if program.is_empty():
 				return "Build the library service first: cargo build --release -p media-core"
 			if OS.create_process(program, ["--data", data]) < 0:

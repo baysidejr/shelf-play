@@ -5,6 +5,7 @@
 //! | `POST /v1/session` | Trade the endpoint file's secret for a token that belongs to a profile |
 //! | `DELETE /v1/session` | End that session |
 //! | `POST /v1/home` | Bring up the TV app. Takes the secret, as it comes from outside the TV app |
+//! | `POST /v1/quit` | Close the TV app and this service, for an upgrade. Takes the secret too |
 //! | `GET /v1/bootstrap` | The profile, and where to start reading events |
 //! | `GET /v1/capabilities` | What works on this computer, and why the rest does not |
 //! | `GET /v1/library` | A page of titles. Takes `kind`, `provider`, `available`, `hidden`, `query`, `cursor` and `limit` |
@@ -69,7 +70,7 @@ use loopback::{Endpoint, Sessions};
 use packaging::Kind;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Notify};
 
 use crate::appearance::{ThemeError, Themes};
 use crate::backups::{BackupError, Backups};
@@ -98,6 +99,7 @@ pub struct Service<L> {
     pub backups: Arc<Backups>,
     pub endpoint: Endpoint,
     pub data: PathBuf,
+    pub quit: Arc<Notify>,
     pub sessions: Sessions<Id>,
 }
 
@@ -109,6 +111,7 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
     Router::new()
         .route("/v1/session", post(start_session).delete(end_session))
         .route("/v1/home", post(go_home))
+        .route("/v1/quit", post(quit))
         .route("/v1/bootstrap", get(bootstrap))
         .route("/v1/capabilities", get(capabilities))
         .route("/v1/library", get(browse))
@@ -366,6 +369,25 @@ async fn go_home<L: Launcher + 'static>(
         HomeError::Library(error) => error.into(),
         error => Refused::new(StatusCode::CONFLICT, "NOT_SET_UP", error.to_string()),
     })
+}
+
+async fn quit<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    body: Result<Json<Hello>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(hello) = body?;
+    // An installer has to close an older or newer version too.
+    if !service.endpoint.accepts(&hello.secret) {
+        return Err(no_session());
+    }
+    let jobs = service.backups.jobs().await?;
+    if jobs.iter().any(|job| job.state.is_active()) {
+        let message = "A disc is being saved. Wait for it, or stop it in the TV app.";
+        return Err(Refused::new(StatusCode::CONFLICT, "BUSY", message));
+    }
+    service.library.lock().await.ask_to_close().await?;
+    service.quit.notify_one();
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn capabilities<L: Launcher + 'static>(

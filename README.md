@@ -6,11 +6,8 @@ A living-room home screen for a household's games and films. The design is in
 [docs/design/Media-Center-Design.md](docs/design/Media-Center-Design.md), and its
 [delivery plan](docs/design/Media-Center-Design.md#delivery-plan) sets the order of work.
 
-Milestones M1 and M2 are built, and M3 is built as far as sample data goes. A theme or a game's history can
-be made in Theme Studio or by an AI client, and exported as one file. The example themes work with a remote on every screen, using a made-up library.
-What is left for a person is to build Home by hand, let a real AI model design something, and measure on
-the media PC how fast focus responds. Starting real games and the remote's green button are built, and wait to
-be tried there.
+Everything up to milestone M4 is built, and M5 is under way. What only a person can try, such as the real remote,
+drives, discs and tags, is listed in [Questions](docs/questions.md).
 
 ## See it on screen
 
@@ -33,62 +30,21 @@ godot --path godot --script res://tests/measure_focus.gd
 
 ### With your own library
 
-`tools/tv.sh` opens the TV app on a real library, which it keeps in `.library`. It starts out empty. Name the
-folders with games in `.library/roots.json`, and it reads them at every start:
+`tools/tv.sh` opens the TV app on a real library, which it keeps in `.library`. It starts out empty.
+[Use Media Center](docs/using.md) says how to add games, films, discs, cartridges and tags. Where it speaks of the
+library folder, that is `.library` here.
 
-```json
-[
-  {"name": "gog", "path": "D:/GOG Games", "contents": "gog"},
-  {"name": "steam", "path": "D:/SteamLibrary", "contents": "steam"},
-  {"name": "films", "path": "E:/Movies", "contents": "movies"}
-]
-```
+### Install it
 
-It only reads these folders. Covers and wide pictures come from the copies that Steam and GOG Galaxy keep on this
-computer, and from files next to a film such as `poster.jpg` and `fanart.jpg`. GOG games start directly, and Steam games start through Steam. Films open in the program
-that Windows uses for them. To choose a player, and to play folders with a copy of a whole disc, name it in
-`.library/player.json`:
-
-```json
-{"program": "C:/Program Files/VideoLAN/VLC/vlc.exe", "arguments": ["--fullscreen", "{film}"]}
-```
-
-A drive with a GOG game, or with a folder that has one program in it, can become a cartridge. Connect it and open
-Cartridges in the TV app. From then on it offers that game whenever it is connected, and needs your approval again
-if the game's program changes.
-
-Disc in the TV app plays, saves and ejects a DVD or Blu-ray. Playing needs a player in `player.json`. If it opens a
-disc in another way than a file, add `discArguments`, where `{drive}` stands for the drive and `{film}` for its folder:
-
-```json
-{"program": "C:/Program Files/VideoLAN/VLC/vlc.exe", "arguments": ["--fullscreen", "{film}"],
- "discArguments": ["--fullscreen", "dvd:///{drive}/"]}
-```
-
-Saving a disc needs [MakeMKV](https://www.makemkv.com/) and a `movies` folder in `roots.json`. If MakeMKV is not in
-its usual place, name it in `.library/backup.json`:
-
-```json
-{"program": "D:/Tools/MakeMKV/makemkvcon64.exe"}
-```
-
-With an NFC reader and [Zaparoo](https://zaparoo.org) on this computer, a tag on a case can start its title, also
-while the TV app is closed. Select the title, open Settings and choose Pair a tag. Use tags with nothing written on
-them. If Zaparoo doesn't listen on port 7497, put `{"port": 1234}` with its port in `.library/tags.json`.
-
-To install a theme or a history, put its file in
-`.library/inbox` and choose it in Settings, which also lists what works on this computer.
-
-This brings the TV app to the front, or opens it again after it was closed. Use the full path of the
-folder, and open the TV app by hand once before.
+This builds the TV app, Theme Studio and everything they need into one folder in `dist`, and a zip file of it.
+On Windows, use Git Bash. The first time it downloads 1.3 GB, and keeps 100 MB of that.
 
 ```sh
-target/release/media-core --data <folder> --home
+tools/package.sh
 ```
 
-On Windows the green button of a Media Center remote does the same, as long as the service runs. To have it run
-from sign-in, press Win+R, open `shell:startup`, and put a shortcut to that command there. Leave out `--home` if
-the TV app shouldn't open by itself.
+Open `media-center-setup` in that folder to install it. Other people get no licenses of the Rust libraries with it
+yet, so keep it to your own computers.
 
 ## Design a theme
 
@@ -126,7 +82,7 @@ AI that may only look, add `--grant read` to the end of the command.
 
 Choose **Export**, or ask your AI to. Studio opens every screen with each sample library first, and then
 packs the theme and its pictures into one `.mctheme` file in the workspace's `packages` folder.
-The TV app installs it from its inbox, as described in [With your own library](#with-your-own-library).
+The TV app installs it from its inbox, as described in [Use Media Center](docs/using.md#themes-and-histories).
 
 ## Check your changes
 
