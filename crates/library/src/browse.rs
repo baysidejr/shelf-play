@@ -188,8 +188,16 @@ impl Library {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
+        let backdrop: Option<String> = sqlx::query_scalar(
+            "SELECT asset_id FROM work_assets WHERE work_id = ? AND role = 'backdrop'
+             ORDER BY asset_id LIMIT 1",
+        )
+        .bind(work.as_str())
+        .fetch_optional(&mut *tx)
+        .await?;
         let detail = WorkDetail {
             summary,
+            backdrop_id: backdrop.map(stored_id).transpose()?,
             next_id: next(&mut tx, work, profile).await?,
             editions,
             sources,

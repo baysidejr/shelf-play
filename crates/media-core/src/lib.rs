@@ -10,6 +10,7 @@ use std::time::Duration;
 use broker::{Broker, Launcher};
 use home::Home;
 use library::{Library, LibraryError};
+use local_games::Clients;
 use loopback::Endpoint;
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
@@ -18,11 +19,13 @@ mod appearance;
 mod capabilities;
 mod home;
 mod launcher;
+mod pictures;
 mod roots;
 mod server;
 
 pub use home::{ask_home, put_in_front};
 pub use launcher::ThisComputer;
+pub use pictures::PictureFinder;
 pub use roots::{Root, look_for_games, read_roots};
 
 pub type Failure = Box<dyn std::error::Error + Send + Sync>;
@@ -93,11 +96,12 @@ pub async fn run(
 
 /// Looks for games now and then. The cached library answers meanwhile.
 async fn keep_up(data: &Path, library: &Mutex<Library>) -> Result<(), LibraryError> {
+    let mut pictures = PictureFinder::new(Clients::usual());
     loop {
         match read_roots(data) {
             Ok(roots) => {
                 for root in roots {
-                    look_for_games(library, root).await?;
+                    look_for_games(library, root, &mut pictures).await?;
                 }
             }
             // The shelves stay as they are until the file is right again.

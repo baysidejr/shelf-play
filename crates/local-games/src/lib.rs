@@ -9,10 +9,12 @@ use domain::{Found, Provider, WorkKind};
 use serde::{Deserialize, Serialize};
 
 mod movies;
+mod pictures;
 mod play;
 mod vdf;
 
 pub use movies::{Film, film, is_disc};
+pub use pictures::Clients;
 pub use play::{CannotPlay, PlayTask, gog_task};
 
 const FILE_LIMIT: u64 = 1024 * 1024;

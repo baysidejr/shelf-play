@@ -44,7 +44,8 @@ folders with games in `.library/roots.json`, and it reads them at every start:
 ]
 ```
 
-It only reads these folders. GOG games start directly, and Steam games start through Steam. Films open in the program
+It only reads these folders. Covers and wide pictures come from the copies that Steam and GOG Galaxy keep on this
+computer, and from files next to a film such as `poster.jpg` and `fanart.jpg`. GOG games start directly, and Steam games start through Steam. Films open in the program
 that Windows uses for them. To choose a player, and to play folders with a copy of a whole disc, name it in
 `.library/player.json`:
 

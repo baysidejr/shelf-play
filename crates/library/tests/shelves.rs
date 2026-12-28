@@ -4,8 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use domain::{Found, Id, Provider, WorkKind};
-use library::{Filter, Library, LibraryError, Outcome};
+use domain::{Found, Id, Pictures, Provider, WorkKind};
+use library::{Filter, Library, LibraryError, Outcome, Shown};
 
 async fn open(name: &str) -> (PathBuf, Library) {
     let root =
@@ -353,4 +353,64 @@ async fn a_hidden_title_stays_off_the_shelves_until_it_is_put_back() {
     assert_eq!(shelf(&mut library, Filter::default()).await.len(), 2);
     drop(library);
     let _ = fs::remove_dir_all(root);
+}
+
+/// The start of a PNG file, which is all that is checked.
+fn png(width: u8, height: u8) -> Vec<u8> {
+    let mut file = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    file.extend([0, 0, 0, width, 0, 0, 0, height, 8, 6, 0, 0, 0]);
+    file
+}
+
+#[tokio::test]
+async fn titles_get_the_pictures_that_are_here_already() {
+    let (root, mut library) = open("pictures").await;
+    let games = [
+        found(Provider::Steam, "1", "Lantern"),
+        found(Provider::Gog, "2", "Orbit"),
+    ];
+    scan(&mut library, "games", &games, true).await;
+    let files = root.join("elsewhere");
+    fs::create_dir_all(&files).unwrap();
+    let file = |name: &str, bytes: &[u8]| {
+        fs::write(files.join(name), bytes).unwrap();
+        Some(files.join(name))
+    };
+    let shown = |provider, id: &str, cover, backdrop| Shown {
+        provider,
+        external_id: id.into(),
+        pictures: Pictures { cover, backdrop },
+    };
+    let first = shown(
+        Provider::Steam,
+        "1",
+        file("cover.png", &png(2, 3)),
+        file("wide.png", &png(9, 3)),
+    );
+    let bad = shown(Provider::Gog, "2", file("text.png", b"no picture"), None);
+    let unknown = shown(Provider::Gog, "3", file("other.png", &png(4, 4)), None);
+    let all = [first.clone(), bad, unknown];
+    library.show_pictures(&all).await.unwrap();
+
+    let page = library.browse(&Filter::default(), None, 10).await.unwrap();
+    let (lantern, orbit) = (&page.cards[0], &page.cards[1]);
+    let cover = lantern.art_id.clone().unwrap();
+    assert_eq!(orbit.art_id, None);
+    let profile = library.first_profile().await.unwrap();
+    let found = library.work(&lantern.id, &profile).await.unwrap().unwrap();
+    assert!(found.1.backdrop_id.is_some_and(|wide| wide != cover));
+    let picture = library.picture(&cover).await.unwrap();
+    assert_eq!(fs::read(picture.file).unwrap(), png(2, 3));
+
+    // The same pictures change nothing, so the TV app has nothing to read again.
+    library.show_pictures(&all[..1]).await.unwrap();
+    let again = library.browse(&Filter::default(), None, 10).await.unwrap();
+    assert_eq!(again.generation, page.generation);
+
+    file("cover.png", &png(3, 4));
+    library.show_pictures(&[first]).await.unwrap();
+    let newer = library.browse(&Filter::default(), None, 10).await.unwrap();
+    assert_ne!(newer.cards[0].art_id, Some(cover));
+    drop(library);
+    fs::remove_dir_all(root).unwrap();
 }

@@ -4,11 +4,13 @@ use std::collections::BTreeSet;
 use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use domain::Provider;
+use domain::{Found, Provider};
 use library::{Library, LibraryError, Outcome};
 use local_games::{Contents, Seen, scan};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
+
+use crate::pictures::PictureFinder;
 
 /// Small enough that a button press never waits long for a scan.
 const AT_ONCE: usize = 100;
@@ -20,6 +22,16 @@ pub struct Root {
     pub name: String,
     pub path: PathBuf,
     pub contents: Contents,
+}
+
+impl Root {
+    /// What the library calls a copy that was found here. Two folders can hold a film with the same path.
+    pub fn external_id(&self, copy: &Found) -> String {
+        match copy.provider {
+            Provider::File => format!("{}/{}", self.name, copy.external_id),
+            _ => copy.external_id.clone(),
+        }
+    }
 }
 
 pub fn read_roots(data: &Path) -> std::io::Result<Vec<Root>> {
@@ -39,31 +51,29 @@ pub fn read_roots(data: &Path) -> std::io::Result<Vec<Root>> {
     }
 }
 
-pub async fn look_for_games(library: &Mutex<Library>, root: Root) -> Result<(), LibraryError> {
-    let Root {
-        name,
-        path,
-        contents,
-    } = root;
-    let mut current = library.lock().await.begin_scan(&name).await?;
+pub async fn look_for_games(
+    library: &Mutex<Library>,
+    root: Root,
+    pictures: &mut PictureFinder,
+) -> Result<(), LibraryError> {
+    let name = &root.name;
+    let mut current = library.lock().await.begin_scan(name).await?;
     // A sleeping drive can take seconds, and nothing waits for it.
+    let (path, contents) = (root.path.clone(), root.contents.clone());
     let seen = tokio::task::spawn_blocking(move || scan(&path, &contents))
         .await
         .map_err(Error::other)?;
-    let Seen::Games {
-        mut found,
-        complete,
-    } = seen
-    else {
-        return library.lock().await.root_gone(&name).await;
+    let Seen::Games { found, complete } = seen else {
+        return library.lock().await.root_gone(name).await;
     };
-    for film in found
-        .iter_mut()
-        .filter(|item| item.provider == Provider::File)
-    {
-        film.external_id = format!("{name}/{}", film.external_id);
-    }
-    for part in found.chunks(AT_ONCE) {
+    let named: Vec<Found> = found
+        .iter()
+        .map(|copy| Found {
+            external_id: root.external_id(copy),
+            ..copy.clone()
+        })
+        .collect();
+    for part in named.chunks(AT_ONCE) {
         if library.lock().await.record(&mut current, part).await? == Outcome::Stale {
             return Ok(());
         }
@@ -71,5 +81,5 @@ pub async fn look_for_games(library: &Mutex<Library>, root: Root) -> Result<(), 
     if complete {
         library.lock().await.finish_scan(current).await?;
     }
-    Ok(())
+    pictures.look(library, &root, found).await
 }

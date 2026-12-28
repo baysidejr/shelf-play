@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
@@ -97,6 +98,14 @@ pub struct Found {
     pub title: String,
     /// Relative to the root, with forward slashes.
     pub relative_path: String,
+}
+
+/// Picture files on this computer that belong to one copy.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Pictures {
+    pub cover: Option<PathBuf>,
+    /// A wide picture without the title in it.
+    pub backdrop: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -931,7 +931,7 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | Ticket | Depends on | Deliverable |
 |---|---|---|
 | MC-25 | MC-24 | Find films in folders the owner approved, and play them in a player of their choice (the Movies half of AC-5). Hide titles that are not wanted on the shelves. |
-| MC-26 | MC-25 | Show the pictures that lie next to films, and the covers that Steam keeps on this computer. |
+| MC-26 | MC-25 | Show the pictures that lie next to films, and the covers that Steam and GOG Galaxy keep on this computer. The library copies them, so they stay when a drive goes away. |
 | MC-27 | MC-24 | Notice drives as they come and go. Register a cartridge, start its game, and hold back one that changed (AC-4, EC-5, EC-7). |
 | MC-28 | MC-25 | Show what is in the disc drive, play it and eject it (the Disc half of AC-5). |
 | MC-29 | MC-28 | Back up a disc through a supported tool, publish it once it is verified, and recover after an interruption (AC-6, EC-6). |

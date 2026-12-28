@@ -4,7 +4,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use domain::{Found, Provider, WorkKind};
-use local_games::{CannotPlay, Contents, Film, Seen, film, gog_task, scan, steam_libraries};
+use local_games::{
+    CannotPlay, Clients, Contents, Film, Seen, film, gog_task, scan, steam_libraries,
+};
 
 struct Folder(PathBuf);
 
@@ -268,4 +270,120 @@ fn films_are_files_and_copies_of_discs() {
     assert_eq!(film(&folder.0, "Night.Train.mp4").unwrap().1, Film::File);
     assert_eq!(film(&folder.0, "DVD"), None);
     assert_eq!(film(&folder.0, "../films"), None);
+}
+
+fn names(folder: &Folder, copy: &Found, contents: &Contents, clients: &Clients) -> [String; 2] {
+    let pictures = clients.pictures(&folder.0, contents, copy);
+    [pictures.cover, pictures.backdrop].map(|file| {
+        let file = file.unwrap_or_default();
+        let file = file.strip_prefix(folder.0.canonicalize().unwrap());
+        file.unwrap_or(Path::new(""))
+            .to_string_lossy()
+            .replace('\\', "/")
+    })
+}
+
+#[test]
+fn stores_keep_pictures_in_their_own_folders() {
+    let folder = Folder::new("store-pictures");
+    let real = folder.0.canonicalize().unwrap();
+    for file in [
+        "steam/appcache/librarycache/10/library_600x900.jpg",
+        "steam/appcache/librarycache/10/library_hero.jpg",
+        "steam/appcache/librarycache/11/aa/library_capsule.jpg",
+        "steam/appcache/librarycache/11/bb/library_hero.jpg",
+        "steam/appcache/librarycache/11/bb/library_hero_blur.jpg",
+        "galaxy/123/gog/77/ab_glx_vertical_cover.webp",
+        "galaxy/123/gog/77/cd_glx_bg_top_padding_7.webp",
+        "galaxy/123/gog/77/ef_glx_square_icon_v2.webp",
+        "galaxy/common/Cookies",
+    ] {
+        folder.write(file, "");
+    }
+    let clients = Clients {
+        steam: vec![real.join("steam")],
+        galaxy: Some(real.join("galaxy")),
+    };
+    let copy = |provider, id: &str| Found {
+        kind: WorkKind::Game,
+        provider,
+        external_id: id.into(),
+        title: "Any".into(),
+        relative_path: "any".into(),
+    };
+    let steam = |id| {
+        names(
+            &folder,
+            &copy(Provider::Steam, id),
+            &Contents::Steam,
+            &clients,
+        )
+    };
+    let cache = "steam/appcache/librarycache";
+    assert_eq!(
+        steam("10"),
+        ["library_600x900", "library_hero"].map(|name| format!("{cache}/10/{name}.jpg"))
+    );
+    assert_eq!(
+        steam("11"),
+        ["aa/library_capsule", "bb/library_hero"].map(|name| format!("{cache}/11/{name}.jpg"))
+    );
+    assert_eq!(steam("12"), ["", ""]);
+    let gog = names(
+        &folder,
+        &copy(Provider::Gog, "77"),
+        &Contents::Gog,
+        &clients,
+    );
+    assert_eq!(
+        gog,
+        ["ab_glx_vertical_cover", "cd_glx_bg_top_padding_7"]
+            .map(|name| format!("galaxy/123/gog/77/{name}.webp"))
+    );
+}
+
+#[test]
+fn films_have_pictures_next_to_them() {
+    let folder = Folder::new("film-pictures");
+    for file in [
+        "Harbor (1999)/harbor.1080p.mkv",
+        "Harbor (1999)/Poster.JPG",
+        "Harbor (1999)/fanart.jpg",
+        "Lantern/BDMV/index.bdmv",
+        "Lantern/folder.png",
+        "Pair/one.mkv",
+        "Pair/one-poster.webp",
+        "Pair/two.mkv",
+        "Pair/poster.jpg",
+        "Loose.mp4",
+        "Loose.jpg",
+        "poster.jpg",
+    ] {
+        folder.write(file, "");
+    }
+    let Seen::Games { found, .. } = scan(&folder.0, &Contents::Movies) else {
+        panic!("the folder is gone");
+    };
+    let pictures: Vec<(String, [String; 2])> = found
+        .iter()
+        .map(|film| {
+            let pictures = names(&folder, film, &Contents::Movies, &Clients::default());
+            (film.title.clone(), pictures)
+        })
+        .collect();
+    let expected = [
+        (
+            "Harbor (1999)",
+            ["Harbor (1999)/Poster.JPG", "Harbor (1999)/fanart.jpg"],
+        ),
+        ("Lantern", ["Lantern/folder.png", ""]),
+        ("Loose", ["Loose.jpg", ""]),
+        // The picture of a folder says nothing about one of its two films.
+        ("one", ["Pair/one-poster.webp", ""]),
+        ("two", ["", ""]),
+    ];
+    assert_eq!(
+        pictures,
+        expected.map(|(title, files)| (title.to_owned(), files.map(str::to_owned)))
+    );
 }
