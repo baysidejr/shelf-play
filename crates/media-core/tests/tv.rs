@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use axum::extract::{Path as UrlPath, Query};
 use axum::http::{HeaderMap, StatusCode, header};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use broker::{Launcher, Started};
 use desktop::{Disc, DiscDrive, Volume};
@@ -21,6 +21,8 @@ use packaging::Kind;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
+
+mod claude;
 
 #[derive(Clone, Default)]
 struct Recorder(Arc<Mutex<Vec<String>>>);
@@ -242,10 +244,7 @@ async fn plays_the_services() -> String {
         }
     };
     let models = async |headers: HeaderMap| {
-        let is_good = headers
-            .get("x-api-key")
-            .is_some_and(|key| key == "claude-key");
-        if is_good {
+        if claude::has_key(&headers) {
             StatusCode::OK
         } else {
             StatusCode::UNAUTHORIZED
@@ -253,7 +252,8 @@ async fn plays_the_services() -> String {
     };
     let router = Router::new()
         .route("/configuration", get(films))
-        .route("/v1/models", get(models));
+        .route("/v1/models", get(models))
+        .route("/v1/messages", post(claude::messages));
     tokio::spawn(async move { axum::serve(listener, router).await });
     address
 }

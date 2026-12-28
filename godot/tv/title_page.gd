@@ -9,6 +9,9 @@ func rows() -> Array[SettingsRow]:
 	if work.is_empty():
 		return result
 	var title: String = _host.library.view.title_of(work)
+	var timeline: SettingsRow = await _host.timelines.row_for_selected()
+	if timeline != null:
+		result.append(timeline)
 	result.append_array(await _host.tags.rows(work))
 	result.append(SettingsRow.new("Hide %s" % title, hide.bind(work, true),
 		"It leaves the shelves, and stays on this computer"))

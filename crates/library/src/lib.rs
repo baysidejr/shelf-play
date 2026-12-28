@@ -150,6 +150,17 @@ impl Library {
         Ok((story.id, revision))
     }
 
+    /// Publishes a history without pictures, by the same rules as a package.
+    pub async fn publish_story(&mut self, story: &Story, expected: Option<u32>) -> Result<u32> {
+        let issues = history_model::problems(&serde_json::to_value(story)?);
+        if !issues.is_empty() {
+            return Err(LibraryError::Invalid(issues));
+        }
+        self.activate(story, &[], expected).await?;
+        let revision = self.active_revision(&story.id).await?;
+        revision.ok_or(LibraryError::NotFound)
+    }
+
     /// Checks the package and stores its pictures. A picture that ends up unused only wastes space.
     fn stage(&self, package: &Path, staging: &Path) -> Result<(Story, Vec<Asset>)> {
         let unpacked = packaging::unpack(Kind::History, package, staging)?;

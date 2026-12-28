@@ -84,6 +84,7 @@ fn workspace_crates_depend_only_on_allowed_crates() {
                 "contracts",
                 "desktop",
                 "domain",
+                "history-model",
                 "installer",
                 "library",
                 "local-games",

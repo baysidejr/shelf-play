@@ -63,6 +63,10 @@ func id_at(row: int) -> String:
 	return _ids[row]
 
 
+func is_game_at(row: int) -> bool:
+	return _movies[row] == 0
+
+
 func title_at(row: int) -> String:
 	return _titles[row]
 

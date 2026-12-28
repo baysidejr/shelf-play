@@ -35,4 +35,5 @@ On December 28, 2026:
 | Try this | Why a person has to |
 |---|---|
 | Follow [Build the Home screen](build-home.md). | It tests whether the editor makes sense to somebody who did not build it. |
+| Write the timeline of one game that you know well, and check a few of its sources. | A stand-in for Claude plays its part in the tests. Only your key shows what the real one writes and costs. |
 | Connect a real AI to Theme Studio and ask it for a theme. | Only scripted clients have designed one. |

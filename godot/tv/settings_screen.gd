@@ -25,6 +25,9 @@ var _pages: Dictionary[String, SettingsPage] = {}
 ## Counts what was asked for, so that a late answer about another page is left out.
 var _asked: int = 0
 var _key_title: String = ""
+## Something to read that stands in for the page until Back.
+var _guest: SettingsPage
+var _guest_title: String = ""
 
 
 func _init(live: LiveHost, style: MediaThemeStyle, first: String = "") -> void:
@@ -36,7 +39,7 @@ func _init(live: LiveHost, style: MediaThemeStyle, first: String = "") -> void:
 		"Look": LookPage.new(live),
 		"Games and films": FoldersPage.new(live),
 		"This title": TitlePage.new(live),
-		"Timelines": TimelinesPage.new(live),
+		"Timelines": live.timelines,
 		"Film player": FilmsPage.new(live),
 		"Online services": ServicesPage.new(live),
 		"Store": StoreRows.new(live),
@@ -74,7 +77,9 @@ func restyle(style: MediaThemeStyle) -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), _style.background)
-	var title: String = _key_title if keys.visible else "Settings"
+	var title: String = _guest_title if _guest != null else "Settings"
+	if keys.visible:
+		title = _key_title
 	_style.text(self, Rect2(EDGE, 56.0, size.x - 2.0 * EDGE, 72.0), title,
 		roundi(48 * _style.text_scale), _style.bold)
 
@@ -91,7 +96,10 @@ func press(input: String) -> void:
 	elif input == "home" or input == "menu" or (input == "back" and tabs.has_focus()):
 		closed.emit()
 	elif list.has_focus():
-		if input in ["back", "left"]:
+		if input in ["back", "left"] and _guest != null:
+			close_guest()
+			await load_page(true)
+		elif input in ["back", "left"]:
 			tabs.grab_focus()
 		else:
 			list.press(input)
@@ -153,10 +161,31 @@ func page() -> String:
 func load_page(from_top: bool = false) -> void:
 	_asked += 1
 	var asked: int = _asked
-	var rows: Array[SettingsRow] = await _pages[page()].rows()
+	var shown: SettingsPage = _guest if _guest != null else _pages[page()]
+	var rows: Array[SettingsRow] = await shown.rows()
 	if asked == _asked and is_inside_tree():
 		list.message = "There is nothing to choose here now."
 		list.fill(rows, from_top)
+
+
+## Shows something in the place of the page, with a title of its own.
+func show_guest(guest: SettingsPage, title: String) -> void:
+	_guest = guest
+	_guest_title = title
+	list.place = 0
+	queue_redraw()
+
+
+func close_guest() -> void:
+	_guest = null
+	list.place = 0
+	queue_redraw()
+
+
+## Reads a page again while somebody looks at it.
+func news_for(name_of: String) -> void:
+	if page() == name_of and _guest == null and not is_busy and host.sheet == null:
+		await load_page()
 
 
 func _turn() -> void:

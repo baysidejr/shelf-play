@@ -34,6 +34,7 @@ var cartridges: CartridgeSheets = CartridgeSheets.new(self)
 var discs: DiscSheets = DiscSheets.new(self)
 var tags: TagSheets = TagSheets.new(self)
 var packages: PackageRows = PackageRows.new(self)
+var timelines: TimelinesPage = TimelinesPage.new(self)
 var store: StoreScreen
 var settings: SettingsScreen
 ## The theme on the screen. Empty for the built-in one.
@@ -118,6 +119,7 @@ func open(data: String) -> void:
 	cartridges.remember()
 	discs.remember()
 	await discs.follow_jobs()
+	await timelines.follow()
 	library.updated.connect(_show_library)
 	client.changed.connect(_on_changed)
 	_view.moved.connect(_on_moved)
@@ -215,6 +217,10 @@ func _on_changed(topics: Array[String]) -> void:
 		await tags.follow()
 	if topics.is_empty() or topics.has("job.changed"):
 		await discs.follow_jobs()
+	if topics.is_empty() or topics.has("timeline.changed"):
+		await timelines.follow()
+		if settings != null:
+			settings.news_for("Timelines")
 	if topics.is_empty() or topics.any(func(topic: String) -> bool: return topic in RELOADS):
 		await library.reload()
 		await cartridges.follow()

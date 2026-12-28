@@ -9,10 +9,12 @@ use broker::{Launcher, Started};
 use contracts::HomeResult;
 use library::{Installed, Library};
 use loopback::Endpoint;
-use media_core::{Drives, Failure, Options, ask_home, endpoint_file, run};
+use media_core::{ClaudeSite, Drives, Failure, Options, ask_home, endpoint_file, run};
 use reqwest::{Client, Method, RequestBuilder, StatusCode};
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
+
+mod claude;
 
 #[derive(Clone, Default)]
 struct Recorder(Arc<Mutex<Vec<String>>>);
@@ -36,6 +38,10 @@ struct Tv {
 impl Tv {
     /// Fills the data folder first, then starts the service on it.
     async fn new(name: &str, fill: impl AsyncFnOnce(&Path)) -> Self {
+        Self::with(name, no_drives(), fill).await
+    }
+
+    async fn with(name: &str, options: Options, fill: impl AsyncFnOnce(&Path)) -> Self {
         let data =
             Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
         fs::create_dir_all(&data).unwrap();
@@ -43,7 +49,7 @@ impl Tv {
         let started = Recorder::default();
         let service = tokio::spawn({
             let (data, started) = (data.clone(), started.clone());
-            async move { run(&data, started, no_drives()).await }
+            async move { run(&data, started, options).await }
         });
         let endpoint = loop {
             if let Ok(endpoint) = Endpoint::read(&endpoint_file(&data)) {
@@ -592,5 +598,117 @@ async fn settings_changes_the_folders_and_keeps_keys_to_itself() {
     assert!(
         text.contains("sound") && !text.contains("very-secret"),
         "{text}"
+    );
+}
+
+/// Waits until none is waiting or being written.
+async fn written(tv: &Tv) -> Value {
+    for _ in 0..500 {
+        let view = tv.get("/timelines").await.1;
+        let all = view["timelines"].as_array().unwrap();
+        let is_busy = |one: &Value| one["state"] == "waiting" || one["state"] == "writing";
+        if !all.iter().any(is_busy) {
+            return view;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the timelines take too long");
+}
+
+#[tokio::test]
+async fn claude_writes_a_draft_and_the_owner_decides() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let post = axum::routing::post(claude::messages);
+    let router = axum::Router::new().route("/v1/messages", post);
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    let options = Options {
+        claude_site: ClaudeSite(address),
+        ..no_drives()
+    };
+    let tv = Tv::with("timelines", options, two_stores).await;
+    let cards = tv.wait_for(4).await;
+    let work = |index: usize| cards[index]["id"].as_str().unwrap();
+    let ask = async |body: Value| answer(tv.request(Method::POST, "/timelines").json(&body)).await;
+
+    let refused = ask(json!({"workId": work(3)})).await;
+    assert_eq!(
+        (refused.0, &refused.1["code"]),
+        (StatusCode::CONFLICT, &json!("NOT_SET_UP"))
+    );
+    write(&tv.data.join("keys.json"), r#"{"anthropic": "wrong"}"#);
+    assert_eq!(ask(json!({"workId": null})).await.0, StatusCode::OK);
+    let view = written(&tv).await;
+    let all = view["timelines"].as_array().unwrap();
+    // The other three would have ended the same way.
+    assert_eq!((all.len(), &view["answers"]), (1, &json!(0)), "{view}");
+    assert!(
+        all[0]["reason"]
+            .as_str()
+            .unwrap()
+            .contains("refuses your key")
+    );
+
+    write(&tv.data.join("keys.json"), r#"{"anthropic": "claude-key"}"#);
+    let steel = work(3);
+    let started = ask(json!({"workId": steel})).await;
+    assert_eq!(started.1["without"], 2, "{}", started.1);
+    assert_eq!(ask(json!({"workId": steel})).await.1["code"], "BUSY");
+    let view = written(&tv).await;
+    let draft = view["timelines"].as_array().unwrap().iter();
+    let draft = draft.clone().find(|one| one["workId"] == steel).unwrap();
+    assert_eq!(
+        (&draft["state"], &draft["events"]),
+        (&json!("draft"), &json!(3)),
+        "{draft}"
+    );
+    // Two parts of 25,000 tokens in, 5,000 out and one search each.
+    assert_eq!((&view["answers"], &view["cents"]), (&json!(1), &json!(42)));
+
+    let path = format!("/timelines/{steel}");
+    let read = tv.get(&path).await.1;
+    assert_eq!(read["view"]["title"], "Steel Sky • How it came to be");
+    assert_eq!(
+        (&read["leftOut"], &read["replaces"]),
+        (&json!(1), &Value::Null)
+    );
+    let history = format!("/works/{steel}/history");
+    assert_eq!(tv.get(&history).await.1, Value::Null, "it is only a draft");
+    let keep = async |body: Value| {
+        let request = tv.request(Method::POST, &format!("{path}/keep"));
+        answer(request.json(&body)).await
+    };
+    assert_eq!(keep(json!({})).await.0, StatusCode::NO_CONTENT);
+    let kept = tv.get(&history).await.1;
+    assert_eq!(
+        (&kept["revision"], &kept["view"]["eventCount"]),
+        (&json!(1), &json!(3))
+    );
+    assert_eq!(tv.get(&path).await.0, StatusCode::NOT_FOUND);
+
+    // A second one replaces the first only when the owner agrees.
+    fs::write(tv.data.join("keys.json"), r#"{"anthropic": "claude-key"}"#).unwrap();
+    ask(json!({"workId": steel})).await;
+    written(&tv).await;
+    assert_eq!(tv.get(&path).await.1["replaces"], 1);
+    assert_eq!(keep(json!({})).await.1["code"], "REVISION_CONFLICT");
+    let gone = answer(tv.request(Method::DELETE, &path)).await;
+    assert_eq!(gone.0, StatusCode::NO_CONTENT);
+
+    // Stopping leaves nothing behind.
+    ask(json!({"workId": null})).await;
+    let stopped = answer(tv.request(Method::DELETE, "/timelines")).await;
+    assert_eq!(stopped.0, StatusCode::NO_CONTENT);
+    let view = written(&tv).await;
+    let states: Vec<_> = view["timelines"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| &one["state"])
+        .collect();
+    assert_eq!(
+        states,
+        [&json!("failed")],
+        "only the note from before: {view}"
     );
 }

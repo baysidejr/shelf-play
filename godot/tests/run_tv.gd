@@ -50,6 +50,7 @@ func _use_the_library() -> void:
 	await _choose_for_this_computer()
 	await _hide_a_title()
 	await _replace_the_history()
+	await _let_claude_write()
 	await _use_a_cartridge()
 	await _play_a_disc()
 	await _use_a_tag()
@@ -256,6 +257,59 @@ func _replace_the_history() -> void:
 	await _until("the new revision is read", func() -> bool:
 		return _live.library.view.revision_of("steel-sky") == 2)
 	_expect(_view.navigator.event == "freeware", "the event stays on the screen")
+
+
+## The stand-in for Claude names one event that no page is behind.
+func _let_claude_write() -> void:
+	var before: Dictionary = _view.navigator.anchor()
+	var works: MediaItems = _live.library.view.items("library.games", "", "")
+	var orbit: String = ""
+	for index: int in works.size():
+		if _live.library.view.title_of(works.key(index)) == "Orbit":
+			orbit = works.key(index)
+	_view.return_to({"route": "details", "role": "play", "workId": orbit})
+	await _choose_in_settings("Write the timeline of Orbit")
+	await _sheet("Claude needs a key")
+	_live.press("ok")
+	await _until("the keyboard is open", func() -> bool: return _live.settings.keys.visible)
+	await process_frame
+	for letter: String in "claude-key":
+		_type(letter)
+	for input: String in ["right", "right", "right", "ok"]:
+		_live.press(input)
+	await _notice("Claude takes your key.")
+	await _sheet("Write a timeline of Orbit?")
+	await _picture("write-a-timeline")
+	_live.press("ok")
+	await _notice("Claude writes about Orbit. This takes a few minutes.")
+	await _open_page("Timelines")
+	await _until("it is being written", func() -> bool: return _row("Orbit") != null)
+	await _picture("timeline-writing")
+	await _notice("The timeline of Orbit is ready to read in Settings.")
+	await _until("the page shows it", func() -> bool: return _row("Read the timeline of Orbit") != null)
+	await _picture("timelines")
+	await _choose_in_settings("Read the timeline of Orbit")
+	await _until("the draft is open", func() -> bool: return _row("Keep this timeline") != null)
+	await _until("it can be used", func() -> bool: return not _live.settings.is_busy)
+	_expect(_live.settings.list.rows.size() == 5, "two choices and three events")
+	await _picture("timeline-draft")
+	for input: String in ["down", "down", "ok"]:
+		_live.press(input)
+	await _sheet("An idea on a napkin")
+	await _picture("timeline-event")
+	_live.press("ok")
+	await _sheet("The first room works")
+	_live.press("down")
+	_live.press("ok")
+	await _no_sheet()
+	await _until("it can be used again", func() -> bool: return not _live.settings.is_busy)
+	for input: String in ["up", "up", "ok"]:
+		_live.press(input)
+	await _notice("Orbit has its timeline now.")
+	await _until("the game has it", func() -> bool:
+		return _live.library.view.revision_of(orbit) == 1)
+	await _leave_settings()
+	_view.return_to(before)
 
 
 ## A drive is only looked at. It takes the owner to make it a cartridge, and a press to start its game.
