@@ -1,16 +1,20 @@
 class_name StoreKeys
 extends StorePart
-## A keyboard for the name of a game. A real keyboard works too.
+## A keyboard for a text, such as the name of a game. A real keyboard works too.
 
 signal entered(text: String)
 
-const ROWS: Array[String] = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm:-&"]
-const LAST: Array[String] = ["Space", "Delete", "Clear", "Search"]
 const KEY: Vector2 = Vector2(112.0, 84.0)
 const GAP: float = 12.0
 const LINE: float = 96.0
-const MOST: int = 60
+## The end of a long text is what somebody types.
+const FITTING: int = 44
 
+var rows: Array[String] = ["1234567890", "qwertyuiop", "asdfghjkl'", "zxcvbnm:-&"]
+## The keys below those. The last one is done with the text.
+var last: Array[String] = ["Space", "Delete", "Clear", "Search"]
+var placeholder: String = "Name of a game"
+var most: int = 60
 var text: String = ""
 var row: int = 1
 var column: int = 0
@@ -23,7 +27,7 @@ func press(input: String) -> bool:
 		"up", "down":
 			if input == "up" and row == 0:
 				return false
-			var next: int = clampi(row + (1 if input == "down" else -1), 0, ROWS.size())
+			var next: int = clampi(row + (1 if input == "down" else -1), 0, rows.size())
 			# The keys of the last row are wider.
 			column = floori((column + 0.5) * _count(next) / _count(row))
 			row = next
@@ -46,7 +50,7 @@ func type(event: InputEventKey) -> bool:
 	elif event.keycode in [KEY_ENTER, KEY_KP_ENTER] and event.unicode == 0 and not text.is_empty():
 		return false
 	elif event.unicode >= 32 and event.unicode != 127:
-		text = (text + String.chr(event.unicode)).left(MOST)
+		text = (text + String.chr(event.unicode)).left(most)
 	else:
 		return false
 	refresh()
@@ -54,17 +58,21 @@ func type(event: InputEventKey) -> bool:
 
 
 func spoken_name() -> String:
-	var key: String = LAST[column] if row == ROWS.size() else ROWS[row][column]
+	var key: String = last[column] if row == rows.size() else rows[row][column]
 	return "%s. %s" % [key, text] if not text.is_empty() else key
 
 
 func _use() -> void:
-	if row < ROWS.size():
-		text = (text + ROWS[row][column]).left(MOST)
+	if row < rows.size():
+		text = (text + rows[row][column]).left(most)
 		return
-	match LAST[column]:
+	_use_last(last[column])
+
+
+func _use_last(key: String) -> void:
+	match key:
 		"Space":
-			text = (text + " ").left(MOST)
+			text = (text + " ").left(most)
 		"Delete":
 			text = text.left(-1)
 		"Clear":
@@ -74,8 +82,8 @@ func _use() -> void:
 				entered.emit(text.strip_edges())
 
 
-static func _count(of_row: int) -> int:
-	return LAST.size() if of_row == ROWS.size() else ROWS[of_row].length()
+func _count(of_row: int) -> int:
+	return last.size() if of_row == rows.size() else rows[of_row].length()
 
 
 func _draw() -> void:
@@ -83,21 +91,21 @@ func _draw() -> void:
 	var left: float = (size.x - width) / 2.0
 	var field: Rect2 = Rect2(left, 0.0, width, LINE)
 	style.surface(self, field, style.card, style.corner)
-	var shown: String = text if not text.is_empty() else "Name of a game"
+	var shown: String = text.right(FITTING) if not text.is_empty() else placeholder
 	style.text(self, field.grow_individual(-28.0, 0.0, -28.0, 0.0), shown + ("|" if text else ""),
 		font_size(40), style.bold, style.TEXT if text else style.MUTED_TEXT,
 		HORIZONTAL_ALIGNMENT_LEFT, true)
-	for line: int in ROWS.size() + 1:
+	for line: int in rows.size() + 1:
 		var count: int = _count(line)
 		var key: Vector2 = Vector2((width - (count - 1) * GAP) / count, KEY.y)
 		for index: int in count:
 			var rect: Rect2 = Rect2(Vector2(left + index * (key.x + GAP),
 				LINE + 32.0 + line * (key.y + GAP)), key)
-			var is_last: bool = line == ROWS.size()
-			var is_search: bool = is_last and LAST[index] == "Search"
+			var is_last: bool = line == rows.size()
+			var is_done: bool = is_last and index == last.size() - 1
 			style.surface(self, rect,
-				MediaThemeStyle.readable(style.accent) if is_search else style.card, style.corner)
-			style.text(self, rect, LAST[index] if is_last else ROWS[line][index], font_size(34),
+				MediaThemeStyle.readable(style.accent) if is_done else style.card, style.corner)
+			style.text(self, rect, last[index] if is_last else rows[line][index], font_size(34),
 				style.bold, style.TEXT, HORIZONTAL_ALIGNMENT_CENTER, true)
 			if has_focus() and line == row and index == column:
 				style.ring(self, rect, style.corner)

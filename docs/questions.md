@@ -25,7 +25,7 @@ On December 28, 2026:
 | Make a cartridge of a real SSD, play from it, unplug it from the TV app and connect it to another port. | Only a real drive shows whether Windows lets go of it, and under which letter it comes back. |
 | Put a DVD and a Blu-ray in the drive. Play, save and eject each one, and take one out while it is being saved. | The tests use folders in place of discs, and a stand-in for MakeMKV. |
 | Choose PowerDVD in Settings. Play a film, a disc and a folder with a copy of a whole disc. | PowerDVD 24 opened a film file, and nobody has tried a disc yet. |
-| Choose **Open Media Center when this computer starts** in Settings, and restart the PC. | The tests can't restart a computer. |
+| Turn on **Open when this computer starts** in Settings, under **This computer**, and restart the PC. | The tests can't restart a computer. |
 | Pair a tag with a film, then start it with the TV app closed. Tap another case while it plays. | No reader was here. **Try the remote and the reader** shows what it sends. Please note the reader's name, and whether Zaparoo says when a tag is taken away. |
 | Open Store, choose a game that you want and add it to a cart. Sign in and buy it with the controller, once at GOG and once at Steam. | Only you can sign in and pay. The tests stop at a stand-in for the pay button. |
 | Run `media-center-measure` and keep the `measurements.md` that it writes. | The targets are for that PC and that TV. [Measurements](measurements.md) says what is still unknown. |

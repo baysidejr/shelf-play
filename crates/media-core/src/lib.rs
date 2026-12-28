@@ -15,6 +15,7 @@ use cartridges::Cartridges;
 use covers::Covers;
 use discs::Discs;
 use home::Home;
+use keys::Keys;
 use library::{Library, LibraryError};
 use local_games::Clients;
 use log::Log;
@@ -93,6 +94,16 @@ pub fn is_running(data: &Path) -> std::io::Result<bool> {
     }
 }
 
+/// Where Claude answers. Tests have a stand-in.
+#[derive(Clone, Debug)]
+pub struct ClaudeSite(pub String);
+
+impl Default for ClaudeSite {
+    fn default() -> Self {
+        Self("https://api.anthropic.com".into())
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Options {
     pub drives: Drives,
@@ -103,6 +114,7 @@ pub struct Options {
     /// Where covers of films come from, once the owner has a key.
     pub film_site: FilmSite,
     pub store_sites: StoreSites,
+    pub claude_site: ClaudeSite,
     /// The program that shows the stores' own pages, with its first arguments, instead of the usual one.
     pub store_window: Option<Vec<OsString>>,
 }
@@ -142,6 +154,8 @@ pub async fn run(
     ));
     // Before the first look for films, which would find a copy that was just put in its place.
     backups.recover().await?;
+    let keys = Keys::new(data, &options.film_site.api, &options.claude_site.0);
+    let look_now = Arc::new(Notify::new());
     let covers = Arc::new(Covers::new(data, options.film_site));
     let stores = Arc::new(Stores::new(
         data,
@@ -159,6 +173,8 @@ pub async fn run(
         discs: discs.clone(),
         backups,
         covers: covers.clone(),
+        keys,
+        look_now: look_now.clone(),
         stores,
         endpoint,
         data: data.into(),
@@ -179,7 +195,7 @@ pub async fn run(
     };
     tokio::select! {
         result = axum::serve(listener, router) => result?,
-        result = keep_up(data, &library, &covers, &log) => result?,
+        result = keep_up(data, &library, &covers, &look_now, &log) => result?,
         result = cartridges.watch(&library) => result?,
         result = discs.watch(&library) => result?,
         // Leaves a moment for the reply, and for the TV app to close.
@@ -198,6 +214,7 @@ async fn keep_up(
     data: &Path,
     library: &Mutex<Library>,
     covers: &Covers,
+    look_now: &Notify,
     log: &Log,
 ) -> Result<(), LibraryError> {
     let mut pictures = PictureFinder::new(Clients::usual());
@@ -206,6 +223,10 @@ async fn keep_up(
         match read_roots(data) {
             Ok(roots) => {
                 for root in roots {
+                    // Settings can have taken it off the list meanwhile.
+                    if !read_roots(data).is_ok_and(|now| now.contains(&root)) {
+                        continue;
+                    }
                     look_for_games(library, root, &mut pictures).await?;
                 }
                 log.note("looked for games and films");
@@ -216,7 +237,14 @@ async fn keep_up(
         library.lock().await.forget_old_events().await?;
         // A large library needs more than one turn for its first covers.
         let missing = pictures.missing();
-        let _ = timeout_at(next, covers.look(library, &missing, log)).await;
-        sleep_until(next).await;
+        let covers_then_rest = async {
+            let _ = timeout_at(next, covers.look(library, &missing, log)).await;
+            sleep_until(next).await;
+        };
+        tokio::select! {
+            () = covers_then_rest => {}
+            // Settings changed the folders or a key.
+            () = look_now.notified() => {}
+        }
     }
 }

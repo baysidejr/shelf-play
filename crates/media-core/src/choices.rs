@@ -20,6 +20,10 @@ struct Kept {
     player: Option<FilmPlayer>,
     #[serde(default)]
     store_country: Option<String>,
+    #[serde(default)]
+    large_text: bool,
+    #[serde(default)]
+    reduced_motion: bool,
 }
 
 fn kept(data: &Path) -> Result<Kept> {
@@ -60,10 +64,13 @@ pub fn view(data: &Path) -> Result<ChoicesView> {
         Some(installation) => Some(installation.opens_tv()?),
         None => None,
     };
+    let kept = kept(data)?;
     Ok(ChoicesView {
         opens_at_sign_in,
         player: film_player(data)?,
         players,
+        large_text: kept.large_text,
+        reduced_motion: kept.reduced_motion,
     })
 }
 
@@ -85,6 +92,12 @@ pub fn choose(data: &Path, wanted: &Choose) -> Result<()> {
             store_country: Some(country.code.into()),
             ..kept(data)?
         };
+        keep(data, &kept)?;
+    }
+    if wanted.large_text.is_some() || wanted.reduced_motion.is_some() {
+        let mut kept = kept(data)?;
+        kept.large_text = wanted.large_text.unwrap_or(kept.large_text);
+        kept.reduced_motion = wanted.reduced_motion.unwrap_or(kept.reduced_motion);
         keep(data, &kept)?;
     }
     if let Some(opens) = wanted.opens_at_sign_in {
@@ -251,9 +264,8 @@ mod tests {
         assert_eq!(film_player(&data).unwrap(), FilmPlayer::System);
         let choose = |player| {
             let wanted = Choose {
-                opens_at_sign_in: None,
                 player: Some(player),
-                store_country: None,
+                ..Choose::default()
             };
             super::choose(&data, &wanted)
         };
@@ -267,9 +279,8 @@ mod tests {
         assert!(view(&data).unwrap().players.contains(&FilmPlayer::Own));
         let country = |code: &str| {
             let wanted = Choose {
-                opens_at_sign_in: None,
-                player: None,
                 store_country: Some(code.into()),
+                ..Choose::default()
             };
             super::choose(&data, &wanted)
         };
@@ -279,6 +290,14 @@ mod tests {
         choose(FilmPlayer::Own).unwrap();
         assert_eq!(store_country(&data).unwrap().unwrap().code, "CA");
         assert_eq!(film_player(&data).unwrap(), FilmPlayer::Own);
+        let larger = Choose {
+            large_text: Some(true),
+            ..Choose::default()
+        };
+        super::choose(&data, &larger).unwrap();
+        let now = view(&data).unwrap();
+        assert!(now.large_text && !now.reduced_motion);
+        assert_eq!(now.player, FilmPlayer::Own);
         assert_eq!(fs::read(data.join("player.json")).unwrap(), b"{}");
         fs::remove_dir_all(data).unwrap();
     }
