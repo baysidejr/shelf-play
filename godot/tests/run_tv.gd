@@ -42,6 +42,7 @@ func _initialize() -> void:
 
 
 func _use_the_library() -> void:
+	await _listen()
 	await _choose_a_copy()
 	await _read_an_event()
 	await _start_from_the_event()
@@ -56,6 +57,48 @@ func _use_the_library() -> void:
 	await _use_a_tag()
 	await _leave_and_stay()
 	await _come_home()
+
+
+## Every key makes the sound of what it did, and the owner's own files go first.
+func _listen() -> void:
+	var sounds: ThemeSounds = _live.sounds
+	var heard: Array[String] = []
+	var note: Callable = func(sound: String) -> void: heard.append(sound)
+	sounds.played.connect(note)
+	for key: Key in [KEY_RIGHT, KEY_LEFT, KEY_M]:
+		await _press_key(key)
+	await _until("Settings is ready", func() -> bool:
+		return _live.settings != null and not _live.settings.is_busy)
+	for key: Key in [KEY_DOWN, KEY_UP, KEY_UP, KEY_ESCAPE]:
+		await _press_key(key)
+	_expect(heard == ["move", "move", "ok", "move", "move", "stop", "back"], "the keys sound: %s" % [heard])
+	_expect(_live.settings == null, "Back closes Settings")
+	sounds.played.disconnect(note)
+
+	var own: String = _live.client.data.path_join("sounds/stadia")
+	DirAccess.make_dir_recursive_absolute(own)
+	var usual: AudioStream = sounds.stream_of("intro")
+	_expect(usual != null and sounds.stream_of("play") != null, "the theme has sounds")
+	var ours: PackedByteArray = FileAccess.get_file_as_bytes("res://addons/media_ui/sounds/wood/ok.ogg")
+	var file: FileAccess = FileAccess.open(own.path_join("intro.ogg"), FileAccess.WRITE)
+	file.store_buffer(ours)
+	file.close()
+	file = FileAccess.open(own.path_join("play.mp3"), FileAccess.WRITE)
+	file.store_string("This is not a sound.")
+	file.close()
+	sounds.use("glow", own)
+	_expect(sounds.stream_of("intro").get_length() < usual.get_length(), "the owner's file goes first")
+	_expect(sounds.stream_of("play") != null, "a broken file leaves the usual sound")
+
+
+func _press_key(key: Key) -> void:
+	for is_down: bool in [true, false]:
+		var event: InputEventKey = InputEventKey.new()
+		event.keycode = key
+		event.pressed = is_down
+		Input.parse_input_event(event)
+		await process_frame
+	await process_frame
 
 
 func _choose_a_copy() -> void:

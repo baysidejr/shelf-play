@@ -149,6 +149,14 @@ const DATA: Dictionary = {
 			"nunito-sans",
 			"figtree"
 		],
+		"sounds": [
+			"none",
+			"glow",
+			"deep",
+			"snap",
+			"pulse",
+			"wood"
+		],
 		"textTone": [
 			"light",
 			"dark"
@@ -287,6 +295,12 @@ const DATA: Dictionary = {
 				"of": "font",
 				"default": "open-sans",
 				"doc": "Typeface of every text."
+			},
+			"sounds": {
+				"type": "enum",
+				"of": "sounds",
+				"default": "glow",
+				"doc": "The set of sounds for starting, moving, OK, Back and Play. The owner can turn them off."
 			},
 			"textTone": {
 				"type": "enum",

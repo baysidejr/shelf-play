@@ -351,6 +351,33 @@ impl Font {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Sounds {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "glow")]
+    Glow,
+    #[serde(rename = "deep")]
+    Deep,
+    #[serde(rename = "snap")]
+    Snap,
+    #[serde(rename = "pulse")]
+    Pulse,
+    #[serde(rename = "wood")]
+    Wood,
+}
+
+impl Sounds {
+    pub const ALL: &[Self] = &[
+        Self::None,
+        Self::Glow,
+        Self::Deep,
+        Self::Snap,
+        Self::Pulse,
+        Self::Wood,
+    ];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TextTone {
     #[serde(rename = "light")]
     Light,
@@ -530,6 +557,9 @@ pub struct Style {
     /// Typeface of every text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font: Option<Font>,
+    /// The set of sounds for starting, moving, OK, Back and Play. The owner can turn them off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sounds: Option<Sounds>,
     /// Light text for dark pages, or dark text for light pages. Text over pictures and on the accent color stays light.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_tone: Option<TextTone>,

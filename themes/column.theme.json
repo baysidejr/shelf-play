@@ -12,7 +12,8 @@
     "accent": "#E53935",
     "focus": "#FFFFFF",
     "focusWidth": 4,
-    "corner": 8
+    "corner": 8,
+    "sounds": "wood"
   },
   "motion": {
     "liftPx": 0,

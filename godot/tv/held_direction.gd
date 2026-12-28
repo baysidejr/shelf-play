@@ -24,7 +24,7 @@ func _process(delta: float) -> void:
 		if _left <= 0.0:
 			_left = NEXT_SECONDS
 			_host.wake()
-			_host.press(now)
+			_host.repeat(now)
 
 
 static func _direction() -> String:

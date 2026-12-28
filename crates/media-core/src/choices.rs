@@ -6,7 +6,7 @@ use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use contracts::{ChoicesView, Choose, FilmPlayer};
+use contracts::{ChoicesView, Choose, FilmPlayer, Sounds};
 use serde::{Deserialize, Serialize};
 
 use crate::stores::{Country, country};
@@ -24,6 +24,8 @@ struct Kept {
     large_text: bool,
     #[serde(default)]
     reduced_motion: bool,
+    #[serde(default)]
+    sounds: Sounds,
 }
 
 fn kept(data: &Path) -> Result<Kept> {
@@ -71,6 +73,7 @@ pub fn view(data: &Path) -> Result<ChoicesView> {
         players,
         large_text: kept.large_text,
         reduced_motion: kept.reduced_motion,
+        sounds: kept.sounds,
     })
 }
 
@@ -94,10 +97,11 @@ pub fn choose(data: &Path, wanted: &Choose) -> Result<()> {
         };
         keep(data, &kept)?;
     }
-    if wanted.large_text.is_some() || wanted.reduced_motion.is_some() {
+    if wanted.large_text.is_some() || wanted.reduced_motion.is_some() || wanted.sounds.is_some() {
         let mut kept = kept(data)?;
         kept.large_text = wanted.large_text.unwrap_or(kept.large_text);
         kept.reduced_motion = wanted.reduced_motion.unwrap_or(kept.reduced_motion);
+        kept.sounds = wanted.sounds.unwrap_or(kept.sounds);
         keep(data, &kept)?;
     }
     if let Some(opens) = wanted.opens_at_sign_in {
@@ -297,6 +301,14 @@ mod tests {
         super::choose(&data, &larger).unwrap();
         let now = view(&data).unwrap();
         assert!(now.large_text && !now.reduced_motion);
+        assert_eq!(now.sounds, Sounds::Normal);
+        let silent = Choose {
+            sounds: Some(Sounds::Off),
+            ..Choose::default()
+        };
+        super::choose(&data, &silent).unwrap();
+        let now = view(&data).unwrap();
+        assert!(now.sounds == Sounds::Off && now.large_text);
         assert_eq!(now.player, FilmPlayer::Own);
         assert_eq!(fs::read(data.join("player.json")).unwrap(), b"{}");
         fs::remove_dir_all(data).unwrap();
