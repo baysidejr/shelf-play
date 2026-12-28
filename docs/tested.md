@@ -26,6 +26,7 @@ so that nobody takes a stand-in for the real thing.
 | Games, Steam and GOG Galaxy | Sample programs. The pictures and lists of installed games were compared with the real folders on your PC. |
 | Film player, and PowerDVD | A sample program |
 | The Movie Database | A small server that answers as its documentation describes |
+| GOG and Steam as stores | Small servers with made-up games, and a page with a cart, a list and a payment field on another site. The real lists, prices and guest carts were tried by hand in a browser on December 28. Nothing was bought and nobody signed in. |
 | An AI that designs a theme | Scripted clients |
 
 What is left for a person is in [Questions](questions.md).
@@ -50,7 +51,9 @@ above. Paths are below `crates`, and names ending in `.gd` are in `godot/tests`.
 | AC-14, AC-15, AC-17 | `studio-core/tests/authoring.rs` |
 | AC-18 | `run_views.gd`, for pictures that arrive late or in another order |
 | AC-19, AC-20, AC-23 | `library/tests/histories.rs`, `run_stories.gd`, `run_views.gd` |
-| AC-21 | `history-model/src/lib.rs` for dates, `run_routes.gd` for reading every event. The TV app has no code that opens a video, a browser or a connection to another computer. |
+| AC-21 | `history-model/src/lib.rs` for dates, `run_routes.gd` for reading every event. Reading needs nothing from outside this computer. |
 | AC-24, AC-25, AC-27 | `library/tests/shelves.rs`, `media-core/tests/service.rs`, `media-core/src/capabilities.rs` |
 | AC-26 | `library/src/upgrade.rs`, `setup/tests/upgrade.rs` |
+| AC-30 | `media-core/src/stores/tests.rs`, `run_tv.gd` |
+| AC-31 | `store-window/tests/window.rs`, on Linux |
 | AC-28, AC-29 | Not met yet. [Measurements](measurements.md) has the first numbers, from a computer that can't show whether the targets are met. |

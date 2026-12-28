@@ -249,12 +249,12 @@
         "home/nav home",
         "home/nav games",
         "home/nav movies",
-        "home/nav disc",
-        "home/nav disc"
+        "home/nav store",
+        "home/nav store"
       ],
       "requests": [
         {
-          "action": "open_disc"
+          "action": "open_store"
         }
       ]
     },
