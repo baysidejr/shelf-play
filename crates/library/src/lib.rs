@@ -13,10 +13,10 @@ use contracts::{HistoryView, Place};
 use domain::{Evidence, Id, Story};
 use packaging::{Kind, PackageError};
 use serde_json::{Value, json};
-use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteJournalMode};
-use sqlx::{ConnectOptions, Connection, Row};
+use sqlx::sqlite::SqliteConnection;
+use sqlx::{Connection, Row};
 
-const SCHEMA_VERSION: i64 = 1;
+mod upgrade;
 
 #[derive(Debug, thiserror::Error)]
 pub enum LibraryError {
@@ -36,6 +36,14 @@ pub enum LibraryError {
     NotFound,
     #[error("a newer version of the app made this library")]
     Newer,
+    #[error("the library could not be upgraded and is unchanged: {cause}")]
+    Upgrade {
+        /// A checked copy from just before the upgrade.
+        backup: PathBuf,
+        cause: Box<LibraryError>,
+    },
+    #[error("the library is damaged: {0}")]
+    Damaged(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]
@@ -60,31 +68,25 @@ pub struct Library {
 }
 
 impl Library {
-    /// Opens or creates the library in `root`.
+    /// Opens or creates the library in `root`, and upgrades one that an older app made.
     pub async fn open(root: &Path) -> Result<Self> {
-        fs::create_dir_all(root.join("assets"))?;
-        let mut db = SqliteConnectOptions::new()
-            .filename(root.join("library.db"))
-            .create_if_missing(true)
-            .journal_mode(SqliteJournalMode::Wal)
-            .foreign_keys(true)
-            .connect()
-            .await?;
-        let version: i64 = sqlx::query_scalar("PRAGMA user_version")
-            .fetch_one(&mut db)
-            .await?;
-        match version {
-            0 => {
-                let schema = include_str!("../../../schemas/library.sql");
-                sqlx::raw_sql(schema).execute(&mut db).await?;
-            }
-            SCHEMA_VERSION => {}
-            _ => return Err(LibraryError::Newer),
-        }
         Ok(Self {
             root: root.to_owned(),
-            db,
+            db: upgrade::open(root).await?,
         })
+    }
+
+    /// Replaces the library in `root` with a backup and opens it. Nothing else may have it open.
+    pub async fn restore(root: &Path, backup: &Path) -> Result<Self> {
+        upgrade::restore(root, backup).await?;
+        Self::open(root).await
+    }
+
+    /// Changes with every restore. Whoever remembers another epoch has to read everything again.
+    pub async fn epoch(&mut self) -> Result<String> {
+        Ok(sqlx::query_scalar("SELECT epoch FROM library_state")
+            .fetch_one(&mut self.db)
+            .await?)
     }
 
     /// For the parts of the app that fill in games, profiles and copies.
