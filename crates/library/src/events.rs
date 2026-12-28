@@ -6,11 +6,12 @@ use std::path::PathBuf;
 use contracts::{Change, Changes, Profile, Snapshot};
 use domain::Id;
 use serde::Deserialize;
+use serde_json::json;
 use sqlx::sqlite::SqliteConnection;
 use sqlx::{Connection, Row};
 use tokio::sync::watch;
 
-use crate::{Library, LibraryError, Result, now, stored_id};
+use crate::{Library, LibraryError, Result, announce, now, stored_id};
 
 const KEPT: i64 = 10_000;
 const KEPT_MS: i64 = 24 * 60 * 60 * 1000;
@@ -63,6 +64,15 @@ impl Library {
         let state = sqlx::query("SELECT epoch, generation FROM library_state")
             .fetch_one(&mut *tx)
             .await?;
+        let anchor: Option<String> = sqlx::query_scalar(
+            "SELECT return_anchor_json FROM launch_intents
+             WHERE profile_id = ? AND state IN ('handed_off', 'running')
+             ORDER BY created_ms DESC LIMIT 1",
+        )
+        .bind(profile.as_str())
+        .fetch_optional(&mut *tx)
+        .await?
+        .flatten();
         Ok(Snapshot {
             profile: Profile {
                 id: profile.clone(),
@@ -71,6 +81,7 @@ impl Library {
             epoch: state.try_get(0)?,
             generation: state.try_get::<i64, _>(1)?.to_string(),
             seq: newest(&mut tx).await?.to_string(),
+            return_to: anchor.as_deref().map(serde_json::from_str).transpose()?,
         })
     }
 
@@ -119,6 +130,15 @@ impl Library {
             seq: last.to_string(),
             events,
         })
+    }
+
+    /// Asks the TV app to come to the front. Returns the number of that event.
+    pub async fn ask_home(&mut self) -> Result<i64> {
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
+        announce(&mut tx, "home.asked", None, &json!({})).await?;
+        let seq = newest(&mut tx).await?;
+        tx.commit().await?;
+        Ok(seq)
     }
 
     /// Drops events that are older than a day or beyond the newest 10,000.

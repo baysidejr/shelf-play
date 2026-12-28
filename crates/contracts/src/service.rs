@@ -1,10 +1,27 @@
 use domain::Id;
 use serde::{Deserialize, Serialize};
 
-use crate::{Choice, HistoryView, LaunchReceipt, WorkCard, WorkDetail};
+use crate::{Anchor, Choice, HistoryView, LaunchReceipt, WorkCard, WorkDetail};
 
 /// Clients and the service have to agree on this number.
 pub const API_VERSION: u32 = 1;
+
+/// Shows that a program may read the endpoint file.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hello {
+    pub secret: String,
+    pub version: u32,
+}
+
+/// What the Home command did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HomeResult {
+    /// The open TV app was asked to come to the front.
+    Shown,
+    Started,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -21,6 +38,9 @@ pub struct Snapshot {
     pub epoch: String,
     pub generation: String,
     pub seq: String,
+    /// Where the game that is being played was started from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_to: Option<Anchor>,
 }
 
 /// Says what to read again.

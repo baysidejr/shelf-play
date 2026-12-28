@@ -33,8 +33,10 @@ func _initialize() -> void:
 	await _read_an_event()
 	await _start_from_the_event()
 	await _change_the_theme()
+	await _look_at_what_works()
 	await _replace_the_history()
 	await _leave_and_stay()
+	await _come_home()
 	await _live.client.close()
 	if _failures == 0:
 		print("All TV checks passed")
@@ -111,6 +113,18 @@ func _change_the_theme() -> void:
 		return looks["appearance"]["themeId"] == "column")
 
 
+func _look_at_what_works() -> void:
+	await _open_settings()
+	_live.press("up")
+	for press: int in _live.sheet.rows.find("What works on this computer"):
+		_live.press("down")
+	_live.press("ok")
+	await _sheet("What works on this computer")
+	await _picture("what-works")
+	_live.press("ok")
+	await _no_sheet()
+
+
 func _replace_the_history() -> void:
 	await _open_settings()
 	_live.press("down")
@@ -132,6 +146,18 @@ func _leave_and_stay() -> void:
 	await _sheet("Leave Media Center?")
 	_live.press("ok")
 	await _no_sheet()
+
+
+## AC-7: the Home command finds this app, which knows how to be started again.
+func _come_home() -> void:
+	_notices.clear()
+	var program: String = StudioClient.find_program("media-core")
+	_expect(OS.create_process(program, ["--data", _live.client.data, "--home"]) > 0, program)
+	await _notice("Welcome back")
+	var file: String = FileAccess.get_file_as_string(_live.client.data.path_join("tv.json"))
+	var app: Dictionary = JSON.parse_string(file)
+	_expect(app["program"] == OS.get_executable_path(), "the app says where it is")
+	_expect(app["arguments"][-1] == "--data=" + _live.client.data, "and what it shows")
 
 
 func _open_settings() -> void:

@@ -6,9 +6,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use broker::{Launcher, Started};
+use contracts::HomeResult;
 use library::{Installed, Library};
 use loopback::Endpoint;
-use media_core::{Failure, endpoint_file, run};
+use media_core::{Failure, ask_home, endpoint_file, run};
 use reqwest::{Client, Method, RequestBuilder, StatusCode};
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
@@ -42,7 +43,7 @@ impl Tv {
         let started = Recorder::default();
         let service = tokio::spawn({
             let (data, started) = (data.clone(), started.clone());
-            async move { run(&data, started).await }
+            async move { run(&data, started, false).await }
         });
         let endpoint = loop {
             if let Ok(endpoint) = Endpoint::read(&endpoint_file(&data)) {
@@ -196,6 +197,8 @@ async fn games_from_both_stores_reach_the_tv_and_start() {
     assert_eq!(tv.play("a", &steel).await.1, receipt);
     let path = format!("/launches/{}", receipt["id"].as_str().unwrap());
     assert_eq!(tv.get(&path).await.1["returnTo"], steel["returnTo"]);
+    // A TV app that opens now comes back to the same place.
+    assert_eq!(tv.get("/bootstrap").await.1["returnTo"], steel["returnTo"]);
     assert_eq!(*tv.started.0.lock().unwrap(), ["21"]);
     assert_eq!(tv.get("/recent").await.1[0]["title"], "Steel Sky");
     let (status, problem) = tv.play("a", &json!({"workId": cards[2]["id"]})).await;
@@ -326,7 +329,10 @@ async fn strangers_and_a_second_service_are_turned_away() {
         .json(&json!({"workId": "a"}));
     assert_eq!(answer(unnamed).await.0, StatusCode::BAD_REQUEST);
 
-    assert!(matches!(run(&tv.data, Recorder::default()).await, Ok(None)));
+    assert!(matches!(
+        run(&tv.data, Recorder::default(), false).await,
+        Ok(None)
+    ));
     assert_eq!(
         answer(tv.request(Method::DELETE, "/session")).await.0,
         StatusCode::NO_CONTENT
@@ -422,4 +428,98 @@ async fn themes_come_from_the_inbox_and_a_broken_one_gives_way() {
         looks,
         json!({"appearance": startup, "installed": ["column"]})
     );
+}
+
+/// AC-27: what does not work says so, and the shelves are read all the same.
+#[tokio::test]
+async fn the_service_reports_what_works_here() {
+    let tv = Tv::new("capabilities", async |data| {
+        let roots = json!([{"name": "gone", "path": data.join("gone"), "contents": "steam"}]);
+        fs::write(data.join("roots.json"), roots.to_string()).unwrap();
+    })
+    .await;
+    let (status, report) = tv.get("/capabilities").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(report["system"], std::env::consts::OS);
+    let all = report["capabilities"].as_array().unwrap();
+    let status = |id: &str| &all.iter().find(|one| one["id"] == id).unwrap()["status"];
+    assert_eq!(status("library.browse"), "available");
+    assert_eq!(status("play.steam"), "unavailable");
+    assert_eq!(status("find.gog"), "needs_setup");
+    assert_eq!(tv.get("/library").await.0, StatusCode::OK);
+}
+
+/// The first half of AC-7. This test program stands in for the TV app: it notes that it was started
+/// and stays open for as long as the file `open` is there.
+#[tokio::test]
+async fn the_home_command_shows_exactly_one_tv_app() {
+    let tv = Tv::new("home", async |_| {}).await;
+    let refused = tv.request(Method::POST, "/home");
+    let hello = json!({"secret": "wrong", "version": 1});
+    assert_eq!(
+        answer(refused.json(&hello)).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let problem = ask_home(&tv.data).await.unwrap_err();
+    assert!(problem.to_string().contains("by hand"), "{problem}");
+
+    let program = std::env::current_exe().unwrap();
+    let app = json!({"program": program, "arguments":
+        ["--ignored", "--exact", "stands_in_for_the_tv_app", "--skip", tv.data]});
+    fs::write(tv.data.join("tv.json"), app.to_string()).unwrap();
+    fs::write(tv.data.join("open"), "").unwrap();
+    let starts = || {
+        fs::read_to_string(tv.data.join("starts"))
+            .unwrap_or_default()
+            .len()
+    };
+
+    // Two presses together.
+    let (one, two) = tokio::join!(ask_home(&tv.data), ask_home(&tv.data));
+    let mut results = [one.unwrap().unwrap(), two.unwrap().unwrap()];
+    results.sort_by_key(|result| *result == HomeResult::Started);
+    assert_eq!(results, [HomeResult::Shown, HomeResult::Started]);
+    while starts() == 0 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    fs::remove_file(tv.data.join("open")).unwrap();
+    while !tv.data.join("closed").exists() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    // Now one that somebody opened by hand reads the news.
+    let start = tv.get("/bootstrap").await.1;
+    let news = format!("/events?epoch={}&after=", start["epoch"].as_str().unwrap());
+    let listens = async {
+        let first = tv
+            .get(&format!("{news}{}", start["seq"].as_str().unwrap()))
+            .await
+            .1;
+        assert_eq!(first["events"][0]["topic"], "home.asked");
+        let next = format!("{news}{}", first["seq"].as_str().unwrap());
+        let _ = tokio::time::timeout(Duration::from_secs(1), tv.get(&next)).await;
+    };
+    let (result, ()) = tokio::join!(ask_home(&tv.data), listens);
+    assert_eq!(result.unwrap(), Some(HomeResult::Shown));
+    assert_eq!(starts(), 1);
+}
+
+#[test]
+#[ignore = "the test above starts it"]
+fn stands_in_for_the_tv_app() {
+    let data = PathBuf::from(std::env::args_os().next_back().unwrap());
+    if !data.is_dir() {
+        return;
+    }
+    let mut starts = fs::OpenOptions::new();
+    let mut starts = starts
+        .create(true)
+        .append(true)
+        .open(data.join("starts"))
+        .unwrap();
+    std::io::Write::write_all(&mut starts, b"x").unwrap();
+    while data.join("open").exists() {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    fs::write(data.join("closed"), "").unwrap();
 }

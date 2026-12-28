@@ -4,7 +4,9 @@
 //! |---|---|
 //! | `POST /v1/session` | Trade the endpoint file's secret for a token that belongs to a profile |
 //! | `DELETE /v1/session` | End that session |
+//! | `POST /v1/home` | Bring up the TV app. Takes the secret, as it comes from outside the TV app |
 //! | `GET /v1/bootstrap` | The profile, and where to start reading events |
+//! | `GET /v1/capabilities` | What works on this computer, and why the rest does not |
 //! | `GET /v1/library` | A page of titles. Takes `kind`, `provider`, `available`, `query`, `cursor` and `limit` |
 //! | `GET /v1/recent` | What the profile played last |
 //! | `GET /v1/works/{id}` | A title with its editions and copies |
@@ -21,6 +23,7 @@
 //! | `POST /v1/packages/activate` | Install one of them, once the owner agreed |
 //! | `GET /v1/events?epoch=E&after=N` | Wait for changes |
 
+use std::path::{Path as FilePath, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -36,8 +39,9 @@ use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
-    API_VERSION, ActivatePackage, Appearance, AppearanceView, Changes, HistoryPage, LaunchRequest,
-    Problem, ShownTheme, WaitingPackage, WorkPage, WorkView,
+    API_VERSION, ActivatePackage, Appearance, AppearanceView, CapabilityReport, Changes, Hello,
+    HistoryPage, HomeResult, LaunchRequest, Problem, ShownTheme, WaitingPackage, WorkPage,
+    WorkView,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -49,6 +53,8 @@ use serde_json::{Value, json};
 use tokio::sync::Mutex;
 
 use crate::appearance::{ThemeError, Themes};
+use crate::capabilities::report;
+use crate::home::{Home, HomeError};
 
 const MAX_BODY: usize = 64 * 1024;
 const MAX_KEY: usize = 100;
@@ -61,7 +67,9 @@ struct Service<L> {
     library: Arc<Mutex<Library>>,
     broker: Broker<L>,
     themes: Themes,
+    home: Arc<Home>,
     endpoint: Endpoint,
+    data: PathBuf,
     sessions: Sessions<Id>,
 }
 
@@ -72,18 +80,24 @@ pub fn router<L: Launcher + 'static>(
     library: Arc<Mutex<Library>>,
     broker: Broker<L>,
     themes: Themes,
+    home: Arc<Home>,
     endpoint: Endpoint,
+    data: &FilePath,
 ) -> Router {
     let service = Arc::new(Service {
         library,
         broker,
         themes,
+        home,
         endpoint,
+        data: data.into(),
         sessions: Sessions::default(),
     });
     Router::new()
         .route("/v1/session", post(start_session).delete(end_session))
+        .route("/v1/home", post(go_home))
         .route("/v1/bootstrap", get(bootstrap))
+        .route("/v1/capabilities", get(capabilities))
         .route("/v1/library", get(browse))
         .route("/v1/recent", get(recent))
         .route("/v1/works/{id}", get(work))
@@ -234,11 +248,16 @@ async fn only_local_programs<L: Launcher + 'static>(
     next.run(request).await
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Hello {
-    secret: String,
-    version: u32,
+/// Checks that the caller may read the endpoint file, and speaks the same version.
+fn admit(endpoint: &Endpoint, hello: &Hello) -> Result<(), Refused> {
+    if !endpoint.accepts(&hello.secret) {
+        return Err(no_session());
+    }
+    if hello.version != API_VERSION {
+        let message = "The TV app and the service come from different versions.";
+        return Err(Refused::new(StatusCode::CONFLICT, "VERSION", message));
+    }
+    Ok(())
 }
 
 async fn start_session<L: Launcher + 'static>(
@@ -246,16 +265,35 @@ async fn start_session<L: Launcher + 'static>(
     body: Result<Json<Hello>, JsonRejection>,
 ) -> Reply<Value> {
     let Json(hello) = body?;
-    if !service.endpoint.accepts(&hello.secret) {
-        return Err(no_session());
-    }
-    if hello.version != API_VERSION {
-        let message = "The TV app and the service come from different versions.";
-        return Err(Refused::new(StatusCode::CONFLICT, "VERSION", message));
-    }
+    admit(&service.endpoint, &hello)?;
     let profile = service.library.lock().await.first_profile().await?;
     let token = service.sessions.start(profile).map_err(LibraryError::Io)?;
     Ok(Json(json!({ "token": token })))
+}
+
+async fn go_home<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    body: Result<Json<Hello>, JsonRejection>,
+) -> Reply<HomeResult> {
+    let Json(hello) = body?;
+    admit(&service.endpoint, &hello)?;
+    let result = service.home.show(&service.library).await;
+    result.map(Json).map_err(|error| match error {
+        HomeError::Library(error) => error.into(),
+        error => Refused::new(StatusCode::CONFLICT, "NOT_SET_UP", error.to_string()),
+    })
+}
+
+async fn capabilities<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Reply<CapabilityReport> {
+    let ready = service.broker.is_set_up();
+    // A sleeping drive can take seconds.
+    let report = tokio::task::spawn_blocking(move || report(&service.data, ready)).await;
+    Ok(Json(report.map_err(|error| {
+        LibraryError::Io(std::io::Error::other(error))
+    })?))
 }
 
 async fn end_session<L: Launcher + 'static>(
@@ -601,6 +639,9 @@ async fn events<L: Launcher + 'static>(
         let mut library = service.library.lock().await;
         let changes = library.changes_after(&profile, &epoch, after).await?;
         drop(library);
+        if !matches!(changes, Changes::ResyncRequired) {
+            service.home.heard(after);
+        }
         let nothing = matches!(&changes, Changes::Events { events, .. } if events.is_empty());
         if !nothing {
             return Ok(Json(changes));

@@ -20,6 +20,7 @@ var sheet: Sheet
 
 var _view: MediaThemeView
 var _last_read: String = ""
+var _window_mode: Window.Mode = Window.MODE_WINDOWED
 var _numbers: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -30,12 +31,17 @@ func _init(view: MediaThemeView) -> void:
 
 
 func open(data: String) -> void:
+	_window_mode = get_window().mode
+	_say_how_to_start(data)
 	var problem: String = await client.open(data)
 	if not problem.is_empty():
 		failed.emit(problem)
 		return
 	await library.reload()
-	await show_theme()
+	var place: Dictionary = client.return_to
+	if not place.is_empty():
+		await library.read_again(str(place["workId"]))
+	await show_theme(place)
 	if _view.navigator == null:
 		return
 	library.updated.connect(_show_library)
@@ -55,8 +61,9 @@ func press(input: String) -> void:
 
 ## Shows the theme that the service chose, in the same place as the one before. A theme that does
 ## not open counts as a failed start, and after two of those the service chooses another.
-func show_theme() -> void:
-	var place: Dictionary = _view.navigator.anchor() if _view.navigator != null else {}
+func show_theme(place: Dictionary = {}) -> void:
+	if _view.navigator != null:
+		place = _view.navigator.anchor()
 	var theme: Dictionary = {}
 	var chosen: Dictionary = {}
 	for attempt: int in 8:
@@ -108,9 +115,33 @@ func _show_library() -> void:
 
 
 func _on_changed(topics: Array[String]) -> void:
+	if topics.has("home.asked"):
+		_come_to_front()
 	if topics.is_empty() or topics.any(func(topic: String) -> bool:
 			return topic in ["library.changed", "history.changed", "launch.changed"]):
 		library.reload()
+
+
+## Leaves the place on the screen as it is. A game that runs keeps running behind this.
+func _come_to_front() -> void:
+	var window: Window = get_window()
+	if window.mode == Window.MODE_MINIMIZED:
+		window.mode = _window_mode
+	window.move_to_foreground()
+	window.grab_focus()
+	noticed.emit("Welcome back")
+
+
+## The Home command of `media-core` starts the TV app this way when it is closed.
+static func _say_how_to_start(data: String) -> void:
+	var arguments: PackedStringArray = ["--data=" + data]
+	if OS.has_feature("editor"):
+		arguments = PackedStringArray(["--path", ProjectSettings.globalize_path("res://")]) + arguments
+	arguments.insert(arguments.size() - 1, "--")
+	var file: FileAccess = FileAccess.open(data.path_join("tv.json"), FileAccess.WRITE)
+	if file != null:
+		var app: Dictionary = {"program": OS.get_executable_path(), "arguments": arguments}
+		file.store_string(JSON.stringify(app))
 
 
 func _on_moved() -> void:
@@ -280,11 +311,34 @@ func _settings() -> void:
 		for mode: Array in [["startup", "at every start"], ["daily", "every day"], ["weekly", "every week"]]:
 			rows.append("A different theme %s" % mode[1])
 			acts.append(_choose_theme.bind({"mode": mode[0], "pool": installed}))
+	rows.append("What works on this computer")
+	acts.append(_explain)
 	rows.append("Close")
 	var inbox: String = "To add a theme or a game's history, put its file in %s"
 	var choice: int = await ask("Settings", inbox % client.data.path_join("inbox"), rows)
 	if choice >= 0 and choice < acts.size():
 		await acts[choice].call()
+
+
+func _explain() -> void:
+	var reply: Dictionary = await client.read("/capabilities")
+	if reply["status"] != 200:
+		noticed.emit("That could not be read. Try again.")
+		return
+	var works: Array[String] = []
+	# Several things often have the same reason.
+	var rest: Dictionary[String, String] = {}
+	for one: Dictionary in reply["body"]["capabilities"]:
+		if one["status"] == "available":
+			works.append(one["label"])
+		else:
+			var reason: String = one["reason"]
+			var label: String = one["label"]
+			rest[reason] = "%s, %s" % [rest[reason], label] if rest.has(reason) else label
+	var text: String = "Works: %s." % ", ".join(works)
+	for reason: String in rest:
+		text += "\n\n%s: %s" % [rest[reason], reason]
+	await ask("What works on this computer", text, ["Close"])
 
 
 func _choose_theme(wanted: Dictionary) -> void:
