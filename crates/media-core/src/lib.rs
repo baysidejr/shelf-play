@@ -32,6 +32,7 @@ mod choices;
 mod covers;
 mod discs;
 mod home;
+mod keys;
 mod launcher;
 mod log;
 mod makemkv;

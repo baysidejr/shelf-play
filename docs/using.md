@@ -50,10 +50,16 @@ Media Center only reads these folders. Covers and wide pictures come from the co
 on this computer, and from files next to a film such as `poster.jpg` and `fanart.jpg`.
 
 For films without a cover, Media Center can ask [The Movie Database](https://www.themoviedb.org). Get a free key in
-[your account settings there](https://www.themoviedb.org/settings/api), and paste it into a text file named `tmdb.txt`
-in the library folder. Both the short key and the long token work. Media Center then sends the title and year of each
-of those films, and nothing else. It shows a cover only when exactly one film fits, so name the folder with the year:
-`Heat (1995)`. It asks again after a month when it found nothing. Delete the file to stop.
+[your account settings there](https://www.themoviedb.org/settings/api), and put it into `keys.json` in the library
+folder:
+
+```json
+{"tmdb": "your key"}
+```
+
+Both the short key and the long token work. Media Center then sends the title and year of each of those films, and
+nothing else. It shows a cover only when exactly one film fits, so name the folder with the year:
+`Heat (1995)`. It asks again after a month when it found nothing. Empty the key to stop.
 
 GOG games start directly, and Steam games start through Steam. Films open in the program that this computer uses for
 them. If PowerDVD is installed, Settings offers it too, also for discs and for folders with a copy of a whole disc.
