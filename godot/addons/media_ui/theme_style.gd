@@ -5,30 +5,59 @@ extends RefCounted
 
 const TEXT: Color = Color.WHITE
 const MUTED_TEXT: Color = Color("#c4c4c4")
+const FONTS: Dictionary[String, String] = {
+	"open-sans": "res://addons/media_ui/fonts/open-sans.ttf",
+	"google-sans-flex": "res://addons/media_ui/fonts/google-sans-flex.ttf",
+}
+const REGULAR_WEIGHT: int = 450
+const BOLD_WEIGHT: int = 650
 const OUTER_STROKE: Color = Color("#000000")
 const OUTER_STROKE_WIDTH: int = 2
 const CORNER_STEPS: int = 8
 ## Darkens a picture under text. White text on it is readable even over a white picture.
 const SCRIM: Color = Color(0.0, 0.0, 0.0, 0.72)
+const SCRIM_END: Color = Color(0.0, 0.0, 0.0, 0.86)
+## Lightens the top of a card a little.
+const SHEEN: float = 0.05
+## How much of the selected title's colors shows at the top of a page.
+const AMBIENCE: float = 0.8
+const SHADOW: Color = Color(0.0, 0.0, 0.0, 0.55)
+const SHADOW_SIZE: int = 28
 ## Normal-size text needs at least this contrast.
 const MIN_CONTRAST: float = 4.5
 
+## Every text, and text that matters less.
+var ink: Color = TEXT
+var muted: Color = MUTED_TEXT
 var background: Color
 var card: Color
+## The card of the current item in a list.
+var raised_card: Color
 var accent: Color
+## The accent, dark enough for light text on it.
+var strong: Color
 var focus: Color
 var focus_width: int
 var corner: int
 var lift: float
+## How much larger a focused item gets, from 0 to 1.
+var grow: float
+## Whether the background takes the colors of the selected title's artwork.
+var ambient: bool
 var focus_seconds: float
 var fade_seconds: float
 ## Enlarges every text size, including the ones a theme sets.
 var text_scale: float
 var transition: Tween.TransitionType = Tween.TRANS_CUBIC
 var easing: Tween.EaseType = Tween.EASE_OUT
-var regular: Font = ThemeDB.fallback_font
+var regular: Font
 var bold: Font
 var glow: GradientTexture2D
+## From nothing at the top to the dark that text over a picture needs, below its middle.
+var scrim: GradientTexture2D
+var sheen: GradientTexture2D
+## The colors of the selected title, once they are ready. See `page`.
+var ambience: Texture2D
 var art: MediaArtCache
 
 
@@ -37,15 +66,19 @@ func _init(theme: Dictionary, reduced_motion: bool, larger_text: float = 1.0) ->
 	var style: Dictionary = theme["style"]
 	background = readable(Color(str(style["background"])), MUTED_TEXT)
 	card = Color(str(style["card"]))
-	while contrast(raised(card), MUTED_TEXT) < MIN_CONTRAST:
+	while contrast(raised(card).lightened(SHEEN), MUTED_TEXT) < MIN_CONTRAST:
 		card = card.darkened(0.04)
+	raised_card = raised(card)
 	accent = Color(str(style["accent"]))
+	strong = readable_panel(accent)
 	focus = Color(str(style["focus"]))
 	focus_width = style["focusWidth"]
 	corner = style["corner"]
+	ambient = style.get("ambient", false)
 	var motion: Dictionary = theme["motion"]
 	if not reduced_motion:
 		lift = motion["liftPx"]
+		grow = float(motion.get("growPercent", 0)) / 100.0
 		focus_seconds = float(motion["focusMs"]) / 1000.0
 		fade_seconds = float(motion["fadeMs"]) / 1000.0
 	match motion["curve"]:
@@ -53,24 +86,51 @@ func _init(theme: Dictionary, reduced_motion: bool, larger_text: float = 1.0) ->
 			transition = Tween.TRANS_LINEAR
 		"ease-in-out":
 			easing = Tween.EASE_IN_OUT
-	var variation: FontVariation = FontVariation.new()
-	variation.base_font = regular
-	variation.variation_embolden = 0.7
-	bold = variation
-	var gradient: Gradient = Gradient.new()
-	gradient.set_color(0, Color(accent, 0.75))
-	gradient.set_color(1, Color(accent, 0.0))
-	glow = GradientTexture2D.new()
-	glow.gradient = gradient
+	var family: FontFile = load(FONTS[style.get("font", "open-sans")])
+	regular = _weighted(family, REGULAR_WEIGHT)
+	bold = _weighted(family, BOLD_WEIGHT)
+	glow = _shade([0.0, 1.0], [Color(accent, 0.75), Color(accent, 0.0)])
 	glow.fill = GradientTexture2D.FILL_RADIAL
 	glow.fill_from = Vector2(0.5, 0.5)
 	glow.fill_to = Vector2(1.0, 0.5)
+	scrim = _shade([0.0, 0.45, 1.0], [Color(SCRIM, 0.0), SCRIM, SCRIM_END])
+	sheen = _shade([0.0, 0.6], [Color(1.0, 1.0, 1.0, SHEEN), Color(1.0, 1.0, 1.0, 0.0)])
+
+
+static func _weighted(family: FontFile, weight: int) -> FontVariation:
+	var font: FontVariation = FontVariation.new()
+	font.base_font = family
+	font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
+	# For letters that the typeface does not have.
+	font.fallbacks = [ThemeDB.fallback_font]
+	return font
+
+
+## A gradient from top to bottom.
+static func _shade(offsets: Array[float], colors: Array[Color]) -> GradientTexture2D:
+	var gradient: Gradient = Gradient.new()
+	gradient.offsets = PackedFloat32Array(offsets)
+	gradient.colors = PackedColorArray(colors)
+	var texture: GradientTexture2D = GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.height = 256
+	texture.fill_from = Vector2.ZERO
+	texture.fill_to = Vector2(0.0, 1.0)
+	return texture
 
 
 ## The same hue, darkened until light text on it is readable.
 static func readable(color: Color, on_it: Color = TEXT) -> Color:
 	var result: Color = color
 	while contrast(result, on_it) < MIN_CONTRAST:
+		result = result.darkened(0.04)
+	return result
+
+
+## `readable` for a `panel`, which is lighter at its top.
+static func readable_panel(color: Color, on_it: Color = TEXT) -> Color:
+	var result: Color = color
+	while contrast(result.lightened(SHEEN), on_it) < MIN_CONTRAST:
 		result = result.darkened(0.04)
 	return result
 
@@ -91,11 +151,71 @@ static func _luminance(color: Color) -> float:
 	return 0.2126 * linear.r + 0.7152 * linear.g + 0.0722 * linear.b
 
 
+## Fills a whole page. `before` is what it showed until now, while `amount` goes from 0 to 1.
+func page(
+	canvas: CanvasItem, rect: Rect2, before: Texture2D = null, amount: float = 1.0
+) -> void:
+	canvas.draw_rect(rect, background)
+	if amount < 1.0:
+		fade_out(canvas, rect, before, AMBIENCE * (1.0 - amount), 0.25)
+	fade_out(canvas, rect, ambience, AMBIENCE * amount, 0.25)
+
+
+## Draws a picture that gets weaker toward the bottom. `left` is the part of `alpha` that stays.
+func fade_out(
+	canvas: CanvasItem, rect: Rect2, texture: Texture2D, alpha: float, left: float = 0.0
+) -> void:
+	if texture == null or alpha <= 0.0:
+		return
+	var top: Color = Color(1.0, 1.0, 1.0, alpha)
+	var bottom: Color = Color(1.0, 1.0, 1.0, alpha * left)
+	canvas.draw_polygon(
+		[rect.position, Vector2(rect.end.x, rect.position.y), rect.end,
+			Vector2(rect.position.x, rect.end.y)],
+		[top, top, bottom, bottom], [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN], texture)
+
+
+## The colors of a title and of its smaller text. Over a picture they are always light.
+func inks(over_picture: bool) -> Array[Color]:
+	var light: Array[Color] = [TEXT, MUTED_TEXT]
+	var own: Array[Color] = [ink, muted]
+	return light if over_picture else own
+
+
 func surface(canvas: CanvasItem, rect: Rect2, color: Color, radius: int) -> void:
 	var box: StyleBoxFlat = StyleBoxFlat.new()
 	box.bg_color = color
 	box.set_corner_radius_all(radius)
 	canvas.draw_style_box(box, rect)
+
+
+## A surface that catches a little light at its top.
+func panel(canvas: CanvasItem, rect: Rect2, color: Color, radius: int) -> void:
+	surface(canvas, rect, color, radius)
+	picture(canvas, rect, sheen, radius, color.a)
+
+
+## What lifts a focused item off the page. `amount` goes from 0 to 1.
+func shadow(canvas: CanvasItem, rect: Rect2, radius: int, amount: float) -> void:
+	if amount <= 0.0:
+		return
+	var box: StyleBoxFlat = StyleBoxFlat.new()
+	box.bg_color = Color(SHADOW, SHADOW.a * amount)
+	box.set_corner_radius_all(radius)
+	box.shadow_color = Color(SHADOW, SHADOW.a * amount)
+	box.shadow_size = SHADOW_SIZE
+	box.shadow_offset = Vector2(0.0, 10.0)
+	canvas.draw_style_box(box, rect)
+
+
+## Darkens the lower part of a picture, where text stands on it. `top` is where that text begins.
+func shade(canvas: CanvasItem, rect: Rect2, top: float, radius: int) -> void:
+	# The gradient is dark enough from 45% of its height.
+	var start: float = maxf(rect.position.y, rect.end.y - (rect.end.y - top) / 0.55)
+	if start > rect.position.y:
+		picture(canvas, Rect2(rect.position.x, start, rect.size.x, rect.end.y - start), scrim, radius)
+	else:
+		surface(canvas, rect, SCRIM, radius)
 
 
 ## Fills a rectangle with a picture that already has its shape.
@@ -122,7 +242,7 @@ func text(
 	value: String,
 	size: int,
 	font: Font = regular,
-	color: Color = TEXT,
+	color: Color = ink,
 	alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT,
 	centered: bool = false
 ) -> float:
@@ -136,8 +256,10 @@ func text(
 
 
 ## Draws one line of a paragraph.
-func line(canvas: CanvasItem, block: TextParagraph, index: int, at: Vector2) -> void:
-	block.draw_line(canvas.get_canvas_item(), at, index, TEXT)
+func line(
+	canvas: CanvasItem, block: TextParagraph, index: int, at: Vector2, color: Color = ink
+) -> void:
+	block.draw_line(canvas.get_canvas_item(), at, index, color)
 
 
 static func paragraph(

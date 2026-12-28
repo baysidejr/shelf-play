@@ -22,7 +22,8 @@
     "text-reader",
     "gallery",
     "caption",
-    "outline"
+    "outline",
+    "backdrop"
   ],
   "actions": [
     "launch_selection",
@@ -61,7 +62,8 @@
     "history.title",
     "event.title",
     "event.body",
-    "event.artifacts"
+    "event.artifacts",
+    "clock.time"
   ],
   "navigation": [
     "home",

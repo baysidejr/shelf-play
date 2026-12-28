@@ -60,6 +60,8 @@ pub enum Preset {
     Caption,
     #[serde(rename = "outline")]
     Outline,
+    #[serde(rename = "backdrop")]
+    Backdrop,
 }
 
 impl Preset {
@@ -77,6 +79,7 @@ impl Preset {
         Self::Gallery,
         Self::Caption,
         Self::Outline,
+        Self::Backdrop,
     ];
 }
 
@@ -179,6 +182,8 @@ pub enum Binding {
     EventBody,
     #[serde(rename = "event.artifacts")]
     EventArtifacts,
+    #[serde(rename = "clock.time")]
+    ClockTime,
 }
 
 impl Binding {
@@ -200,6 +205,7 @@ impl Binding {
         Self::EventTitle,
         Self::EventBody,
         Self::EventArtifacts,
+        Self::ClockTime,
     ];
 }
 
@@ -245,6 +251,22 @@ pub enum Glyph {
     Settings,
     #[serde(rename = "next")]
     Next,
+    #[serde(rename = "history")]
+    History,
+    #[serde(rename = "home")]
+    Home,
+    #[serde(rename = "games")]
+    Games,
+    #[serde(rename = "movies")]
+    Movies,
+    #[serde(rename = "store")]
+    Store,
+    #[serde(rename = "search")]
+    Search,
+    #[serde(rename = "shuffle")]
+    Shuffle,
+    #[serde(rename = "power")]
+    Power,
 }
 
 impl Glyph {
@@ -254,6 +276,14 @@ impl Glyph {
         Self::Cartridge,
         Self::Settings,
         Self::Next,
+        Self::History,
+        Self::Home,
+        Self::Games,
+        Self::Movies,
+        Self::Store,
+        Self::Search,
+        Self::Shuffle,
+        Self::Power,
     ];
 }
 
@@ -272,6 +302,39 @@ impl Curve {
         Self::Linear,
         Self::EaseOut,
         Self::EaseInOut,
+    ];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Font {
+    #[serde(rename = "open-sans")]
+    OpenSans,
+    #[serde(rename = "google-sans-flex")]
+    GoogleSansFlex,
+}
+
+impl Font {
+    pub const ALL: &[Self] = &[
+        Self::OpenSans,
+        Self::GoogleSansFlex,
+    ];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Align {
+    #[serde(rename = "left")]
+    Left,
+    #[serde(rename = "center")]
+    Center,
+    #[serde(rename = "right")]
+    Right,
+}
+
+impl Align {
+    pub const ALL: &[Self] = &[
+        Self::Left,
+        Self::Center,
+        Self::Right,
     ];
 }
 
@@ -332,6 +395,24 @@ impl EditableKind {
     ];
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Anchor {
+    #[serde(rename = "top")]
+    Top,
+    #[serde(rename = "middle")]
+    Middle,
+    #[serde(rename = "bottom")]
+    Bottom,
+}
+
+impl Anchor {
+    pub const ALL: &[Self] = &[
+        Self::Top,
+        Self::Middle,
+        Self::Bottom,
+    ];
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Theme {
@@ -368,6 +449,12 @@ pub struct Style {
     pub focus_width: u32,
     /// Default corner radius.
     pub corner: u32,
+    /// Typeface of every text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<Font>,
+    /// Tints the background with the colors of the selected title's artwork, dark enough for text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ambient: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -383,6 +470,9 @@ pub struct Motion {
     pub curve: Curve,
     /// Reduced motion always jumps to the end state.
     pub reduced: String,
+    /// How much larger a focused item gets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grow_percent: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -444,6 +534,12 @@ pub struct Node {
     /// Text size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_size: Option<u32>,
+    /// Side that the text starts from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align: Option<Align>,
+    /// Where the text stands in its rectangle. A title plate always centers it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<Anchor>,
     /// Corner radius.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub radius: Option<u32>,

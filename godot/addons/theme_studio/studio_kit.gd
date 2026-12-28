@@ -21,16 +21,19 @@ const KINDS: Dictionary = {
 		"title": "Image",
 		"start": {"rect": [640, 360, 640, 360], "preset": "cover", "bind": "selection.backdrop"},
 		"fields": ["bind", "assetId", "preset", "radius"],
-		"preset": ["cover"],
+		"preset": ["cover", "backdrop"],
 		"bind": ["selection.backdrop"],
 	},
 	"text": {
 		"title": "Text",
 		"start": {"rect": [640, 504, 640, 72], "label": "Text", "preset": "heading"},
-		"fields": ["label", "bind", "preset", "fontSize", "fill", "opacity", "radius"],
+		"fields": [
+			"label", "bind", "preset", "fontSize", "align", "anchor", "fill", "opacity", "radius",
+		],
 		"preset": ["heading", "title-plate", "caption"],
 		"bind": [
 			"selection.title", "selection.summary", "history.title", "event.title", "event.body",
+			"clock.time",
 		],
 	},
 	"button": {

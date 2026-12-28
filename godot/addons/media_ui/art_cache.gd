@@ -12,6 +12,9 @@ signal arrived
 ## Pictures from the theme's package, and from the library.
 const THEME: String = "theme"
 const LIBRARY: String = "library"
+## The colors of a library picture without its shapes, dark enough for light text.
+const AMBIENT: String = "ambient"
+const AMBIENT_SPOTS: Vector2i = Vector2i(8, 5)
 ## If two files share an ID, the first of these counts, here and in `studio-core`.
 const EXTENSIONS: Array[String] = ["jpeg", "jpg", "png", "webp"]
 const MAX_BYTES: int = 64 * 1024 * 1024
@@ -32,7 +35,7 @@ var _task: int = -1
 
 
 func _init(theme: Array[String], library: Array[String]) -> void:
-	_directories = {THEME: theme, LIBRARY: library}
+	_directories = {THEME: theme, LIBRARY: library, AMBIENT: library}
 
 
 ## The picture cropped to `extent`, or `null` while it is loading and when there is none.
@@ -67,7 +70,11 @@ func _start(request: Dictionary) -> void:
 	var cache: WeakRef = weakref(self)
 	var directories: Array = _directories[request["source"]]
 	_task = WorkerThreadPool.add_task(func() -> void:
-		var image: Image = _load(directories, str(request["id"]), request["extent"])
+		var is_ambient: bool = request["source"] == AMBIENT
+		var image: Image = _load(
+			directories, str(request["id"]), AMBIENT_SPOTS * 8 if is_ambient else request["extent"])
+		if is_ambient and image != null:
+			_soften(image, request["extent"])
 		_deliver.bind(cache, str(request["key"]), image).call_deferred())
 
 
@@ -140,6 +147,18 @@ static func _read(path: String, extent: Vector2i) -> Image:
 	if image.get_width() * image.get_height() > MAX_PIXELS:
 		return null
 	return _cover(image, extent)
+
+
+## Leaves a few spots of color that run into each other.
+static func _soften(image: Image, extent: Vector2i) -> void:
+	image.resize(AMBIENT_SPOTS.x, AMBIENT_SPOTS.y, Image.INTERPOLATE_LANCZOS)
+	for y: int in AMBIENT_SPOTS.y:
+		for x: int in AMBIENT_SPOTS.x:
+			var color: Color = Color(image.get_pixel(x, y), 1.0)
+			# A little darker than text needs, because the curves between spots overshoot.
+			image.set_pixel(x, y,
+				MediaThemeStyle.readable(color, MediaThemeStyle.MUTED_TEXT).darkened(0.12))
+	image.resize(extent.x, extent.y, Image.INTERPOLATE_CUBIC)
 
 
 ## Crops to the shape of `extent`, around the middle, and shrinks to it. Never enlarges.

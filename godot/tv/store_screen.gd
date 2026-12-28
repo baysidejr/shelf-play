@@ -63,7 +63,7 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), _style.background)
+	_style.page(self, Rect2(Vector2.ZERO, size))
 	_style.text(self, Rect2(EDGE, 48.0, 800.0, 72.0), "Store", 48, _style.bold)
 	var line: String = ""
 	if not _silent.is_empty() and not grid.games.is_empty():
@@ -71,7 +71,7 @@ func _draw() -> void:
 	elif bar.shelf == "search" and not keys.visible:
 		line = "Results for “%s”" % _query
 	_style.text(self, Rect2(size.x - EDGE - 900.0, 64.0, 900.0, 44.0), line, 28, _style.regular,
-		_style.MUTED_TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
+		_style.muted, HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 ## Remote keys go here while no sheet is open.

@@ -33,11 +33,11 @@ func _draw() -> void:
 		var rect: Rect2 = Rect2(0.0, index * (ROW + GAP), size.x, ROW)
 		var is_current: bool = index == place
 		if is_current:
-			style.surface(self, rect, style.card, style.corner)
+			style.panel(self, rect, style.card, style.corner)
 			style.surface(self, Rect2(rect.position + Vector2(0.0, 18.0), Vector2(MARK, ROW - 36.0)),
 				style.accent, 3)
 		style.text(self, rect.grow_individual(-PADDING, 0.0, -PADDING, 0.0), names[index],
 			font_size(30), style.bold if is_current else style.regular,
-			style.TEXT if is_current else style.MUTED_TEXT, HORIZONTAL_ALIGNMENT_LEFT, true)
+			style.ink if is_current else style.muted, HORIZONTAL_ALIGNMENT_LEFT, true)
 		if is_current and has_focus():
 			style.ring(self, rect, style.corner)

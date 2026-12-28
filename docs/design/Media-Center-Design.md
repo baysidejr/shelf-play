@@ -145,17 +145,17 @@ Use a 1920 × 1080 design canvas. Rectangles are `x, y, width, height` in logica
 
 | Element | Rect | Visual and binding |
 |---|---|---|
-| Top navigation | 80, 56, 1760, 64 | Home, Games, Movies, Store, Disc, Cartridges and Settings. Current section has a persistent underline. |
+| Top navigation and clock | 56, 56, 1480, 64 and 1600, 68, 240, 48 | Home, Games, Movies, Store, Disc, Cartridges and Settings. Current section has a persistent underline. The time stands at the right. |
 | Feature | 80, 152, 1296, 552 | Cover crop `selection.backdrop`. Use neutral charcoal on miss. Never show an old title's artwork under a new title. |
 | Play | 668, 474, 120, 120 | Red `#E53935`, circular, white glyph and optional glow. Center at x=728. Accessible name includes selected title. |
-| Title plate | 80, 608, 1040, 96 | Black at 70% minimum, white 38 px semibold type, 16 px corner treatment. Increase contrast if needed. |
+| Title plate | 80, 608, 1040, 96 | Black at 70% minimum, white 38 px semibold type, 12 px corner treatment. Increase contrast if needed. |
 | Your Library / See All | 80, 728, 1296, 56 | Heading at left. See All is a separate 216 px target at right. |
 | Shelf | 80, 800, 1296, 224 | Three 416 px cards, 24 px gaps. Bind to `library.recent`. Recycle cells by work ID. |
-| Play next | 1408, 152, 432, 208 | Show an available alternative. Open its details. Never auto-launch on focus. |
+| Play next | 1408, 152, 432, 208 | Show an available alternative over its own artwork. Open its details. Never auto-launch on focus. |
 | Game history | 1408, 384, 432, 192 | Current selection's story title, first or last-read event and progress. Open the story at its saved point. |
 | Disc and cartridge | 1408, 600, 432, 200 and 1408, 824, 432, 200 | Show state and label. Open the relevant device sheet even when empty, with pairing or insertion help. |
 
-Scale uniformly with the smaller viewport ratio. At 3840 × 2160 double the design coordinates and draw text at target resolution. Center and letterbox other aspect ratios. A user safe-area adjustment uniformly insets the scene. At large-text settings clamp decorative titles, prioritize essential labels and provide a scrollable detail reader. Preserve focus rects on a fixed TV canvas. The default surface is `#121212`, card `#2A2A2A` and focus outline white at 4 logical px with a dark outer stroke. No information relies on color alone.
+Scale uniformly with the smaller viewport ratio. At 3840 × 2160 double the design coordinates and draw text at target resolution. Center and letterbox other aspect ratios. A user safe-area adjustment uniformly insets the scene. At large-text settings clamp decorative titles, prioritize essential labels and provide a scrollable detail reader. Preserve focus rects on a fixed TV canvas. The default surface is `#121212`, card `#2A2A2A` and focus outline white at 4 logical px with a dark outer stroke. The page takes a soft tint from the selected title's artwork (`ambient`), and the type is Google Sans Flex. Both keep NFR-8: every color under text is darkened until the text on it is readable. No information relies on color alone.
 
 ### Navigation contract
 
@@ -1048,6 +1048,7 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 |---|---|---|
 | MC-46 | MC-37 | Give Settings a screen of its own with pages: look, folders, film player, keys for online services, store and this computer. |
 | MC-47 | MC-46, MC-15 | Let Claude write the history of a selected game, or of all games when the owner asks for that, as a draft that the owner keeps or throws away. |
+| MC-48 | MC-15, MC-46 | A beauty pass over every screen: typefaces that come with the app, icons, a page tinted by the artwork, cards that say what they hold, and sheets, Settings and Store in the look of the theme. |
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 

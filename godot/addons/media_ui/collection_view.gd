@@ -7,6 +7,9 @@ const DEFAULT_GAP: int = 24
 const PADDING: float = 20.0
 const FILTER_HEIGHT: float = 64.0
 const MAX_BADGES: int = 2
+const BADGE: float = 32.0
+const SUBTITLE_SIZE: int = 22
+const BADGE_SIZE: int = 20
 const EMPTY_TEXT: Dictionary[String, String] = {
 	"library.games": "No games match this filter",
 	"library.movies": "No movies yet",
@@ -39,8 +42,9 @@ func _draw() -> void:
 		_draw_filters()
 	var area: Rect2 = _area()
 	if _items.is_empty():
-		style.surface(self, area, panel(style.card), radius())
-		style.text(self, area.grow(-PADDING), _empty_text(), font_size(28), style.bold, style.TEXT,
+		style.surface(self, area, Color(panel(style.card), 0.5 if data["kind"] == "gallery" else 1.0),
+			radius())
+		style.text(self, area.grow(-PADDING), _empty_text(), font_size(28), style.bold, style.ink,
 			HORIZONTAL_ALIGNMENT_CENTER, true)
 		if _is_item_focused():
 			style.ring(self, area, radius())
@@ -64,42 +68,88 @@ func _draw() -> void:
 
 
 func _draw_cell(rect: Rect2, item: Dictionary, is_current: bool) -> void:
-	style.surface(self, rect, panel(MediaThemeStyle.raised(style.card) if is_current else style.card),
-		radius())
-	var inner: Rect2 = rect.grow(-PADDING)
-	var art: Texture2D = picture(MediaArtCache.LIBRARY, str(item.get("art", "")), rect.size)
-	if art != null:
-		inner = _draw_art(rect, art, item)
-	var title_size: int = font_size(26 if rect.size.x > 320.0 else 22)
+	if is_current and _is_item_focused():
+		style.shadow(self, rect, radius(), focus_amount)
+	if _shows_works() or not str(item.get("art", "")).is_empty():
+		_draw_work(rect, item, is_current)
+	else:
+		_draw_note(rect, item, is_current)
+
+
+## A title with its picture. The text stands at the bottom.
+func _draw_work(rect: Rect2, item: Dictionary, is_current: bool) -> void:
+	var color: Color = panel(style.raised_card if is_current else style.card)
+	style.panel(self, rect, color, radius())
+	var inner: Rect2 = rect.grow_individual(-PADDING, -PADDING, -PADDING, -16.0)
+	# Not the size while it grows, which would load a new picture for each step.
+	var art: Texture2D = picture(MediaArtCache.LIBRARY, str(item.get("art", "")), _cell_size())
 	var badges: Array = item.get("badges", [])
-	var footer: float = 40.0 if not badges.is_empty() else 0.0
+	var subtitle: String = item.get("subtitle", "")
+	var title_size: int = font_size(26 if rect.size.x > 320.0 else 22)
+	var y: float = inner.end.y
+	var badge_top: float = y - BADGE
+	if not badges.is_empty():
+		y = badge_top - 8.0
+	var subtitle_height: float = style.regular.get_height(SUBTITLE_SIZE)
+	if not subtitle.is_empty():
+		y -= subtitle_height
+	var subtitle_top: float = y
+	# Without a picture there is room for all of a long title.
+	var title: TextParagraph = MediaThemeStyle.paragraph(
+		str(item["title"]), inner.size.x, title_size, style.bold, HORIZONTAL_ALIGNMENT_LEFT)
+	var line: float = style.bold.get_height(title_size)
+	var lines: int = clampi(floori((y - inner.position.y) / line), 1, 1 if art != null else 3)
+	var title_height: float = line * mini(title.get_line_count(), lines)
+	var top: float = y - title_height
+	var inks: Array[Color] = style.inks(art != null)
+	if art != null:
+		style.picture(self, rect, art, radius())
+		style.shade(self, rect, top, radius())
+	else:
+		_draw_placeholder(rect, top)
+	style.text(self, Rect2(inner.position.x, top, inner.size.x, title_height + 1.0),
+		str(item["title"]), title_size, style.bold, inks[0])
+	if not subtitle.is_empty():
+		style.text(self, Rect2(inner.position.x, subtitle_top, inner.size.x, subtitle_height + 1.0),
+			subtitle, SUBTITLE_SIZE, style.regular, inks[1])
+	if not badges.is_empty():
+		_draw_badges(Rect2(inner.position.x, badge_top, inner.size.x, BADGE), badges)
+
+
+## Something to read, such as an event of a story: the date, the title and what happened.
+func _draw_note(rect: Rect2, item: Dictionary, is_current: bool) -> void:
+	style.panel(self, rect,
+		panel(style.raised_card if is_current else style.card), radius())
+	var inner: Rect2 = rect.grow_individual(-PADDING, -16.0, -PADDING, -16.0)
 	var subtitle: String = item.get("subtitle", "")
 	if not subtitle.is_empty():
-		var line: Rect2 = Rect2(inner.position, Vector2(inner.size.x, 32.0))
-		if not badges.is_empty():
-			line.position.y = inner.end.y - footer - 36.0
-		var used: float = style.text(self, line, subtitle, 20, style.regular, style.MUTED_TEXT)
-		if badges.is_empty():
-			inner = inner.grow_individual(0.0, -used - 6.0, 0.0, 0.0)
-	style.text(self, inner.grow_individual(0.0, 0.0, 0.0, -footer), str(item["title"]), title_size,
-		style.bold)
-	if not badges.is_empty():
-		_draw_badges(Rect2(inner.position.x, inner.end.y - 32.0, inner.size.x, 32.0), badges)
+		var used: float = style.text(self, Rect2(inner.position, Vector2(inner.size.x,
+			style.regular.get_height(SUBTITLE_SIZE) + 1.0)), subtitle, SUBTITLE_SIZE, style.regular,
+			style.muted)
+		inner = inner.grow_individual(0.0, -used - 6.0, 0.0, 0.0)
+	var title_size: int = font_size(26)
+	var line: float = style.bold.get_height(title_size)
+	var used: float = style.text(self, Rect2(inner.position, Vector2(inner.size.x,
+		clampf(inner.size.y, line, line * 3.0) + 1.0)), str(item["title"]), title_size, style.bold)
+	inner = inner.grow_individual(0.0, -used - 8.0, 0.0, 0.0)
+	var summary: String = item.get("summary", "")
+	var summary_size: int = font_size(22)
+	if not summary.is_empty() and inner.size.y >= style.regular.get_height(summary_size):
+		style.text(self, inner, summary, summary_size, style.regular, style.muted)
 
 
-## Covers the cell and returns the darkened part that the text goes in.
-func _draw_art(rect: Rect2, art: Texture2D, item: Dictionary) -> Rect2:
-	style.picture(self, rect, art, radius())
-	var text: float = style.bold.get_height(font_size(26 if rect.size.x > 320.0 else 22)) + 28.0
-	if not item.get("badges", []).is_empty():
-		text += 44.0
-	if not str(item.get("subtitle", "")).is_empty():
-		text += 36.0
-	var band: Rect2 = rect
-	band.position.y = maxf(rect.position.y, rect.end.y - text)
-	band.end.y = rect.end.y
-	style.surface(self, band, MediaThemeStyle.SCRIM, radius())
-	return band.grow_individual(-PADDING, -14.0, -PADDING, -14.0)
+## Stands in for a picture that is missing or on its way.
+func _draw_placeholder(rect: Rect2, below: float) -> void:
+	var room: float = below - rect.position.y
+	if room < 72.0:
+		return
+	var glyph: String = "movies" if data["bind"] == "library.movies" else "games"
+	MediaGlyphs.paint(self, glyph, Vector2(rect.get_center().x, rect.position.y + room / 2.0),
+		minf(44.0, room * 0.28), Color(style.ink, 0.22))
+
+
+func _shows_works() -> bool:
+	return str(data["bind"]).begins_with("library.")
 
 
 func _draw_badges(rect: Rect2, badges: Array) -> void:
@@ -109,11 +159,11 @@ func _draw_badges(rect: Rect2, badges: Array) -> void:
 	var x: float = rect.position.x
 	for badge: String in shown:
 		var width: float = style.regular.get_string_size(
-			badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 24.0
+			badge, HORIZONTAL_ALIGNMENT_LEFT, -1, BADGE_SIZE).x + 24.0
 		var pill: Rect2 = Rect2(x, rect.position.y, width, rect.size.y)
-		style.surface(self, pill, style.background, 16)
-		style.text(self, pill, badge, 18, style.regular, style.TEXT, HORIZONTAL_ALIGNMENT_CENTER,
-			true)
+		style.surface(self, pill, Color(style.background, 0.8), int(BADGE / 2.0))
+		style.text(self, pill, badge, BADGE_SIZE, style.regular, style.ink,
+			HORIZONTAL_ALIGNMENT_CENTER, true)
 		x += width + 8.0
 
 
@@ -127,8 +177,8 @@ func _draw_filters() -> void:
 		var rect: Rect2 = Rect2(x, 0.0, width, FILTER_HEIGHT - 12.0)
 		var is_chosen: bool = filter == chosen
 		style.surface(self, rect,
-			MediaThemeStyle.readable(style.accent) if is_chosen else style.card, 26)
-		style.text(self, rect, label, 24, style.bold, style.TEXT, HORIZONTAL_ALIGNMENT_CENTER, true)
+			style.strong if is_chosen else style.card, 26)
+		style.text(self, rect, label, 24, style.bold, style.ink, HORIZONTAL_ALIGNMENT_CENTER, true)
 		if is_chosen and navigator.in_filters and is_focused():
 			style.ring(self, rect, 26)
 		x += width + 16.0

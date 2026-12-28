@@ -4,15 +4,20 @@
 [ext_resource type="Script" path="res://addons/media_ui/theme_view.gd" id="2"]
 
 [sub_resource type="StyleBoxFlat" id="1"]
-content_margin_left = 32.0
+content_margin_left = 40.0
 content_margin_top = 16.0
-content_margin_right = 32.0
+content_margin_right = 40.0
 content_margin_bottom = 16.0
-bg_color = Color(0, 0, 0, 0.9)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
+bg_color = Color(0, 0, 0, 0.92)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 0.25)
+corner_radius_top_left = 36
+corner_radius_top_right = 36
+corner_radius_bottom_right = 36
+corner_radius_bottom_left = 36
 
 [sub_resource type="LabelSettings" id="2"]
 font_size = 28

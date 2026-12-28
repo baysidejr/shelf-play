@@ -10,6 +10,8 @@ const STEP: float = ROW + GAP
 const PADDING: float = 28.0
 const SWITCH: Vector2 = Vector2(76.0, 40.0)
 const VALUE: float = 420.0
+## Lets the page show through rows that nobody is at.
+const CALM: float = 0.75
 
 var rows: Array[SettingsRow] = []
 var place: int = 0
@@ -53,7 +55,7 @@ func _show_place() -> void:
 func _draw() -> void:
 	if rows.is_empty():
 		style.text(self, Rect2(0.0, 0.0, size.x, 80.0), message, font_size(28), style.regular,
-			style.MUTED_TEXT)
+			style.muted)
 	for index: int in rows.size():
 		var rect: Rect2 = Rect2(0.0, index * STEP - _scroll, size.x, ROW)
 		if rect.position.y > -1.0 and rect.end.y < size.y + 1.0:
@@ -62,8 +64,11 @@ func _draw() -> void:
 
 
 func _draw_row(row: SettingsRow, rect: Rect2, is_current: bool) -> void:
-	style.surface(self, rect, MediaThemeStyle.raised(style.card) if is_current else style.card,
-		style.corner)
+	if is_current:
+		style.shadow(self, rect, style.corner, 1.0)
+		style.panel(self, rect, style.raised_card, style.corner)
+	else:
+		style.surface(self, rect, Color(style.card, CALM), style.corner)
 	var inner: Rect2 = rect.grow_individual(-PADDING, 0.0, -PADDING, 0.0)
 	var text: Rect2 = inner
 	if row.is_switch:
@@ -73,26 +78,26 @@ func _draw_row(row: SettingsRow, rect: Rect2, is_current: bool) -> void:
 		text.size.x -= VALUE + PADDING
 		# One line only.
 		style.text(self, Rect2(inner.end.x - VALUE, rect.get_center().y - 24.0, VALUE, 48.0), row.value,
-			font_size(26), style.regular, style.MUTED_TEXT, HORIZONTAL_ALIGNMENT_RIGHT, true)
+			font_size(26), style.regular, style.muted, HORIZONTAL_ALIGNMENT_RIGHT, true)
 	if row.hint.is_empty():
-		style.text(self, text, row.label, font_size(30), style.bold, style.TEXT,
+		style.text(self, text, row.label, font_size(30), style.bold, style.ink,
 			HORIZONTAL_ALIGNMENT_LEFT, true)
 	else:
-		style.text(self, Rect2(text.position + Vector2(0.0, 10.0), Vector2(text.size.x, 44.0)),
+		style.text(self, Rect2(text.position + Vector2(0.0, 9.0), Vector2(text.size.x, 44.0)),
 			row.label, font_size(30), style.bold)
-		style.text(self, Rect2(text.position + Vector2(0.0, 56.0), Vector2(text.size.x, 34.0)),
-			row.hint, font_size(21), style.regular, style.MUTED_TEXT)
+		style.text(self, Rect2(text.position + Vector2(0.0, 53.0), Vector2(text.size.x, 34.0)),
+			row.hint, font_size(23), style.regular, style.muted)
 	if is_current:
 		style.ring(self, rect, style.corner)
 
 
 func _draw_switch(is_on: bool, at: Vector2) -> void:
 	var rect: Rect2 = Rect2(at, SWITCH)
-	style.surface(self, rect, MediaThemeStyle.readable(style.accent) if is_on else style.background,
+	style.surface(self, rect, style.strong if is_on else style.background,
 		int(SWITCH.y / 2.0))
 	var x: float = rect.end.x - SWITCH.y / 2.0 if is_on else at.x + SWITCH.y / 2.0
 	draw_circle(Vector2(x, rect.get_center().y), SWITCH.y / 2.0 - 5.0,
-		Color.WHITE if is_on else style.MUTED_TEXT, true, -1.0, true)
+		Color.WHITE if is_on else style.muted, true, -1.0, true)
 
 
 ## A bar at the side says that there is more.
@@ -101,4 +106,4 @@ func _draw_more() -> void:
 	if length <= size.y:
 		return
 	var bar: Rect2 = Rect2(size.x + 20.0, _scroll / length * size.y, 6.0, size.y / length * size.y)
-	style.surface(self, bar, style.MUTED_TEXT, 3)
+	style.surface(self, bar, style.muted, 3)
