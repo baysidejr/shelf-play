@@ -155,8 +155,9 @@ struct Found {
 /// The same title is not enough: two studios can choose the same name.
 fn is_same(one: &Found, other: &Found) -> bool {
     let years = one.year.zip(other.year);
+    let title = |game: &Found| titles::without_year(&game.title, game.year).to_owned();
     let makers = |game: &Found| [game.developers.clone(), game.publishers.clone()].concat();
-    same_title(&one.title, &other.title)
+    same_title(&title(one), &title(other))
         && (years.is_some_and(|(one, other)| (one - other).abs() <= 1)
             || same_maker(&makers(one), &makers(other)))
 }
@@ -275,7 +276,7 @@ impl Shop {
     ) -> Result<Option<Found>, Unread> {
         let wanted = Wanted {
             shelf: StoreShelf::Search,
-            query: titles::to_search(&game.title),
+            query: titles::to_search(titles::without_year(&game.title, game.year)),
             title: Some(game.title.clone()),
             page: 1,
             count: CANDIDATES,

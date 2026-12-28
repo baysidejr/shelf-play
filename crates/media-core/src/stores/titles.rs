@@ -63,6 +63,13 @@ fn plain(title: &str) -> Vec<String> {
     words
 }
 
+/// `DOOM (2016)` without its year, for a game of that year.
+pub fn without_year(title: &str, year: Option<i32>) -> &str {
+    let ending = year.map(|year| format!("({year})"));
+    let short = ending.and_then(|ending| title.trim_end().strip_suffix(&ending));
+    short.unwrap_or(title)
+}
+
 pub fn same_title(one: &str, other: &str) -> bool {
     let one = plain(one);
     // Spaces differ too, as in `Star Craft`.
@@ -121,6 +128,11 @@ mod tests {
         ] {
             assert!(!same_title(one, other), "{one} and {other}");
         }
+        assert_eq!(without_year("Steel Sky (2016)", Some(2016)), "Steel Sky ");
+        assert_eq!(
+            without_year("Steel Sky (2016)", Some(1994)),
+            "Steel Sky (2016)"
+        );
         assert_eq!(to_search("Fallout®  4"), "Fallout 4");
     }
 

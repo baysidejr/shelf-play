@@ -26,7 +26,7 @@ so that nobody takes a stand-in for the real thing.
 | Games, Steam and GOG Galaxy | Sample programs. The pictures and lists of installed games were compared with the real folders on your PC. |
 | Film player, and PowerDVD | A sample program |
 | The Movie Database | A small server that answers as its documentation describes |
-| GOG and Steam as stores | Small servers with made-up games, and a page with a cart, a list and a payment field on another site. The real lists, prices and guest carts were tried by hand in a browser on December 28. Nothing was bought and nobody signed in. |
+| GOG and Steam as stores | Small servers with made-up games, and a page with a cart, a list and a payment field on another site. The real lists, prices and pictures were read on December 28, and the store window put a game into a guest cart at each store, on Linux. Nothing was bought and nobody signed in. |
 | An AI that designs a theme | Scripted clients |
 
 What is left for a person is in [Questions](questions.md).

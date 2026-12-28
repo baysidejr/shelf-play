@@ -154,7 +154,10 @@ fn plays_a_store() {
         let place = arguments.iter().position(|argument| argument == name);
         place.map(|place| arguments[place + 1].clone())
     };
-    let profile = PathBuf::from(after("--profile").unwrap());
+    // `--ignored` alone starts it as a test, with nothing to do.
+    let Some(profile) = after("--profile").map(PathBuf::from) else {
+        return;
+    };
     fs::create_dir_all(&profile).unwrap();
     let visit = [after("--store"), after("--item"), after("--page")];
     let visit: Vec<String> = visit.into_iter().flatten().collect();

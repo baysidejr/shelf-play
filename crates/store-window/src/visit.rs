@@ -84,16 +84,22 @@ impl Visit {
 
     /// Whether this is still the page of the game. The store can add to its address.
     pub fn is_page(&self, address: &str) -> bool {
-        let plain = |address: &str| {
-            let end = address.find(['?', '#']).unwrap_or(address.len());
-            address[..end].trim_end_matches('/').to_owned()
-        };
         let Some(page) = self.page.as_deref().map(plain) else {
             return false;
         };
         let address = plain(address);
         address == page || address.starts_with(&format!("{page}/"))
     }
+
+    pub fn is_cart(&self, address: &str) -> bool {
+        plain(address) == plain(&self.cart)
+    }
+}
+
+/// An address without what follows its path.
+fn plain(address: &str) -> String {
+    let end = address.find(['?', '#']).unwrap_or(address.len());
+    address[..end].trim_end_matches('/').to_owned()
 }
 
 /// Banks and payment services have addresses of their own, so every safe one may open. Programs, files and
@@ -138,7 +144,10 @@ mod tests {
         );
         assert!(read(&GAME.replace("34", "34;alert(1)")).is_err());
         let cart = read("--store gog --cart https://www.gog.com/en/checkout --profile here");
-        assert_eq!(cart.unwrap().script(), None);
+        let cart = cart.unwrap();
+        assert_eq!(cart.script(), None);
+        assert!(cart.is_cart("https://www.gog.com/en/checkout/?from=game"));
+        assert!(!cart.is_cart("https://www.gog.com/en/checkout/payment"));
     }
 
     #[test]

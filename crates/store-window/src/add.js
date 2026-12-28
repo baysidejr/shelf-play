@@ -29,11 +29,13 @@
 
   if (document.querySelector('#agegate_box, .agegate_birthday_selector, #app_agegate')) return tell('age');
   const added = () => performance.getEntriesByType('resource')
-    .some((one) => one.name.includes('/AddItemsToCart/') && one.responseEnd > 0);
+    .some((one) => /\/(AddItemsToCart|addtocart)\b/i.test(one.name) && one.responseEnd > 0);
   const add = () => document.querySelector(`#btn_add_to_cart_${item}`);
   const owned = () => document.querySelector('.game_area_already_owned');
   if (!await until(() => add() || owned(), 8000)) return tell('missing');
   if (owned()) return tell('owned');
+  // The button is there before the program that it calls.
+  await until(() => document.readyState === 'complete' && typeof window.addToCart === 'function', 8000);
   add().click();
   if (!await until(added, 6000)) return tell('missing');
   await rest(300);

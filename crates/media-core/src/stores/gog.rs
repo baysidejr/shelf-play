@@ -45,6 +45,8 @@ struct Price {
 #[derive(Debug, Deserialize)]
 struct Amount {
     amount: String,
+    #[serde(default)]
+    currency: String,
 }
 
 pub async fn list(shop: &Shop, wanted: &Wanted) -> Result<(Vec<Found>, bool), Unread> {
@@ -144,14 +146,30 @@ fn is_free(price: &Price) -> bool {
     amount == Some(0.0)
 }
 
+/// It writes every dollar as `$`. Steam says which one it is, so both have to.
+fn signed(price: &str, money: Option<&str>) -> String {
+    let sign = match money {
+        Some("AUD") => "A$ ",
+        Some("CAD") => "C$ ",
+        _ => "$",
+    };
+    let amount = price.strip_prefix('$');
+    amount.map_or_else(|| price.to_owned(), |amount| format!("{sign}{amount}"))
+}
+
 fn priced(price: Price) -> (Option<StorePrice>, Option<Money>) {
     let percent = price.discount.as_deref().unwrap_or("");
     let percent: u8 = percent.trim_matches(['-', '%']).parse().unwrap_or(0);
+    let dollars = price.final_money.as_ref().map(|money| &*money.currency);
     let shown = StorePrice {
         is_free: is_free(&price),
-        before: price.base.filter(|_| percent > 0),
+        before: price
+            .base
+            .as_deref()
+            .filter(|_| percent > 0)
+            .map(|before| signed(before, dollars)),
         percent_off: percent,
-        now: price.now,
+        now: signed(&price.now, dollars),
     };
     let money = price.final_money.and_then(|money| {
         let amount: f64 = money.amount.parse().ok()?;
@@ -167,5 +185,26 @@ fn sized(address: &str, size: &str) -> String {
             format!("{name}{size}")
         }
         _ => address.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dollars_say_whose_they_are() {
+        let price = |now: &str, money: &str| {
+            let price = serde_json::json!({"final": now, "base": now, "discount": "-10%",
+                "finalMoney": {"amount": "7.55", "currency": money}});
+            priced(serde_json::from_value(price).unwrap())
+        };
+        let (shown, money) = price("$7.55", "AUD");
+        let shown = shown.unwrap();
+        assert_eq!(shown.now, "A$ 7.55");
+        assert_eq!(shown.before.as_deref(), Some("A$ 7.55"));
+        assert_eq!(money, Some(Money::new(755, "A$ 7.55")));
+        assert_eq!(price("$7.55", "USD").0.unwrap().now, "$7.55");
+        assert_eq!(price("7,55 €", "EUR").0.unwrap().now, "7,55 €");
     }
 }

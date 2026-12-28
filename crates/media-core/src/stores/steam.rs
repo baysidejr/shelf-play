@@ -97,12 +97,12 @@ struct Assets {
     library_hero: Option<String>,
 }
 
+/// How many games one page of its lists has.
+const PAGE: u32 = 25;
+
 pub async fn list(shop: &Shop, wanted: &Wanted) -> Result<(Vec<Found>, bool), Unread> {
-    let start = (wanted.page - 1) * wanted.count;
     let mut query = vec![
         ("query", String::new()),
-        ("start", start.to_string()),
-        ("count", wanted.count.to_string()),
         // Games only.
         ("category1", "998".into()),
         ("json", "1".into()),
@@ -122,11 +122,24 @@ pub async fn list(shop: &Shop, wanted: &Wanted) -> Result<(Vec<Found>, bool), Un
         }
         StoreShelf::Search => add("term", &wanted.query),
     }
-    let list: List = shop.ask(&shop.sites.steam_lists, &query).await?;
-    let more = list.items.len() >= wanted.count as usize;
+    let start = (wanted.page - 1) * wanted.count;
+    let end = start + wanted.count;
+    let mut items = Vec::new();
+    // Its pages have a length of their own, so ours can begin in one and end in the next.
+    for page in start / PAGE..=(end - 1) / PAGE {
+        let mut query = query.clone();
+        query.push(("page", (page + 1).to_string()));
+        let list: List = shop.ask(&shop.sites.steam_lists, &query).await?;
+        let is_last = list.items.len() < PAGE as usize;
+        let numbered = (page * PAGE..).zip(list.items);
+        items.extend(numbered.filter(|(place, _)| (start..end).contains(place)));
+        if is_last {
+            break;
+        }
+    }
+    let more = items.len() >= wanted.count as usize;
     let mut apps: Vec<u32> = Vec::new();
-    // It gives more than it was asked for, and those come again on the next page.
-    for listed in list.items.iter().take(wanted.count as usize) {
+    for (_, listed) in &items {
         let app = app(&listed.logo).filter(|app| !apps.contains(app));
         if let Some(app) = app.filter(|_| wanted.fits(&listed.name)) {
             apps.push(app);
@@ -186,6 +199,8 @@ fn game(shop: &Shop, item: &Item) -> Found {
     let date = item
         .release
         .original_release_date
+        // Some games have the number, and nothing in it.
+        .filter(|date| *date != 0)
         .or(item.release.steam_release_date);
     let summary = item.basic_info.short_description.trim();
     Found {

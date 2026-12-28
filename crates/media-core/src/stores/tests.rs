@@ -87,7 +87,9 @@ async fn stand_in(gogs: Vec<Value>, steams: Vec<Value>) -> (StoreSites, Asked) {
                     let logo = format!("https://pictures/steam/apps/{}/small.jpg", game["appid"]);
                     json!({"name": game["name"], "logo": logo})
                 });
-            Ok(Json(json!({"desc": "", "items": fits.collect::<Vec<_>>()})))
+            let page: usize = query["page"].parse().unwrap();
+            let items: Vec<_> = fits.skip((page - 1) * 25).take(25).collect();
+            Ok(Json(json!({"desc": "", "items": items})))
         }
     };
     let details = async move |Query(query): Query<HashMap<String, String>>| {
@@ -277,4 +279,27 @@ fn a_time_gives_its_year() {
     ] {
         assert_eq!(year_of(seconds), year);
     }
+}
+
+#[tokio::test]
+async fn pages_go_on_where_the_last_one_ended() {
+    // Steam's own pages have another length than ours.
+    let no_date =
+        json!({"release": {"original_release_date": 0, "steam_release_date": 1_456_480_800}});
+    let steams = (1..=60)
+        .map(|id| steam(id, &format!("Game {id}"), 100, no_date.clone()))
+        .collect();
+    let (sites, _) = stand_in(vec![], steams).await;
+    let stores = open(sites);
+    let mut look = look(&[StoreName::Steam], StoreShelf::Popular, "");
+    let mut titles = Vec::new();
+    loop {
+        let page = stores.page(&look).await;
+        assert!(page.games.iter().all(|game| game.year == Some(2016)));
+        titles.extend(page.games.into_iter().map(|game| game.title));
+        let Some(next) = page.next else { break };
+        look.page = next;
+    }
+    let all: Vec<String> = (1..=60).map(|id| format!("Game {id}")).collect();
+    assert_eq!(titles, all);
 }

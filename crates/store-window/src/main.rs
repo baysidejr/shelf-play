@@ -37,6 +37,8 @@ const POINTER_SPEED: f64 = 0.65;
 const SCROLL_SPEED: f64 = 14.0;
 /// A page needs a moment to put the cursor into a field.
 const AFTER_CLICK: Duration = Duration::from_millis(150);
+/// A person needs time to enter a date.
+const AGE_CHECK: Duration = Duration::from_mins(5);
 /// The store's page never came, or never said anything.
 const GIVE_UP: Duration = Duration::from_secs(40);
 
@@ -370,17 +372,18 @@ impl Store {
             return Ok(());
         }
         let store = self.visit.store.name();
-        // After the check of an age, the page of the game comes again.
-        if result != "age" {
-            self.adding = None;
-        }
+        self.adding = None;
         match result {
             "added" => {
                 self.note(&format!("Added to your {store} cart."))?;
                 self.page.load_url(&self.visit.cart)
             }
             "owned" => self.note(&format!("You own this on {store} already.")),
-            "age" => self.note(&format!("{store} asks for your age first.")),
+            // The page of the game comes again after that.
+            "age" => {
+                self.adding = Some(Instant::now() + AGE_CHECK);
+                self.note(&format!("{store} asks for your age first."))
+            }
             _ => self.note("Choose the button for the cart on this page."),
         }
     }
@@ -428,6 +431,13 @@ impl Store {
                 self.note(&format!("Adding it to your {store} cart."))?;
                 self.page.evaluate_script(&script)
             }
+            // A store can go there by itself, before its page says that the game was added.
+            Some(_) if self.visit.is_cart(address) => {
+                let store = self.visit.store.name();
+                self.adding = None;
+                self.note(&format!("Added to your {store} cart."))
+            }
+            Some(_) if address.contains("/agecheck/") => self.cart("age"),
             _ => Ok(()),
         }
     }
