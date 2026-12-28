@@ -875,6 +875,28 @@
           "path": "/screens/0/nodes/3/titles"
         }
       ]
+    },
+    {
+      "name": "titles below a row",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/6/titles",
+          "value": "below"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "capsules in a collection",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/6/preset",
+          "value": "capsules"
+        }
+      ],
+      "issues": []
     }
   ]
 }

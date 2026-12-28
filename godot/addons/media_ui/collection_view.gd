@@ -13,6 +13,9 @@ const MOST_TITLE: float = 1100.0
 const TITLE_GAP: float = 28.0
 const SUBTITLE_SIZE: int = 22
 const BADGE_SIZE: int = 20
+## The shape of a capsule, and of the open one in a row.
+const CAPSULE: float = 2.0 / 3.0
+const OPEN_CAPSULE: float = 16.0 / 9.0
 const EMPTY_TEXT: Dictionary[String, String] = {
 	"library.games": "No games match this filter",
 	"library.played": "No games yet",
@@ -26,8 +29,11 @@ var _scroll: float = 0.0:
 	set(value):
 		_scroll = value
 		queue_redraw()
+## Which item of a row of capsules is open. Between two items, both are partly open.
+var _open: float = 0.0
 ## Where a single row is going.
 var _goal: float = -1.0
+var _opening: int = -1
 var _slide: Tween
 
 
@@ -72,6 +78,8 @@ func _draw() -> void:
 	var key: String = navigator.key_of(str(data["id"]))
 	var focused: int = -1
 	for index: int in range(_first_visible(), mini(_items.size(), _last_visible() + 1)):
+		if _is_row() and not _is_on_page(_rect_of(index)):
+			continue
 		var is_current: bool = _items.key(index) == key
 		if is_current and _is_item_focused():
 			# It covers its neighbors while it grows, so it comes last.
@@ -82,23 +90,38 @@ func _draw() -> void:
 		var rect: Rect2 = lifted(_rect_of(focused))
 		_draw_cell(rect, _items.at(focused), true)
 		style.ring(self, rect, radius())
-		if _is_row() and data.get("titles") == "above":
-			_draw_title_above(rect, str(_items.at(focused)["title"]))
+		if _is_row() and data.get("titles", "inside") != "inside":
+			_draw_title_beside(rect, str(_items.at(focused)["title"]))
 
 
 func _rect_of(index: int) -> Rect2:
 	var cell: Vector2 = _cell_size()
 	if _is_row():
-		return Rect2(Vector2(index * (cell.x + _gap()) - _scroll, 0.0), cell)
+		return _in_row(index, _open, _scroll)
 	@warning_ignore("integer_division")
 	var at: Vector2 = Vector2(index % _columns(), index / _columns()) * (cell + Vector2(_gap(), _gap()))
 	return Rect2(_area().position + at - Vector2(0.0, _scroll), cell)
 
 
+func _in_row(index: int, open: float, scroll: float) -> Rect2:
+	var cell: Vector2 = _cell_size()
+	var rect: Rect2 = Rect2(Vector2(index * (cell.x + _gap()) - scroll, 0.0), cell)
+	if data.get("preset") == "capsules":
+		var extra: float = cell.y * OPEN_CAPSULE - cell.x
+		rect.size.x += extra * maxf(0.0, 1.0 - absf(index - open))
+		# What the items before this one take in addition.
+		rect.position.x += extra * clampf(index - open, 0.0, 1.0)
+	return rect
+
+
+func _is_on_page(rect: Rect2) -> bool:
+	return rect.end.x + position.x > 0.0 and rect.position.x + position.x < get_parent_area_size().x
+
+
 func _draw_cell(rect: Rect2, item: Dictionary, is_current: bool) -> void:
 	if is_current and _is_item_focused():
 		style.shadow(self, rect, radius(), focus_amount)
-	if data.get("preset") == "tiles":
+	if data.get("preset") in ["tiles", "capsules"]:
 		_draw_tile(rect, item, is_current)
 	elif _shows_works() or not str(item.get("art", "")).is_empty():
 		_draw_work(rect, item, is_current)
@@ -106,26 +129,33 @@ func _draw_cell(rect: Rect2, item: Dictionary, is_current: bool) -> void:
 		_draw_note(rect, item, is_current)
 
 
-## Centered over its item, but never past an edge of the page.
-func _draw_title_above(rect: Rect2, title: String) -> void:
+## Centered above its item or at the left below it, but never past an edge of the page.
+func _draw_title_beside(rect: Rect2, title: String) -> void:
 	var text_size: int = font_size(34)
 	var width: float = minf(MOST_TITLE, style.bold.get_string_size(
 		title, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x + 4.0)
 	var height: float = style.bold.get_height(text_size)
 	var left: float = MARGIN - position.x
-	var x: float = clampf(rect.get_center().x - width / 2.0, left,
+	var is_above: bool = data["titles"] == "above"
+	var x: float = clampf(rect.get_center().x - width / 2.0 if is_above else rect.position.x, left,
 		left + get_parent_area_size().x - 2.0 * MARGIN - width)
-	style.text(self, Rect2(x, -TITLE_GAP - height, width, height + 1.0), title, text_size,
-		style.bold, style.link)
+	var y: float = -TITLE_GAP - height if is_above else size.y + TITLE_GAP
+	style.text(self, Rect2(x, y, width, height + 1.0), title, text_size, style.bold,
+		style.link if is_above else style.ink)
 
 
 ## Only the picture. In a grid, the title of the item in focus stands on it.
 func _draw_tile(rect: Rect2, item: Dictionary, is_current: bool) -> void:
 	style.panel(self, rect, style.raised_card if is_current else style.card, radius())
-	var art: Texture2D = picture(MediaArtCache.LIBRARY, str(item.get("art", "")), _cell_size())
+	var extent: Vector2 = _cell_size()
+	var is_capsule: bool = _is_row() and data.get("preset") == "capsules"
+	if is_capsule:
+		# One picture for both shapes, so that nothing has to load while it opens.
+		extent.x = extent.y * OPEN_CAPSULE
+	var art: Texture2D = picture(MediaArtCache.LIBRARY, str(item.get("art", "")), extent)
 	var says_title: bool = art == null or (is_current and _is_item_focused() and not _is_row())
 	if art != null:
-		style.picture(self, rect, art, radius())
+		style.picture(self, rect, art, radius(), 1.0, is_capsule)
 	if not says_title:
 		return
 	var inner: Rect2 = rect.grow(-16.0)
@@ -268,20 +298,22 @@ func _is_row() -> bool:
 
 ## Slides a single row until the current item is all there. It never slides when a screen opens.
 func _slide_to_current() -> void:
-	var step: float = _cell_size().x + _gap()
 	var index: int = maxi(0, _items.find(navigator.key_of(str(data["id"]))))
-	var goal: float = clampf(
-		maxf(_goal, 0.0), index * step + _cell_size().x - size.x, index * step)
-	if goal == _goal:
+	var rect: Rect2 = _in_row(index, index, 0.0)
+	var goal: float = clampf(maxf(_goal, 0.0), rect.end.x - size.x, rect.position.x)
+	if goal == _goal and index == _opening:
 		return
 	var is_first: bool = _goal < 0.0
 	_goal = goal
+	_opening = index
 	if _slide != null:
 		_slide.kill()
 	if is_first or style.focus_seconds <= 0.0 or not is_inside_tree():
+		_open = index
 		_scroll = goal
 		return
-	_slide = create_tween().set_trans(style.transition).set_ease(style.easing)
+	_slide = create_tween().set_parallel().set_trans(style.transition).set_ease(style.easing)
+	_slide.tween_property(self, "_open", float(index), style.focus_seconds * 1.5)
 	_slide.tween_property(self, "_scroll", goal, style.focus_seconds * 1.5)
 
 
@@ -298,14 +330,13 @@ func _keep_focused_row_visible() -> void:
 ## A single row runs on to both edges of the page.
 func _first_visible() -> int:
 	if _is_row():
-		return maxi(0, floori((_scroll - position.x) / (_cell_size().x + _gap())))
+		return 0
 	return maxi(0, ceili(_scroll / (_cell_size().y + _gap()))) * _columns()
 
 
 func _last_visible() -> int:
 	if _is_row():
-		var right: float = get_parent_area_size().x - position.x
-		return floori((_scroll + right) / (_cell_size().x + _gap()))
+		return _items.size() - 1
 	var rows: int = floori((_area().size.y + _gap()) / (_cell_size().y + _gap()))
 	return _first_visible() + maxi(1, rows) * _columns() - 1
 
@@ -321,6 +352,9 @@ func _cell_size() -> Vector2:
 	match data.get("preset"):
 		"tiles":
 			return Vector2(height, height) if _is_row() else Vector2(width, width)
+		"capsules":
+			return Vector2(height * CAPSULE, height) if _is_row() \
+				else Vector2(width, width / CAPSULE)
 		"poster":
 			height = minf(height, (height - _gap()) / 2.0)
 		"text-list":

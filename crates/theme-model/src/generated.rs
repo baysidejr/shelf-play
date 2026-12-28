@@ -68,6 +68,8 @@ pub enum Preset {
     Surface,
     #[serde(rename = "tiles")]
     Tiles,
+    #[serde(rename = "capsules")]
+    Capsules,
     #[serde(rename = "icons")]
     Icons,
     #[serde(rename = "hints")]
@@ -93,6 +95,7 @@ impl Preset {
         Self::Wallpaper,
         Self::Surface,
         Self::Tiles,
+        Self::Capsules,
         Self::Icons,
         Self::Hints,
     ];
@@ -334,6 +337,8 @@ pub enum Font {
     GoogleSansFlex,
     #[serde(rename = "nunito-sans")]
     NunitoSans,
+    #[serde(rename = "figtree")]
+    Figtree,
 }
 
 impl Font {
@@ -341,6 +346,7 @@ impl Font {
         Self::OpenSans,
         Self::GoogleSansFlex,
         Self::NunitoSans,
+        Self::Figtree,
     ];
 }
 
@@ -365,12 +371,15 @@ pub enum Titles {
     Inside,
     #[serde(rename = "above")]
     Above,
+    #[serde(rename = "below")]
+    Below,
 }
 
 impl Titles {
     pub const ALL: &[Self] = &[
         Self::Inside,
         Self::Above,
+        Self::Below,
     ];
 }
 
@@ -597,7 +606,7 @@ pub struct Node {
     /// A row runs on to the side, past the edge of the screen. Columns is then how many fit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<Flow>,
-    /// Above names the focused item of a row over it, in the accent color.
+    /// Names the focused item of a row above it in the accent color, or below it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub titles: Option<Titles>,
     /// Whether focusing an item changes the selected work.

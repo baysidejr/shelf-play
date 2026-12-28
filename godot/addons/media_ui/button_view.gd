@@ -33,7 +33,11 @@ func _draw() -> void:
 			style.surface(self, rect.grow(-EDGE), panel(style.card), maxi(0, radius() - int(EDGE)))
 			_draw_label(rect)
 		_:
-			style.panel(self, rect, panel(style.strong), radius())
+			# It has no smaller text, so its color can be stronger than `panel` allows.
+			var color: Color = fill(style.strong)
+			if data.has("fill"):
+				color = Color(MediaThemeStyle.readable_panel(color, style.ink), color.a)
+			style.panel(self, rect, color, radius())
 			_draw_label(rect, style.ink if data.has("fill") else style.on_strong)
 	if is_focused():
 		style.ring(self, rect, corners)

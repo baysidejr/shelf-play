@@ -63,6 +63,7 @@
       "wallpaper",
       "surface",
       "tiles",
+      "capsules",
       "icons",
       "hints"
     ],
@@ -140,7 +141,8 @@
     "font": [
       "open-sans",
       "google-sans-flex",
-      "nunito-sans"
+      "nunito-sans",
+      "figtree"
     ],
     "textTone": [
       "light",
@@ -148,7 +150,8 @@
     ],
     "titles": [
       "inside",
-      "above"
+      "above",
+      "below"
     ],
     "align": [
       "left",
@@ -449,7 +452,7 @@
         "kinds": [
           "collection"
         ],
-        "doc": "Above names the focused item of a row over it, in the accent color."
+        "doc": "Names the focused item of a row above it in the accent color, or below it."
       },
       "updateSelection": {
         "type": "boolean",
