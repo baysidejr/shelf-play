@@ -708,7 +708,7 @@ If frame time degrades, disable blur and glow, then parallax and crossfades, the
 
 ## Acceptance Criteria
 
-These are implementation tests. Their presence documents the expected behavior. No runtime pass is claimed.
+These are implementation tests. Their presence documents the expected behavior. [What was really tried](../tested.md) says where each one is tested, and with which devices.
 
 ### AC-1: A case starts a film with the shell closed (FR-1, FR-5, NFR-6)
 
@@ -977,7 +977,7 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 
 **M4 status, December 2026.** MC-25 to MC-30 are built. Drives, discs, MakeMKV and Zaparoo were stand-ins in all tests, so the trials with real hardware are listed in [Questions](../questions.md).
 
-**M5 status, December 2026.** MC-31 to MC-34 are built. A test ends the programs 20 times in the middle of each kind of write: the library, a publication, a launch, a theme, a project, an upgrade, a cartridge and a saved disc (NFR-9). `media-center-measure` runs the protocols of NFR-1 to NFR-5 on a finished build. No run on a computer with a graphics card exists yet, see [Measurements](../measurements.md).
+**M5 status, December 2026.** MC-31 to MC-35 are built. The complete suite also runs on release builds, and [What was really tried](../tested.md) lists the systems and devices. A test ends the programs 20 times in the middle of each kind of write: the library, a publication, a launch, a theme, a project, an upgrade, a cartridge and a saved disc (NFR-9). `media-center-measure` runs the protocols of NFR-1 to NFR-5 on a finished build. No run on a computer with a graphics card exists yet, so AC-28 and AC-29 are open, see [Measurements](../measurements.md).
 
 ### Qualification and open decisions
 

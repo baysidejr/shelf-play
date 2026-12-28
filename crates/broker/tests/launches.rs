@@ -403,3 +403,30 @@ async fn a_program_that_ends_at_once_may_still_be_running_the_game() {
     };
     launch(&broker, "b", Origin::Tag, &steel).await.unwrap();
 }
+
+/// EC-16: a start that can't be written down doesn't happen.
+#[tokio::test]
+async fn nothing_starts_while_the_library_cannot_be_written() {
+    let home = Home::new("read-only").await;
+    let broker = home.broker(Answers::HandedOff).await;
+    let profile = id("ann");
+    let write = async |state: &'static str| {
+        let mut library = home.library.lock().await;
+        sqlx::raw_sql(state)
+            .execute(library.database())
+            .await
+            .unwrap();
+    };
+    write("PRAGMA query_only = ON").await;
+    for origin in [Origin::Remote, Origin::Tag] {
+        let orbit = request("orbit");
+        let asked = broker.launch(&profile, "a", origin, &orbit).await;
+        asked.unwrap_err();
+    }
+    assert!(home.started().is_empty());
+    write("PRAGMA query_only = OFF").await;
+    launch(&broker, "a", Origin::Remote, &request("orbit"))
+        .await
+        .unwrap();
+    assert_eq!(home.started(), ["orbit-gog"]);
+}

@@ -1,0 +1,55 @@
+# What was really tried
+
+As of December 28, 2026. Automated tests cover the rules. This page says on which systems and devices anything ran,
+so that nobody takes a stand-in for the real thing.
+
+## Systems
+
+| System | What ran there |
+|---|---|
+| Linux (Ubuntu 24.04) in the cloud, without a graphics card | All checks, also on release builds. The finished build was installed, used, measured and removed. Pictures were drawn by the processor. |
+| Windows Server 2025 in CI | All checks except those that draw pictures, also on release builds. The finished build was installed, used and removed. |
+| macOS 15 in CI | All checks except those that draw pictures. Nobody has built a package for it or opened it on a Mac. |
+| Your everyday Windows PC with a 4K screen | Theme Studio and the TV app opened from the repository on December 28, and listed the 9 Steam and 3 GOG games that are installed. No game was started, and no finished build was installed. |
+| The living-room PC | Nothing yet. |
+
+## Devices and other programs
+
+| Device or program | What stood in for it |
+|---|---|
+| Remote and its green button | Simulated key presses. The message that Windows sends for the button was read up, and its real sender never seen. |
+| Controller | Simulated button presses |
+| Cartridge | A folder that the tests connect and take away |
+| Disc drive and discs | Folders with the files of a DVD |
+| MakeMKV | A small program that prints what the MakeMKV documentation describes |
+| NFC reader and Zaparoo | A small server that sends what the Zaparoo documentation describes |
+| Games, Steam and GOG Galaxy | Sample programs. The pictures and lists of installed games were compared with the real folders on your PC. |
+| Film player | A sample program |
+| An AI that designs a theme | Scripted clients |
+
+What is left for a person is in [Questions](questions.md).
+
+## Acceptance criteria
+
+The [criteria](design/Media-Center-Design.md#acceptance-criteria) that need a device were tried with the stand-ins
+above. Paths are below `crates`, and names ending in `.gd` are in `godot/tests`.
+
+| Criterion | Where it is tested |
+|---|---|
+| AC-1 | `media-core/src/tags.rs`, `run_tv.gd` |
+| AC-2, AC-3, AC-22 | `broker/tests/launches.rs`, `run_tv.gd` |
+| AC-4 | `media-core/src/cartridges.rs` |
+| AC-5 | `run_tv.gd` |
+| AC-6 | `media-core/src/backups.rs`, `setup/tests/interrupted.rs` |
+| AC-7 | `media-core/tests/service.rs`, `run_tv.gd`. Resuming a film is left to the player, and no real player was tried. |
+| AC-8, AC-10 | `run_routes.gd`, `run_contrast.gd` |
+| AC-9 | `run_studio.gd`, with a simulated pointer. No person has built a screen yet. |
+| AC-11, AC-12 | `domain/src/rotation.rs`, `installer/tests/recovery.rs`, `media-core/tests/service.rs` |
+| AC-13, AC-16 | `theme-mcp/tests/preview.rs` |
+| AC-14, AC-15, AC-17 | `studio-core/tests/authoring.rs` |
+| AC-18 | `run_views.gd`, for pictures that arrive late or in another order |
+| AC-19, AC-20, AC-23 | `library/tests/histories.rs`, `run_stories.gd`, `run_views.gd` |
+| AC-21 | `history-model/src/lib.rs` for dates, `run_routes.gd` for reading every event. The TV app has no code that opens a video, a browser or a connection to another computer. |
+| AC-24, AC-25, AC-27 | `library/tests/shelves.rs`, `media-core/tests/service.rs`, `media-core/src/capabilities.rs` |
+| AC-26 | `library/src/upgrade.rs`, `setup/tests/upgrade.rs` |
+| AC-28, AC-29 | Not met yet. [Measurements](measurements.md) has the first numbers, from a computer that can't show whether the targets are met. |

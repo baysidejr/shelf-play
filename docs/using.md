@@ -16,7 +16,8 @@ media-center-setup --remove          # remove the programs, and keep the library
 ```
 
 The background service answers the green button of a Media Center remote and the tags on your cases, also while
-the TV app is closed. It opens no window by itself.
+the TV app is closed. It opens no window by itself. To see the TV app at every sign-in on Windows, press Windows+R, open
+`shell:startup`, and copy the Media Center shortcut from the start menu into that folder.
 
 Your library is in this folder:
 

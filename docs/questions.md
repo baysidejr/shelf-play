@@ -6,10 +6,10 @@ Nothing here holds up the work. Each line says what is built meanwhile.
 
 | Question | What is built meanwhile |
 |---|---|
-| Should the TV app open by itself at sign-in on the media PC? | It doesn't. The README says how to turn it on. |
+| Should the TV app open by itself at sign-in on the media PC? | It doesn't. [Use Media Center](using.md#install-upgrade-and-go-back) says how to turn it on. |
 | May the app look up missing film pictures at The Movie Database? | It would need a free key of your own, and it would send film titles there. For now only pictures on your own drives are used. |
 | Should other people get this app? | It is packaged for your own computers. For others it would need a code signing certificate, which costs money every year, and the licenses of the Rust libraries inside. |
-| Which player should films open in: PowerDVD, or another one? | Without a choice, a film opens in the program that Windows uses for it. The README says how to choose one. |
+| Which player should films open in: PowerDVD, or another one? | Without a choice, a film opens in the program that Windows uses for it. [Use Media Center](using.md#games-and-films) says how to choose one. |
 | Is it fine that a copy of a whole disc keeps its copy protection? | Yes for now. Media Center never asks MakeMKV to remove it, so not every player opens such a copy. Saving the main film as one file is left to MakeMKV, so save only discs that you may copy. |
 
 ## To try on the living-room PC

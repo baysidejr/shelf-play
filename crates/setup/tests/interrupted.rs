@@ -383,7 +383,16 @@ impl Tv {
             ..Options::default()
         };
         let folder = data.clone();
-        tokio::spawn(async move { run(&folder, Nothing, options).await });
+        tokio::spawn(async move {
+            // The one that the test had before may need a moment to let go of the folder.
+            while run(&folder, Nothing, options.clone())
+                .await
+                .unwrap()
+                .is_none()
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        });
         let endpoint = loop {
             match Endpoint::read(&endpoint_file(&data)) {
                 Ok(endpoint) => break endpoint,

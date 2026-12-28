@@ -27,7 +27,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -47,3 +47,7 @@ jobs:
           else
             tools/check-package.sh
           fi
+      # On main the usual checks run at the same time.
+      - name: Check the release builds
+        if: github.event_name != 'push'
+        run: tools/check.sh --release
