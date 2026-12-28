@@ -10,15 +10,14 @@ func rows() -> Array[SettingsRow]:
 	var result: Array[SettingsRow] = []
 	var looks: Dictionary = await _read("/appearance")
 	if not looks.is_empty():
-		var installed: Array = looks["installed"]
+		var themes: Array = looks["themes"]
+		var ids: Array = themes.map(func(theme: Dictionary) -> String: return theme["id"])
 		var now: Dictionary = looks["appearance"] if looks["appearance"] != null else {}
-		if not installed.is_empty():
-			result.append(SettingsRow.new("Theme", _choose_theme.bind(installed),
-				"What Media Center looks like", _host.theme_title()))
-		if installed.size() > 1:
-			var mode: String = now.get("mode", "fixed")
-			result.append(SettingsRow.new("Change the theme by itself", _choose_mode.bind(installed, mode),
-				"Takes turns between all themes", MODES[mode]))
+		result.append(SettingsRow.new("Theme", _choose_theme.bind(themes, ids),
+			"What Media Center looks like. It changes right away", _host.theme_title()))
+		var mode: String = now.get("mode", "fixed")
+		result.append(SettingsRow.new("Change the theme by itself", _choose_mode.bind(ids, mode),
+			"Takes turns between all themes", MODES[mode]))
 	result.append(SettingsRow.switch("Larger text", _host.text_scale > 1.0, func() -> void:
 		await _show_as({"largeText": _host.text_scale <= 1.0}), "Easier to read from far away"))
 	result.append(SettingsRow.switch("Less motion", _host.reduced_motion, func() -> void:
@@ -35,25 +34,24 @@ func _show_as(wanted: Dictionary) -> void:
 		await _host.show_theme()
 
 
-func _choose_theme(installed: Array) -> void:
+func _choose_theme(themes: Array, ids: Array) -> void:
 	var names: Array[String] = []
-	for theme: String in installed:
-		names.append(theme.capitalize())
-	var choice: int = await _pick("Which theme?", "", names, installed.find(_host.theme_id))
+	names.assign(themes.map(func(theme: Dictionary) -> String: return theme["title"]))
+	var choice: int = await _pick("Which theme?", "", names, ids.find(_host.theme_id))
 	if choice >= 0:
-		await _change({"mode": "fixed", "themeId": installed[choice], "pool": installed})
+		await _change({"mode": "fixed", "themeId": ids[choice], "pool": ids})
 
 
-func _choose_mode(installed: Array, now: String) -> void:
+func _choose_mode(ids: Array, now: String) -> void:
 	var modes: Array[String] = MODES.keys()
 	var names: Array[String] = []
 	names.assign(MODES.values())
 	var choice: int = await _pick("When should the theme change?", "", names, modes.find(now))
 	if choice < 0:
 		return
-	var wanted: Dictionary = {"mode": modes[choice], "pool": installed}
+	var wanted: Dictionary = {"mode": modes[choice], "pool": ids}
 	if modes[choice] == "fixed":
-		wanted["themeId"] = _host.theme_id if installed.has(_host.theme_id) else installed[0]
+		wanted["themeId"] = _host.theme_id
 	await _change(wanted)
 
 

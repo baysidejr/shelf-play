@@ -30,16 +30,24 @@ pub struct Appearance {
 pub struct AppearanceView {
     /// `None` shows the built-in theme.
     pub appearance: Option<Appearance>,
-    /// What can be chosen now.
-    pub installed: BTreeSet<Id>,
+    /// What can be chosen now, in the order to show it in.
+    pub themes: Vec<ThemeChoice>,
 }
 
-/// The theme to show. Its folder is on this computer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ThemeChoice {
+    pub id: Id,
+    pub title: String,
+}
+
+/// The theme to show. Its folder is on this computer. A theme that comes with the TV app has none.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ShownTheme {
     pub id: Id,
-    pub directory: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
 }
 
 /// A package that waits for the owner's approval.

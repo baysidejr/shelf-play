@@ -182,6 +182,18 @@ impl Installer {
             .collect()
     }
 
+    /// What the owner knows an installed theme by.
+    pub fn title(&self, id: &Id) -> Option<String> {
+        let theme = self.themes.get(id)?;
+        let release = [&theme.current, &theme.known_good]
+            .into_iter()
+            .flatten()
+            .find(|release| self.may_start(id, theme, release))?;
+        let text = fs::read(self.directory(id, release).join("theme.json")).ok()?;
+        let document: serde_json::Value = serde_json::from_slice(&text).ok()?;
+        Some(document["title"].as_str()?.to_owned())
+    }
+
     /// Call this right before showing a theme. Returns the directory to load. The start counts as
     /// failed until `works` is called. After two failures the known-good version takes over, and
     /// if there is none the result is `None`. Then show the built-in recovery screen.

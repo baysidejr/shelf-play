@@ -412,10 +412,14 @@ async fn themes_come_from_the_inbox_and_a_broken_one_gives_way() {
     );
     assert_eq!(activate(2).await.0, StatusCode::OK);
 
-    // The last one installed is the fixed theme. It never gets to work, so the third try is without it.
-    assert_eq!(start().await["id"], "stadia");
-    assert_eq!(start().await["id"], "stadia");
-    assert_eq!(start().await, Value::Null);
+    // The last one installed is the fixed theme. It never gets to work, so the third try is the
+    // built-in one with this ID.
+    for _ in 0..2 {
+        let shown = start().await;
+        assert_eq!(shown["id"], "stadia");
+        assert!(shown["directory"].is_string());
+    }
+    assert_eq!(start().await, json!({"id": "stadia"}));
 
     let put = async |body: Value| {
         answer(tv.request(Method::PUT, "/appearance").json(&body))
@@ -438,10 +442,28 @@ async fn themes_come_from_the_inbox_and_a_broken_one_gives_way() {
         StatusCode::NO_CONTENT
     );
     let looks = tv.get("/appearance").await.1;
+    assert_eq!(looks["appearance"], startup);
+    let ids: Vec<_> = looks["themes"].as_array().unwrap().iter().collect();
+    let ids: Vec<_> = ids.iter().map(|theme| &theme["id"]).collect();
     assert_eq!(
-        looks,
-        json!({"appearance": startup, "installed": ["column"]})
+        ids,
+        [
+            "stadia",
+            "xbox-series-style",
+            "switch-style",
+            "big-picture-style",
+            "column"
+        ]
     );
+    assert_eq!(looks["themes"][2]["title"], "Nintendo Switch style");
+
+    // A theme that comes with the app starts without a folder, and again after a restart of the app.
+    let built_in =
+        json!({"mode": "fixed", "themeId": "switch-style", "pool": [], "avoidRepeat": true});
+    assert_eq!(put(built_in).await, StatusCode::NO_CONTENT);
+    for _ in 0..3 {
+        assert_eq!(start().await, json!({"id": "switch-style"}));
+    }
 }
 
 /// AC-27: what does not work says so, and the shelves are read all the same.

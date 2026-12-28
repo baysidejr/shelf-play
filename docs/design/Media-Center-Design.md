@@ -547,7 +547,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `POST /v1/packages/activate` | Digest, and the history revision that the owner agreed to replace | The new theme or history revision, or what is wrong with the package. `REVISION_CONFLICT` names the active revision. Never accepts a path. |
 | `POST /v1/theme/start` | The local date | The theme to show and its folder, or null for the built-in theme. Counts as a failed start until `POST /v1/theme/works`. |
 | `POST /v1/theme/works` | Theme ID | The theme showed a usable screen. |
-| `GET` and `PUT /v1/appearance` | Mode, pool, fixed theme and avoid-repeat | The rotation settings and the installed themes. |
+| `GET` and `PUT /v1/appearance` | Mode, pool, fixed theme and avoid-repeat | The rotation settings, and the themes to choose from with their titles. |
 | `GET /v1/events` | Epoch and the last sequence number seen | Waits up to 20 seconds for ordered scoped events, or answers `resync_required`. |
 
 ```typescript
@@ -1052,6 +1052,7 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | MC-49 | MC-48 | A theme in the style of the Xbox Series console: a full-screen picture of the selected game, round icons for the menu, one sliding row of square covers and a line that names the keys. It has no logo, typeface or artwork of the console's maker. |
 | MC-50 | MC-49 | A theme in the style of the Nintendo Switch: light pages with dark text, one row of large square covers with the title above the one in focus, round icons below and a line that names the keys. Same rule about the maker's logo, typeface and artwork. |
 | MC-51 | MC-50 | A theme in the style of Steam Big Picture: a row of tall covers where the current one opens wide, the title below it, a tab line, and a dark bar that names the keys. Same rule about the maker's logo, typeface and artwork. |
+| MC-52 | MC-51 | Every theme that comes with the app can be chosen by name in Settings and shows right away, without leaving Settings or losing the place. |
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 

@@ -171,6 +171,11 @@ on port 7497, put `{"port": 1234}` with its port in `tags.json`.
 
 ## Themes and histories
 
+Open Settings, choose **Look**, then **Theme**. These come with Media Center: Stadia, Xbox Series style, Nintendo
+Switch style, Steam Big Picture style and Column. A choice shows right away, in the place where you are. **Change the
+theme by itself** takes turns between them. The names say what a theme resembles. None of them comes from the makers
+of those systems.
+
 Put a `.mctheme` or `.mchistory` file in the `inbox` folder of the library, and choose it in Settings. To make your
 own, open Theme Studio and follow [Build the Home screen](build-home.md).
 

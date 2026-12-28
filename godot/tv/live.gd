@@ -8,7 +8,8 @@ signal noticed(text: String)
 ## Shows what stands in for a theme that cannot start.
 signal failed(reason: String)
 
-const BUILT_IN: String = "themes/stadia.theme.json"
+## The built-in theme until somebody chooses another.
+const FIRST_THEME: String = "stadia"
 ## Long enough to read what is starting.
 const NOTICE_SECONDS: float = 1.5
 const DESTINATIONS: Dictionary[String, String] = {
@@ -37,8 +38,8 @@ var packages: PackageRows = PackageRows.new(self)
 var timelines: TimelinesPage = TimelinesPage.new(self)
 var store: StoreScreen
 var settings: SettingsScreen
-## The theme on the screen. Empty for the built-in one.
-var theme_id: String = ""
+## The theme on the screen.
+var theme_id: String = FIRST_THEME
 var text_scale: float = 1.0
 var reduced_motion: bool = false
 
@@ -156,15 +157,20 @@ func show_theme(place: Dictionary = {}) -> void:
 		if reply["status"] != 200 or reply["body"] == null:
 			break
 		chosen = reply["body"]
-		var directory: String = chosen["directory"]
-		if _open(_read(directory.path_join("theme.json")), directory.path_join("assets")):
+		var opens: bool = false
+		if chosen.has("directory"):
+			var directory: String = chosen["directory"]
+			opens = _open(_read(directory.path_join("theme.json")), directory.path_join("assets"))
+		else:
+			opens = _open_built_in(str(chosen["id"]))
+		if opens:
 			theme = chosen
 			break
-	if theme.is_empty() and not _open(_read(MediaFiles.root().path_join(BUILT_IN)), ""):
+	if theme.is_empty() and not _open_built_in(FIRST_THEME):
 		_view.hide()
 		failed.emit("The built-in theme is damaged.")
 		return
-	theme_id = theme.get("id", "")
+	theme_id = theme.get("id", FIRST_THEME)
 	_view.show()
 	if not place.is_empty():
 		_view.return_to(place)
@@ -181,6 +187,11 @@ func show_theme(place: Dictionary = {}) -> void:
 func close() -> void:
 	await client.close()
 	get_tree().quit()
+
+
+## A theme that comes with this app.
+func _open_built_in(id: String) -> bool:
+	return _open(_read(MediaFiles.root().path_join("themes/%s.theme.json" % id)), "")
 
 
 func _open(theme: Dictionary, assets: String) -> bool:
