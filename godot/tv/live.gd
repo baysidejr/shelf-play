@@ -12,17 +12,22 @@ const BUILT_IN: String = "themes/stadia.theme.json"
 ## Long enough to read what is starting.
 const NOTICE_SECONDS: float = 1.5
 const DESTINATIONS: Dictionary[String, String] = {
-	"open_disc": "Discs", "open_cartridges": "Cartridges", "open_artifact": "Opening pictures",
+	"open_disc": "Discs", "open_artifact": "Opening pictures",
 	"shuffle": "Shuffle", "show_sources": "Opening sources",
 }
+
+const RELOADS: Array[String] = [
+	"library.changed", "history.changed", "launch.changed", "device.changed"]
 
 var client: CoreClient = CoreClient.new()
 var library: LiveLibrary = LiveLibrary.new(client)
 var sheet: Sheet
+var cartridges: CartridgeSheets = CartridgeSheets.new(self)
 
 var _view: MediaThemeView
 ## The launch that this app made way for.
 var _playing: String = ""
+var _away: bool = false
 var _last_read: String = ""
 var _window_mode: Window.Mode = Window.MODE_WINDOWED
 var _numbers: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -32,6 +37,14 @@ func _init(view: MediaThemeView) -> void:
 	_view = view
 	add_child(client)
 	add_child(library)
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_IN:
+			_away = false
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_away = true
 
 
 func open(data: String) -> void:
@@ -50,6 +63,7 @@ func open(data: String) -> void:
 	await show_theme(place)
 	if _view.navigator == null:
 		return
+	cartridges.remember()
 	library.updated.connect(_show_library)
 	client.changed.connect(_on_changed)
 	_view.moved.connect(_on_moved)
@@ -126,9 +140,9 @@ func _on_changed(topics: Array[String]) -> void:
 		_come_to_front()
 	elif topics.has("launch.changed"):
 		_follow_game()
-	if topics.is_empty() or topics.any(func(topic: String) -> bool:
-			return topic in ["library.changed", "history.changed", "launch.changed"]):
-		library.reload()
+	if topics.is_empty() or topics.any(func(topic: String) -> bool: return topic in RELOADS):
+		await library.reload()
+		await cartridges.follow()
 
 
 ## Windows keeps a new window behind the one in front, unless that one leaves.
@@ -158,7 +172,6 @@ func _come_to_front() -> void:
 	var window: Window = get_window()
 	if window.mode == Window.MODE_MINIMIZED:
 		window.mode = _window_mode
-	window.move_to_foreground()
 	window.grab_focus()
 	noticed.emit("Welcome back")
 
@@ -202,7 +215,7 @@ func _on_requested(request: Dictionary) -> void:
 	var action: String = request["action"]
 	match action:
 		"launch_selection", "play_event":
-			await _launch(_launch_body(request))
+			await launch(_launch_body(request))
 		"open_sources":
 			await _choose_copy(request)
 		"explain_place":
@@ -210,6 +223,8 @@ func _on_requested(request: Dictionary) -> void:
 		"add_sources":
 			await ask("Add your games", "List your Steam and GOG folders in this file. They show up "
 				+ "here within ten minutes.\n\n" + client.data.path_join("roots.json"), ["Close"])
+		"open_cartridges":
+			await cartridges.show()
 		"open_settings", "menu":
 			await _settings()
 		"open_system":
@@ -229,6 +244,11 @@ func ask(title: String, text: String, rows: Array[String]) -> int:
 	return choice
 
 
+## Whether another program is in front.
+func is_away() -> bool:
+	return _away
+
+
 func _launch_body(request: Dictionary) -> Dictionary:
 	var body: Dictionary = {"workId": request["workId"]}
 	if request.has("editionId"):
@@ -244,7 +264,7 @@ func _launch_body(request: Dictionary) -> Dictionary:
 	return body
 
 
-func _launch(body: Dictionary) -> void:
+func launch(body: Dictionary) -> void:
 	var title: String = library.view.title_of(str(body["workId"]))
 	# Another press is another request. A repeat of this one after a lost reply is not.
 	var key: String = "%d-%d" % [Time.get_unix_time_from_system() * 1000.0, _numbers.randi()]
@@ -269,7 +289,7 @@ func _launch(body: Dictionary) -> void:
 			var text: String = "It stays open. Save there first if you need to."
 			if await ask("%s is still running" % other, text, ["Go back", "Start %s" % title]) == 1:
 				body["insteadOf"] = answer["playing"]["id"]
-				await _launch(body)
+				await launch(body)
 		_:
 			noticed.emit("%s could not start. Try again." % title)
 
@@ -322,7 +342,7 @@ func _offer(body: Dictionary, choices: Array, other_release: bool) -> void:
 			return
 		if always == 1:
 			await client.write("/preferences", {"sourceId": body["sourceId"]})
-	await _launch(body)
+	await launch(body)
 
 
 func _settings() -> void:
@@ -448,6 +468,8 @@ static func _why_not(title: String, code: String) -> String:
 			return "Steam could not be opened."
 		"WRONG_SYSTEM":
 			return "%s is made for Windows." % title
+		"CARTRIDGE_CHANGED":
+			return "The cartridge changed. Open Cartridges to look at it."
 		"COPY_MISSING":
 			return "%s is not where it was. Is its drive connected?" % title
 	return "%s did not start." % title

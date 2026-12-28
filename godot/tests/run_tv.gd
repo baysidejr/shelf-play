@@ -36,6 +36,7 @@ func _initialize() -> void:
 	await _look_at_what_works()
 	await _hide_a_title()
 	await _replace_the_history()
+	await _use_a_cartridge()
 	await _leave_and_stay()
 	await _come_home()
 	await _live.client.close()
@@ -152,6 +153,41 @@ func _replace_the_history() -> void:
 	await _until("the new revision is read", func() -> bool:
 		return _live.library.view.revision_of("steel-sky") == 2)
 	_expect(_view.navigator.event == "freeware", "the event stays on the screen")
+
+
+## A drive is only looked at. It takes the owner to make it a cartridge, and a press to start its game.
+func _use_a_cartridge() -> void:
+	_plug_in("unplugged", "plugged")
+	await _until("the drive is there", func() -> bool:
+		return _live.library.devices["drives"] != [])
+	_expect(_live.sheet == null, "a drive that is no cartridge does not interrupt")
+	_live._on_requested({"action": "open_cartridges"})
+	await _sheet("Cartridges")
+	_expect(_live.sheet.rows[0] == "Make Red a cartridge", _live.sheet.rows[0])
+	_live.press("ok")
+	await _sheet("Which game is on this cartridge?")
+	_live.press("ok")
+	await _sheet("Is it the Orbit in your library?")
+	await _picture("same-game")
+	_live.press("ok")
+	await _sheet("Trust Red to start Orbit?")
+	await _picture("trust-a-cartridge")
+	_live.press("down")
+	_live.press("ok")
+	await _notice("Orbit is ready to play from Red.")
+	_expect(_live.library.view.text("device.cartridge", "", "") == "Ready", "the theme shows it")
+	_plug_in("plugged", "unplugged")
+	await _notice("Orbit is not connected any more.")
+	_plug_in("unplugged", "plugged")
+	await _sheet("Orbit")
+	await _picture("cartridge")
+	_live.press("ok")
+	await _notice("Starting Orbit")
+
+
+func _plug_in(from: String, to: String) -> void:
+	var data: String = _live.client.data
+	DirAccess.rename_absolute(data.path_join(from), data.path_join(to))
 
 
 func _leave_and_stay() -> void:

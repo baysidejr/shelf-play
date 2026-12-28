@@ -20,6 +20,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/4-matches.sql"),
     include_str!("../migrations/5-settings.sql"),
     include_str!("../migrations/6-hidden.sql"),
+    include_str!("../migrations/7-cartridges.sql"),
 ];
 
 const FILE: &str = "library.db";

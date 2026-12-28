@@ -412,5 +412,6 @@ async fn titles_get_the_pictures_that_are_here_already() {
     let newer = library.browse(&Filter::default(), None, 10).await.unwrap();
     assert_ne!(newer.cards[0].art_id, Some(cover));
     drop(library);
-    fs::remove_dir_all(root).unwrap();
+    // Windows may still have the closed library open.
+    let _ = fs::remove_dir_all(root);
 }

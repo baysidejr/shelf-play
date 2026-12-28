@@ -16,6 +16,7 @@ Nothing here holds up the work. Each line says what is built meanwhile.
 |---|---|
 | Press the green button with the TV app closed, open and behind a full-screen game. | Only the real remote and receiver show which keys arrive, and Windows decides which window may come in front. |
 | Start one GOG game, one Steam game and one that you have in both stores. Quit each one. | The tests start sample programs, never a real game. |
+| Make a cartridge of a real SSD, play from it, unplug it from the TV app and connect it to another port. | Only a real drive shows whether Windows lets go of it, and under which letter it comes back. |
 | Run `godot --path godot --script res://tests/measure_focus.gd`. | The target of 50 ms is for that PC and that TV. |
 
 ## To try on any PC

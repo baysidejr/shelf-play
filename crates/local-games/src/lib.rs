@@ -8,11 +8,13 @@ use std::path::{Path, PathBuf};
 use domain::{Found, Provider, WorkKind};
 use serde::{Deserialize, Serialize};
 
+mod cartridge;
 mod movies;
 mod pictures;
 mod play;
 mod vdf;
 
+pub use cartridge::{Manifest, OnCartridge, Payload, cartridge_task, games_on};
 pub use movies::{Film, film, is_disc};
 pub use pictures::Clients;
 pub use play::{CannotPlay, PlayTask, gog_task};
@@ -93,8 +95,8 @@ fn steam(root: &Path) -> Games {
         }
         let text = read(&root.join("steamapps").join(name));
         match text.ok().and_then(|text| manifest(root, &text)) {
-            Some(Manifest::Game(game)) => found.push(game),
-            Some(Manifest::Other) => {}
+            Some(SteamEntry::Game(game)) => found.push(game),
+            Some(SteamEntry::Other) => {}
             // Steam may be writing it right now.
             None => complete = false,
         }
@@ -102,13 +104,13 @@ fn steam(root: &Path) -> Games {
     Ok((sorted(found), complete))
 }
 
-enum Manifest {
+enum SteamEntry {
     Game(Found),
     /// Not installed, or not a game.
     Other,
 }
 
-fn manifest(root: &Path, text: &str) -> Option<Manifest> {
+fn manifest(root: &Path, text: &str) -> Option<SteamEntry> {
     const INSTALLED: u32 = 4;
     let file = vdf::parse(text)?;
     let app = file.get("AppState")?;
@@ -132,9 +134,9 @@ fn manifest(root: &Path, text: &str) -> Option<Manifest> {
             .iter()
             .any(|prefix| name.starts_with(prefix));
     if tool || state & INSTALLED == 0 || inside(root, &folder).is_none() {
-        return Some(Manifest::Other);
+        return Some(SteamEntry::Other);
     }
-    Some(Manifest::Game(game(Provider::Steam, id, name, folder)))
+    Some(SteamEntry::Game(game(Provider::Steam, id, name, folder)))
 }
 
 #[derive(Deserialize)]

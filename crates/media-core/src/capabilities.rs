@@ -83,10 +83,15 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
     let button = if found.button { Available } else { NeedsSetup };
     let reason = "Let the remote's software run the Home command.";
     add("home.button", "Home button of the remote", button, reason);
+    let reason = "Drives can't be told apart on this system yet.";
+    let cartridges = match found.system {
+        "windows" | "linux" => Available,
+        _ => Unsupported,
+    };
+    add("cartridge.read", "Read cartridges", cartridges, reason);
     for (id, label) in [
         ("play.disc", "Play discs"),
         ("backup.disc", "Back up discs"),
-        ("cartridge.read", "Read cartridges"),
     ] {
         add(id, label, Unsupported, "This version can't do that yet.");
     }

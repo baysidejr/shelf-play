@@ -53,6 +53,10 @@ that Windows uses for them. To choose a player, and to play folders with a copy 
 {"program": "C:/Program Files/VideoLAN/VLC/vlc.exe", "arguments": ["--fullscreen", "{film}"]}
 ```
 
+A drive with a GOG game, or with a folder that has one program in it, can become a cartridge. Connect it and open
+Cartridges in the TV app. From then on it offers that game whenever it is connected, and needs your approval again
+if the game's program changes.
+
 To install a theme or a history, put its file in
 `.library/inbox` and choose it in Settings, which also lists what works on this computer.
 
