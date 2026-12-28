@@ -420,6 +420,19 @@
                                 "minimum": 0,
                                 "maximum": 96,
                                 "description": "Default corner radius. Unit: px."
+                              },
+                              "font": {
+                                "enum": [
+                                  "open-sans",
+                                  "google-sans-flex"
+                                ],
+                                "description": "Typeface of every text.",
+                                "default": "open-sans"
+                              },
+                              "ambient": {
+                                "type": "boolean",
+                                "description": "Tints the background with the colors of the selected title's artwork, dark enough for text.",
+                                "default": false
                               }
                             },
                             "additionalProperties": false,
@@ -465,6 +478,13 @@
                               "reduced": {
                                 "const": "instant",
                                 "description": "Reduced motion always jumps to the end state."
+                              },
+                              "growPercent": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 20,
+                                "description": "How much larger a focused item gets. Unit: %.",
+                                "default": 0
                               }
                             },
                             "additionalProperties": false,
@@ -582,7 +602,8 @@
                                           "text-reader",
                                           "gallery",
                                           "caption",
-                                          "outline"
+                                          "outline",
+                                          "backdrop"
                                         ],
                                         "description": "Built-in visual treatment."
                                       },
@@ -604,7 +625,8 @@
                                           "history.title",
                                           "event.title",
                                           "event.body",
-                                          "event.artifacts"
+                                          "event.artifacts",
+                                          "clock.time"
                                         ],
                                         "description": "Approved data source."
                                       },
@@ -737,6 +759,24 @@
                                         "maximum": 96,
                                         "description": "Text size. Unit: px."
                                       },
+                                      "align": {
+                                        "enum": [
+                                          "left",
+                                          "center",
+                                          "right"
+                                        ],
+                                        "description": "Side that the text starts from.",
+                                        "default": "left"
+                                      },
+                                      "anchor": {
+                                        "enum": [
+                                          "top",
+                                          "middle",
+                                          "bottom"
+                                        ],
+                                        "description": "Where the text stands in its rectangle. A title plate always centers it.",
+                                        "default": "top"
+                                      },
                                       "radius": {
                                         "type": "integer",
                                         "minimum": 0,
@@ -754,7 +794,15 @@
                                           "disc",
                                           "cartridge",
                                           "settings",
-                                          "next"
+                                          "next",
+                                          "history",
+                                          "home",
+                                          "games",
+                                          "movies",
+                                          "store",
+                                          "search",
+                                          "shuffle",
+                                          "power"
                                         ],
                                         "description": "Built-in icon."
                                       },
@@ -872,6 +920,38 @@
                                             "kind": {
                                               "enum": [
                                                 "collection"
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "if": {
+                                          "required": [
+                                            "align"
+                                          ]
+                                        },
+                                        "then": {
+                                          "properties": {
+                                            "kind": {
+                                              "enum": [
+                                                "text"
+                                              ]
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "if": {
+                                          "required": [
+                                            "anchor"
+                                          ]
+                                        },
+                                        "then": {
+                                          "properties": {
+                                            "kind": {
+                                              "enum": [
+                                                "text"
                                               ]
                                             }
                                           }
@@ -1501,6 +1581,19 @@
                                   "minimum": 0,
                                   "maximum": 96,
                                   "description": "Default corner radius. Unit: px."
+                                },
+                                "font": {
+                                  "enum": [
+                                    "open-sans",
+                                    "google-sans-flex"
+                                  ],
+                                  "description": "Typeface of every text.",
+                                  "default": "open-sans"
+                                },
+                                "ambient": {
+                                  "type": "boolean",
+                                  "description": "Tints the background with the colors of the selected title's artwork, dark enough for text.",
+                                  "default": false
                                 }
                               },
                               "additionalProperties": false,
@@ -1546,6 +1639,13 @@
                                 "reduced": {
                                   "const": "instant",
                                   "description": "Reduced motion always jumps to the end state."
+                                },
+                                "growPercent": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 20,
+                                  "description": "How much larger a focused item gets. Unit: %.",
+                                  "default": 0
                                 }
                               },
                               "additionalProperties": false,
@@ -1663,7 +1763,8 @@
                                             "text-reader",
                                             "gallery",
                                             "caption",
-                                            "outline"
+                                            "outline",
+                                            "backdrop"
                                           ],
                                           "description": "Built-in visual treatment."
                                         },
@@ -1685,7 +1786,8 @@
                                             "history.title",
                                             "event.title",
                                             "event.body",
-                                            "event.artifacts"
+                                            "event.artifacts",
+                                            "clock.time"
                                           ],
                                           "description": "Approved data source."
                                         },
@@ -1818,6 +1920,24 @@
                                           "maximum": 96,
                                           "description": "Text size. Unit: px."
                                         },
+                                        "align": {
+                                          "enum": [
+                                            "left",
+                                            "center",
+                                            "right"
+                                          ],
+                                          "description": "Side that the text starts from.",
+                                          "default": "left"
+                                        },
+                                        "anchor": {
+                                          "enum": [
+                                            "top",
+                                            "middle",
+                                            "bottom"
+                                          ],
+                                          "description": "Where the text stands in its rectangle. A title plate always centers it.",
+                                          "default": "top"
+                                        },
                                         "radius": {
                                           "type": "integer",
                                           "minimum": 0,
@@ -1835,7 +1955,15 @@
                                             "disc",
                                             "cartridge",
                                             "settings",
-                                            "next"
+                                            "next",
+                                            "history",
+                                            "home",
+                                            "games",
+                                            "movies",
+                                            "store",
+                                            "search",
+                                            "shuffle",
+                                            "power"
                                           ],
                                           "description": "Built-in icon."
                                         },
@@ -1953,6 +2081,38 @@
                                               "kind": {
                                                 "enum": [
                                                   "collection"
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "if": {
+                                            "required": [
+                                              "align"
+                                            ]
+                                          },
+                                          "then": {
+                                            "properties": {
+                                              "kind": {
+                                                "enum": [
+                                                  "text"
+                                                ]
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "if": {
+                                            "required": [
+                                              "anchor"
+                                            ]
+                                          },
+                                          "then": {
+                                            "properties": {
+                                              "kind": {
+                                                "enum": [
+                                                  "text"
                                                 ]
                                               }
                                             }
@@ -2483,7 +2643,8 @@
                                   "text-reader",
                                   "gallery",
                                   "caption",
-                                  "outline"
+                                  "outline",
+                                  "backdrop"
                                 ],
                                 "description": "Built-in visual treatment."
                               },
@@ -2505,7 +2666,8 @@
                                   "history.title",
                                   "event.title",
                                   "event.body",
-                                  "event.artifacts"
+                                  "event.artifacts",
+                                  "clock.time"
                                 ],
                                 "description": "Approved data source."
                               },
@@ -2638,6 +2800,24 @@
                                 "maximum": 96,
                                 "description": "Text size. Unit: px."
                               },
+                              "align": {
+                                "enum": [
+                                  "left",
+                                  "center",
+                                  "right"
+                                ],
+                                "description": "Side that the text starts from.",
+                                "default": "left"
+                              },
+                              "anchor": {
+                                "enum": [
+                                  "top",
+                                  "middle",
+                                  "bottom"
+                                ],
+                                "description": "Where the text stands in its rectangle. A title plate always centers it.",
+                                "default": "top"
+                              },
                               "radius": {
                                 "type": "integer",
                                 "minimum": 0,
@@ -2655,7 +2835,15 @@
                                   "disc",
                                   "cartridge",
                                   "settings",
-                                  "next"
+                                  "next",
+                                  "history",
+                                  "home",
+                                  "games",
+                                  "movies",
+                                  "store",
+                                  "search",
+                                  "shuffle",
+                                  "power"
                                 ],
                                 "description": "Built-in icon."
                               },
@@ -2777,6 +2965,38 @@
                                     }
                                   }
                                 }
+                              },
+                              {
+                                "if": {
+                                  "required": [
+                                    "align"
+                                  ]
+                                },
+                                "then": {
+                                  "properties": {
+                                    "kind": {
+                                      "enum": [
+                                        "text"
+                                      ]
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "if": {
+                                  "required": [
+                                    "anchor"
+                                  ]
+                                },
+                                "then": {
+                                  "properties": {
+                                    "kind": {
+                                      "enum": [
+                                        "text"
+                                      ]
+                                    }
+                                  }
+                                }
                               }
                             ]
                           },
@@ -2894,7 +3114,8 @@
                             "text-reader",
                             "gallery",
                             "caption",
-                            "outline"
+                            "outline",
+                            "backdrop"
                           ],
                           "description": "Built-in visual treatment."
                         },
@@ -2916,7 +3137,8 @@
                             "history.title",
                             "event.title",
                             "event.body",
-                            "event.artifacts"
+                            "event.artifacts",
+                            "clock.time"
                           ],
                           "description": "Approved data source."
                         },
@@ -3049,6 +3271,24 @@
                           "maximum": 96,
                           "description": "Text size. Unit: px."
                         },
+                        "align": {
+                          "enum": [
+                            "left",
+                            "center",
+                            "right"
+                          ],
+                          "description": "Side that the text starts from.",
+                          "default": "left"
+                        },
+                        "anchor": {
+                          "enum": [
+                            "top",
+                            "middle",
+                            "bottom"
+                          ],
+                          "description": "Where the text stands in its rectangle. A title plate always centers it.",
+                          "default": "top"
+                        },
                         "radius": {
                           "type": "integer",
                           "minimum": 0,
@@ -3066,7 +3306,15 @@
                             "disc",
                             "cartridge",
                             "settings",
-                            "next"
+                            "next",
+                            "history",
+                            "home",
+                            "games",
+                            "movies",
+                            "store",
+                            "search",
+                            "shuffle",
+                            "power"
                           ],
                           "description": "Built-in icon."
                         },
@@ -3184,6 +3432,38 @@
                               "kind": {
                                 "enum": [
                                   "collection"
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "if": {
+                            "required": [
+                              "align"
+                            ]
+                          },
+                          "then": {
+                            "properties": {
+                              "kind": {
+                                "enum": [
+                                  "text"
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "if": {
+                            "required": [
+                              "anchor"
+                            ]
+                          },
+                          "then": {
+                            "properties": {
+                              "kind": {
+                                "enum": [
+                                  "text"
                                 ]
                               }
                             }

@@ -337,6 +337,7 @@ func ask(title: String, text: String, rows: Array[String], shown: Callable = Cal
 
 func show_sheet(new: Sheet) -> int:
 	sheet = new
+	sheet.wear(_view.look())
 	_view.get_parent().add_child(sheet)
 	var choice: int = await sheet.closed
 	sheet = null

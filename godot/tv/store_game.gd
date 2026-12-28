@@ -5,7 +5,9 @@ extends StorePart
 signal wanted(offer: Dictionary)
 
 const EDGE: float = 80.0
-const HERO: float = 560.0
+const HERO: float = 640.0
+## Text stands on it.
+const HERO_STRENGTH: float = 0.24
 const ART: Vector2 = Vector2(616.0, 348.0)
 const PANEL_TOP: float = 600.0
 const PANEL_HEIGHT: float = 320.0
@@ -66,13 +68,12 @@ static func label_of(offer: Dictionary) -> String:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), style.background)
+	style.page(self, Rect2(Vector2.ZERO, size))
 	var hero: Rect2 = Rect2(0.0, 0.0, size.x, HERO)
 	var wide: Texture2D = picture(game["backdrop"], hero.size)
-	if wide != null:
-		draw_texture_rect(wide, hero, false)
-		draw_rect(hero, MediaThemeStyle.SCRIM)
+	style.fade_out(self, hero, wide, HERO_STRENGTH)
 	var frame: Rect2 = Rect2(Vector2(EDGE, 120.0), ART)
+	style.shadow(self, frame, style.corner, 1.0)
 	style.surface(self, frame, style.card, style.corner)
 	var found: Texture2D = picture(game["art"], ART)
 	if found != null:
@@ -83,7 +84,7 @@ func _draw() -> void:
 		_draw_store(stores[index], Rect2(
 			EDGE + index * (width + GAP), PANEL_TOP, width, PANEL_HEIGHT))
 	style.text(self, Rect2(EDGE, PANEL_TOP + PANEL_HEIGHT + 28.0, size.x - 2.0 * EDGE, 80.0), NOTE,
-		font_size(24), style.regular, style.MUTED_TEXT)
+		font_size(24), style.regular, style.muted)
 
 
 func _draw_text(area: Rect2) -> void:
@@ -96,14 +97,14 @@ func _draw_text(area: Rect2) -> void:
 		facts.append(game["madeBy"])
 	area = area.grow_individual(0.0, -used - 12.0, 0.0, 0.0)
 	used = style.text(self, Rect2(area.position, Vector2(area.size.x, 44.0)), " • ".join(facts),
-		font_size(26), style.regular, style.MUTED_TEXT)
+		font_size(26), style.regular, style.muted)
 	area = area.grow_individual(0.0, -used - 16.0, 0.0, 0.0)
 	if game["summary"] != null:
 		style.text(self, area, str(game["summary"]), font_size(28))
 
 
 func _draw_store(store: String, rect: Rect2) -> void:
-	style.surface(self, rect, style.card, style.corner)
+	style.panel(self, rect, style.card, style.corner)
 	var inner: Rect2 = rect.grow(-32.0)
 	style.text(self, inner, NAMES[store], font_size(36), style.bold)
 	var offers: Array = game["offers"]
@@ -113,7 +114,7 @@ func _draw_store(store: String, rect: Rect2) -> void:
 		style.text(self, inner.grow_individual(0.0, -72.0, 0.0, 0.0),
 			"%s did not say yet whether it sells this game." % NAMES[store] if unsure
 			else "Not found on %s." % NAMES[store],
-			font_size(28), style.regular, style.MUTED_TEXT)
+			font_size(28), style.regular, style.muted)
 		return
 	var offer: Dictionary = offers[index]
 	if is_lowest(game, offer):
@@ -134,9 +135,11 @@ func _draw_store(store: String, rect: Rect2) -> void:
 		facts.append("released %d" % int(offer["year"]))
 	style.text(self, Rect2(inner.position.x, button.position.y,
 		button.position.x - inner.position.x - 24.0, button.size.y), ", ".join(facts), font_size(24),
-		style.regular, style.MUTED_TEXT, HORIZONTAL_ALIGNMENT_LEFT, true)
-	style.surface(self, button, MediaThemeStyle.readable(style.accent), style.corner)
-	style.text(self, button, label_of(offer), font_size(28), style.bold, style.TEXT,
+		style.regular, style.muted, HORIZONTAL_ALIGNMENT_LEFT, true)
+	if has_focus() and index == place:
+		style.shadow(self, button, style.corner, 1.0)
+	style.panel(self, button, style.strong, style.corner)
+	style.text(self, button, label_of(offer), font_size(28), style.bold, style.ink,
 		HORIZONTAL_ALIGNMENT_CENTER, true)
 	if has_focus() and index == place:
 		style.ring(self, button, style.corner)
@@ -148,10 +151,10 @@ func _draw_discount(offer: Dictionary, at: Vector2) -> void:
 	var extent: Vector2 = style.regular.get_string_size(
 		before, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size(30))
 	style.text(self, Rect2(at, extent + Vector2(8.0, 8.0)), before, font_size(30), style.regular,
-		style.MUTED_TEXT)
+		style.muted)
 	var middle: float = at.y + extent.y * 0.55
-	draw_line(Vector2(at.x, middle), Vector2(at.x + extent.x, middle), style.MUTED_TEXT, 3.0)
-	draw_pill(at + Vector2(extent.x + 20.0, 0.0), "−%d%%" % percent_of(offer), Color.BLACK, Color.WHITE)
+	draw_line(Vector2(at.x, middle), Vector2(at.x + extent.x, middle), style.muted, 3.0)
+	draw_pill(at + Vector2(extent.x + 20.0, 0.0), "−%d%%" % percent_of(offer), style.strong, Color.WHITE)
 
 
 ## An old game and its remake can have one name.

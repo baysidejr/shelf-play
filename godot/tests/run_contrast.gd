@@ -21,7 +21,7 @@ class TextFinder:
 	var found: Array[Dictionary] = []
 
 	func text(canvas: CanvasItem, rect: Rect2, value: String, size: int, font: Font = regular,
-		color: Color = TEXT, alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT,
+		color: Color = ink, alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT,
 		centered: bool = false
 	) -> float:
 		var block: TextParagraph = paragraph(value, rect.size.x, size, font, alignment)
@@ -36,8 +36,10 @@ class TextFinder:
 			color)
 		return height
 
-	func line(canvas: CanvasItem, block: TextParagraph, index: int, at: Vector2) -> void:
-		_note(canvas, Rect2(at, block.get_line_size(index)), "line %d" % index, TEXT)
+	func line(
+		canvas: CanvasItem, block: TextParagraph, index: int, at: Vector2, color: Color = ink
+	) -> void:
+		_note(canvas, Rect2(at, block.get_line_size(index)), "line %d" % index, color)
 
 	func _note(canvas: CanvasItem, rect: Rect2, value: String, color: Color) -> void:
 		var view: MediaNodeView = canvas

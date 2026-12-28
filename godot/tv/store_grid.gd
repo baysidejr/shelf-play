@@ -68,13 +68,15 @@ func _draw() -> void:
 	if games.is_empty():
 		var rect: Rect2 = Rect2(0.0, 0.0, size.x, 200.0)
 		style.surface(self, rect, style.card, style.corner)
-		style.text(self, rect.grow(-24.0), message, font_size(28), style.bold, style.TEXT,
+		style.text(self, rect.grow(-24.0), message, font_size(28), style.bold, style.ink,
 			HORIZONTAL_ALIGNMENT_CENTER, true)
 		if has_focus():
 			style.ring(self, rect, style.corner)
 		return
 	var first: int = maxi(0, floori(_scroll / ROW)) * COLUMNS
 	var last: int = (ceili((_scroll + size.y) / ROW) + 1) * COLUMNS
+	if has_focus():
+		style.shadow(self, Rect2(_corner(place), ART), style.corner, 1.0)
 	for index: int in range(first, mini(games.size(), last)):
 		_draw_game(games[index], _corner(index))
 	if has_focus():
@@ -91,7 +93,7 @@ func _draw_game(game: Dictionary, at: Vector2) -> void:
 	for offer: Dictionary in game["offers"]:
 		percent = maxi(percent, percent_of(offer))
 	if percent > 0:
-		draw_pill(at + Vector2(12.0, 12.0), "−%d%%" % percent, Color.BLACK, Color.WHITE, 40.0)
+		draw_pill(at + Vector2(12.0, 12.0), "−%d%%" % percent, style.strong, Color.WHITE, 40.0)
 	var title: Rect2 = Rect2(at.x, rect.end.y + 8.0, ART.x, TITLE - 4.0)
 	style.text(self, title, str(game["title"]), font_size(26), style.bold)
 	var x: float = at.x
@@ -99,10 +101,10 @@ func _draw_game(game: Dictionary, at: Vector2) -> void:
 		var label: String = "%s %s" % [NAMES[offer["store"]], _short(offer)]
 		var best: bool = is_lowest(game, offer)
 		x += 10.0 + draw_pill(Vector2(x, title.end.y + 4.0), label,
-			Color.WHITE if best else style.card, Color.BLACK if best else style.TEXT)
+			Color.WHITE if best else style.card, Color.BLACK if best else style.ink)
 	for store: String in game["unknown"]:
 		x += 10.0 + draw_pill(
-			Vector2(x, title.end.y + 4.0), "%s …" % NAMES[store], style.background, style.MUTED_TEXT)
+			Vector2(x, title.end.y + 4.0), "%s …" % NAMES[store], style.background, style.muted)
 
 
 func _corner(index: int) -> Vector2:

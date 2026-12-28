@@ -93,7 +93,7 @@ func _draw() -> void:
 	style.surface(self, field, style.card, style.corner)
 	var shown: String = text.right(FITTING) if not text.is_empty() else placeholder
 	style.text(self, field.grow_individual(-28.0, 0.0, -28.0, 0.0), shown + ("|" if text else ""),
-		font_size(40), style.bold, style.TEXT if text else style.MUTED_TEXT,
+		font_size(40), style.bold, style.ink if text else style.muted,
 		HORIZONTAL_ALIGNMENT_LEFT, true)
 	for line: int in rows.size() + 1:
 		var count: int = _count(line)
@@ -103,9 +103,9 @@ func _draw() -> void:
 				LINE + 32.0 + line * (key.y + GAP)), key)
 			var is_last: bool = line == rows.size()
 			var is_done: bool = is_last and index == last.size() - 1
-			style.surface(self, rect,
-				MediaThemeStyle.readable(style.accent) if is_done else style.card, style.corner)
+			style.panel(self, rect,
+				style.strong if is_done else style.card, style.corner)
 			style.text(self, rect, last[index] if is_last else rows[line][index], font_size(34),
-				style.bold, style.TEXT, HORIZONTAL_ALIGNMENT_CENTER, true)
+				style.bold, style.ink, HORIZONTAL_ALIGNMENT_CENTER, true)
 			if has_focus() and line == row and index == column:
 				style.ring(self, rect, style.corner)

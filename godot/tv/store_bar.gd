@@ -51,9 +51,9 @@ func _draw() -> void:
 		if index > 0 and item["kind"] != ITEMS[index - 1]["kind"]:
 			x += BETWEEN - GAP
 			draw_line(Vector2(x - BETWEEN / 2.0, 12.0), Vector2(x - BETWEEN / 2.0, size.y - 12.0),
-				style.MUTED_TEXT, 2.0)
-		var fill: Color = MediaThemeStyle.readable(style.accent) if _is_chosen(item) else style.card
-		var width: float = draw_pill(Vector2(x, 0.0), str(item["label"]), fill, style.TEXT, size.y)
+				style.muted, 2.0)
+		var fill: Color = style.strong if _is_chosen(item) else style.card
+		var width: float = draw_pill(Vector2(x, 0.0), str(item["label"]), fill, style.ink, size.y)
 		if has_focus() and index == place:
 			style.ring(self, Rect2(x, 0.0, width, size.y), int(size.y / 2.0))
 		x += width + GAP

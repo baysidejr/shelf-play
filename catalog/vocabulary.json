@@ -27,6 +27,7 @@
     "selection.next": "Title of the suggested next work.",
     "device.disc": "What the disc drive holds.",
     "device.cartridge": "What the cartridge reader holds.",
+    "clock.time": "The time of day.",
     "library.recent": "List of up to three recent games.",
     "library.games": "List of all games.",
     "library.movies": "List of all films.",

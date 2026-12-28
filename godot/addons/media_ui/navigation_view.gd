@@ -25,11 +25,13 @@ func _draw() -> void:
 		var width: float = style.bold.get_string_size(
 			label, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x + PADDING * 2.0
 		var rect: Rect2 = Rect2(x, 0.0, width, size.y)
-		style.text(self, rect, label, text_size, style.bold, style.TEXT,
-			HORIZONTAL_ALIGNMENT_CENTER, true)
-		if item["destination"] == navigator.screen:
-			draw_rect(Rect2(x + PADDING, size.y - UNDERLINE, width - PADDING * 2.0, UNDERLINE),
-				style.accent)
-		if is_focused() and item["destination"] == key:
+		var is_here: bool = item["destination"] == navigator.screen
+		var is_at: bool = is_focused() and item["destination"] == key
+		style.text(self, rect, label, text_size, style.bold,
+			style.ink if is_here or is_at else style.muted, HORIZONTAL_ALIGNMENT_CENTER, true)
+		if is_here:
+			style.surface(self, Rect2(x + PADDING, size.y - UNDERLINE, width - PADDING * 2.0, UNDERLINE),
+				style.accent, int(UNDERLINE / 2.0))
+		if is_at:
 			style.ring(self, rect, style.corner)
 		x += width + SPACING

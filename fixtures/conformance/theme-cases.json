@@ -684,6 +684,68 @@
           "path": "/screens/0/nodes/10"
         }
       ]
+    },
+    {
+      "name": "unknown typeface",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/style/font",
+          "value": "comic-sans"
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/style/font"
+        }
+      ]
+    },
+    {
+      "name": "a focused item can't double in size",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/motion/growPercent",
+          "value": 100
+        }
+      ],
+      "issues": [
+        {
+          "code": "INVALID_VALUE",
+          "severity": "error",
+          "path": "/motion/growPercent"
+        }
+      ]
+    },
+    {
+      "name": "text on the right",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/4/align",
+          "value": "right"
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "a button has no side",
+      "edits": [
+        {
+          "op": "set",
+          "path": "/screens/0/nodes/3/align",
+          "value": "right"
+        }
+      ],
+      "issues": [
+        {
+          "code": "UNSUPPORTED_PROPERTY",
+          "severity": "error",
+          "path": "/screens/0/nodes/3/align"
+        }
+      ]
     }
   ]
 }

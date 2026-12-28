@@ -10,6 +10,9 @@ const PROVIDER_NAMES: Dictionary[String, String] = {
 	"gog": "GOG", "steam": "Steam", "disc": "Disc", "file": "Local file", "cartridge": "Cartridge"
 }
 
+## What the clock says on a sample, so that two pictures of it are the same.
+var sample_time: String = ""
+
 var _cards: MediaCards
 var _details: Dictionary
 var _histories: Dictionary
@@ -132,7 +135,8 @@ func items(bind: String, work: String, event_id: String, filter: String = "all")
 		"history.highlights":
 			var history: Dictionary = _histories.get(history_of(work), {})
 			for highlight: Dictionary in history.get("highlights", []):
-				found.append(_event_item(str(highlight["eventId"]), highlight))
+				var id: String = highlight["eventId"]
+				found.append(_event_item(id, highlight.merged(event(id))))
 		"history.chapters":
 			for chapter: Dictionary in _chapters(work):
 				var events: Array = chapter["events"]
@@ -172,7 +176,22 @@ func text(bind: String, work: String, event_id: String) -> String:
 			return event(event_id).get("title", "No event selected")
 		"event.body":
 			return _event_text(event(event_id))
+		"clock.time":
+			return _clock_line() if sample_time.is_empty() else sample_time
 	return ""
+
+
+## The parts of a long text, each as `text` and `role`, which is `note`, `lead` or `body`.
+func passages(bind: String, work: String, event_id: String) -> Array[Dictionary]:
+	var source: Dictionary = event(event_id)
+	if bind != "event.body" or source.is_empty():
+		return [{"role": "body", "text": text(bind, work, event_id)}]
+	return [
+		{"role": "note", "text": source["displayDate"]},
+		{"role": "lead", "text": source["summary"]},
+		{"role": "body", "text": source["body"]},
+		{"role": "note", "text": _sources_text(source)},
+	]
 
 
 func _add_history(id: String, history: Dictionary) -> void:
@@ -188,7 +207,8 @@ func _chapters(work: String) -> Array:
 
 
 static func _event_item(key: String, source: Dictionary) -> Dictionary:
-	return {"key": key, "title": source["title"], "subtitle": source["displayDate"]}
+	return {"key": key, "title": source["title"], "subtitle": source["displayDate"],
+		"summary": _text_or_empty(source.get("summary"))}
 
 
 func _story_line(work: String) -> String:
@@ -213,12 +233,22 @@ func _device_line(device: String, empty: String) -> String:
 static func _event_text(source: Dictionary) -> String:
 	if source.is_empty():
 		return "Nothing to read yet."
-	var parts: Array[String] = [source["displayDate"], source["summary"], source["body"]]
-	var labels: Array[String] = []
+	return "\n\n".join([source["displayDate"], source["summary"], source["body"], _sources_text(source)])
+
+
+static func _sources_text(source: Dictionary) -> String:
+	var lines: Array[String] = ["Sources"]
 	for evidence: Dictionary in source["sources"]:
-		labels.append("• " + str(evidence["label"]))
-	parts.append("Sources\n" + "\n".join(labels))
-	return "\n\n".join(parts)
+		lines.append("• " + str(evidence["label"]))
+	return "\n".join(lines)
+
+
+## The time the way this app writes every time, such as "8:30 PM".
+static func _clock_line() -> String:
+	var now: Dictionary = Time.get_time_dict_from_system()
+	var hour: int = now["hour"]
+	var minute: int = now["minute"]
+	return "%d:%02d %s" % [(hour + 11) % 12 + 1, minute, "AM" if hour < 12 else "PM"]
 
 
 static func _text_or_empty(value: Variant) -> String:

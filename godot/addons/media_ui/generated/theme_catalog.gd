@@ -63,7 +63,8 @@ const DATA: Dictionary = {
 			"text-reader",
 			"gallery",
 			"caption",
-			"outline"
+			"outline",
+			"backdrop"
 		],
 		"action": [
 			"launch_selection",
@@ -102,7 +103,8 @@ const DATA: Dictionary = {
 			"history.title",
 			"event.title",
 			"event.body",
-			"event.artifacts"
+			"event.artifacts",
+			"clock.time"
 		],
 		"destination": [
 			"home",
@@ -118,12 +120,29 @@ const DATA: Dictionary = {
 			"disc",
 			"cartridge",
 			"settings",
-			"next"
+			"next",
+			"history",
+			"home",
+			"games",
+			"movies",
+			"store",
+			"search",
+			"shuffle",
+			"power"
 		],
 		"curve": [
 			"linear",
 			"ease-out",
 			"ease-in-out"
+		],
+		"font": [
+			"open-sans",
+			"google-sans-flex"
+		],
+		"align": [
+			"left",
+			"center",
+			"right"
 		],
 		"fixture": [
 			"mixed",
@@ -141,6 +160,11 @@ const DATA: Dictionary = {
 		"editableKind": [
 			"theme",
 			"history"
+		],
+		"anchor": [
+			"top",
+			"middle",
+			"bottom"
 		]
 	},
 	"objects": {
@@ -234,6 +258,17 @@ const DATA: Dictionary = {
 				"unit": "px",
 				"required": true,
 				"doc": "Default corner radius."
+			},
+			"font": {
+				"type": "enum",
+				"of": "font",
+				"default": "open-sans",
+				"doc": "Typeface of every text."
+			},
+			"ambient": {
+				"type": "boolean",
+				"default": false,
+				"doc": "Tints the background with the colors of the selected title's artwork, dark enough for text."
 			}
 		},
 		"motion": {
@@ -272,6 +307,14 @@ const DATA: Dictionary = {
 				"value": "instant",
 				"required": true,
 				"doc": "Reduced motion always jumps to the end state."
+			},
+			"growPercent": {
+				"type": "integer",
+				"min": 0,
+				"max": 20,
+				"unit": "%",
+				"default": 0,
+				"doc": "How much larger a focused item gets."
 			}
 		},
 		"screen": {
@@ -395,6 +438,24 @@ const DATA: Dictionary = {
 				"max": 96,
 				"unit": "px",
 				"doc": "Text size."
+			},
+			"align": {
+				"type": "enum",
+				"of": "align",
+				"default": "left",
+				"kinds": [
+					"text"
+				],
+				"doc": "Side that the text starts from."
+			},
+			"anchor": {
+				"type": "enum",
+				"of": "anchor",
+				"default": "top",
+				"kinds": [
+					"text"
+				],
+				"doc": "Where the text stands in its rectangle. A title plate always centers it."
 			},
 			"radius": {
 				"type": "integer",

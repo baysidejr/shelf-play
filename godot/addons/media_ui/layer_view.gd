@@ -4,6 +4,19 @@ extends MediaNodeView
 ## Images and text that never take focus.
 
 const PLATE_PADDING: float = 24.0
+const ALIGNMENTS: Dictionary[String, HorizontalAlignment] = {
+	"left": HORIZONTAL_ALIGNMENT_LEFT,
+	"center": HORIZONTAL_ALIGNMENT_CENTER,
+	"right": HORIZONTAL_ALIGNMENT_RIGHT,
+}
+const CLOCK_SECONDS: float = 1.0
+## Lets a backdrop run out into the page at its left and at its bottom.
+const FADE: String = """
+shader_type canvas_item;
+void fragment() {
+	COLOR.a *= smoothstep(0.0, 0.45, UV.x) * smoothstep(0.0, 0.5, 1.0 - UV.y);
+}
+"""
 
 ## The picture that has faded in, or is doing so, as its source and ID.
 var _shown: String = ""
@@ -12,6 +25,28 @@ var _fade: float = 0.0:
 		_fade = value
 		queue_redraw()
 var _fader: Tween
+
+
+func _ready() -> void:
+	super()
+	if data.get("preset") == "backdrop":
+		var shader: Shader = Shader.new()
+		shader.code = FADE
+		var fade: ShaderMaterial = ShaderMaterial.new()
+		fade.shader = shader
+		material = fade
+	if data.get("bind") == "clock.time":
+		var clock: Timer = Timer.new()
+		clock.wait_time = CLOCK_SECONDS
+		clock.autostart = true
+		clock.timeout.connect(_tell_time)
+		add_child(clock)
+
+
+## Draws again only when the minute changed.
+func _tell_time() -> void:
+	if accessibility_name != spoken_name():
+		refresh()
 
 
 func advance(seconds: float) -> void:
@@ -38,7 +73,8 @@ func _wanted() -> String:
 
 
 func _draw_picture(rect: Rect2) -> void:
-	style.surface(self, rect, fill(style.card), radius())
+	if data.get("preset") != "backdrop":
+		style.panel(self, rect, fill(style.card), radius())
 	var texture: Texture2D = current_picture()
 	var showing: String = shown_picture()
 	if _shown != showing:
@@ -67,15 +103,27 @@ func _draw() -> void:
 		_draw_picture(rect)
 		return
 	var value: String = data.get("label", bound_text())
+	var side: HorizontalAlignment = ALIGNMENTS[data.get("align", "left")]
 	match data.get("preset"):
 		"title-plate":
 			style.surface(self, rect, panel(Color.BLACK), radius())
 			var inner: Rect2 = rect.grow_individual(-PLATE_PADDING, 0.0, -PLATE_PADDING, 0.0)
-			style.text(self, inner, value, font_size(38), style.bold, style.TEXT,
-				HORIZONTAL_ALIGNMENT_LEFT, true)
+			style.text(self, inner, value, font_size(38), style.bold, style.ink, side, true)
 		"caption":
-			style.text(self, rect, value, font_size(24), style.regular, style.MUTED_TEXT)
+			_draw_text(value, font_size(24), style.regular, style.muted, side)
 		_:
 			var is_summary: bool = data.get("bind") == "selection.summary"
-			var font: Font = style.regular if is_summary else style.bold
-			style.text(self, rect, value, font_size(34), font)
+			_draw_text(value, font_size(34), style.regular if is_summary else style.bold, style.ink, side)
+
+
+func _draw_text(value: String, text_size: int, font: Font, color: Color, side: HorizontalAlignment) -> void:
+	var rect: Rect2 = Rect2(Vector2.ZERO, size)
+	var anchor: String = data.get("anchor", "top")
+	if anchor != "top":
+		var block: TextParagraph = MediaThemeStyle.paragraph(value, size.x, text_size, font, side)
+		var line: float = font.get_height(text_size)
+		var lines: int = mini(block.get_line_count(), maxi(1, floori(size.y / line)))
+		var free: float = maxf(0.0, size.y - lines * line)
+		rect.position.y = free if anchor == "bottom" else free / 2.0
+		rect.size.y -= rect.position.y - 1.0
+	style.text(self, rect, value, text_size, font, color, side)

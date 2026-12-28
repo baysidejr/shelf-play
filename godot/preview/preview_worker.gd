@@ -8,6 +8,7 @@ extends RefCounted
 ## Only a picture needs a renderer.
 
 const PAGE: Vector2 = Vector2(1920.0, 1080.0)
+const QUIET_FRAMES: int = 3
 
 var _tree: SceneTree
 
@@ -41,10 +42,11 @@ func run(arguments: PackedStringArray) -> void:
 		stage.add_child(view)
 		_open(view, job)
 		# Controls ask for their pictures when they draw. The clock starts once all have arrived.
-		await _tree.process_frame
-		while view.art.is_busy():
+		# One that arrives can make a control draw again and ask for the next.
+		var quiet: int = 0
+		while quiet < QUIET_FRAMES:
 			await _tree.process_frame
-		await _tree.process_frame
+			quiet = 0 if view.art.is_busy() else quiet + 1
 		view.advance(float(job["timeMs"]) / 1000.0)
 		await _tree.process_frame
 		RenderingServer.force_draw()

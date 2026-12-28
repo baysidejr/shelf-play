@@ -76,7 +76,7 @@ func restyle(style: MediaThemeStyle) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), _style.background)
+	_style.page(self, Rect2(Vector2.ZERO, size))
 	var title: String = _guest_title if _guest != null else "Settings"
 	if keys.visible:
 		title = _key_title

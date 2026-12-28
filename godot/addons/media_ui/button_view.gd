@@ -4,6 +4,8 @@ extends MediaNodeView
 ## One action. A button with a binding also shows the bound value.
 
 const PADDING: float = 24.0
+const ICON: float = 44.0
+const EDGE: float = 2.0
 
 
 func spoken_name() -> String:
@@ -17,61 +19,62 @@ func spoken_name() -> String:
 func _draw() -> void:
 	modulate.a = 0.45 if navigator.is_disabled(str(data["id"])) else 1.0
 	var rect: Rect2 = lifted(Rect2(Vector2.ZERO, size))
+	var round: bool = data.get("preset") == "glow-circle"
+	var corners: int = int(rect.size.x / 2.0) if round else radius()
+	style.shadow(self, rect, corners, focus_amount)
 	match data.get("preset"):
 		"glow-circle":
 			_draw_circle(rect)
 		"status":
 			_draw_status(rect)
 		"outline":
-			style.surface(self, rect, panel(style.background), radius())
+			style.surface(self, rect, Color(style.ink, 0.3), radius())
+			style.surface(self, rect.grow(-EDGE), panel(style.card), maxi(0, radius() - int(EDGE)))
 			_draw_label(rect)
 		_:
-			style.surface(self, rect, panel(MediaThemeStyle.readable(style.accent)), radius())
+			style.panel(self, rect, panel(style.strong), radius())
 			_draw_label(rect)
 	if is_focused():
-		var round: bool = data.get("preset") == "glow-circle"
-		style.ring(self, rect, int(size.x / 2.0) if round else radius())
+		style.ring(self, rect, corners)
 
 
 func _draw_circle(rect: Rect2) -> void:
-	draw_texture_rect(style.glow, rect.grow(rect.size.x * 0.45), false)
+	draw_texture_rect(style.glow, rect.grow(rect.size.x * (0.35 + 0.2 * focus_amount)), false)
 	draw_circle(rect.get_center(), rect.size.x / 2.0, fill(style.accent), true, -1.0, true)
-	_draw_glyph(rect.get_center(), rect.size.x * 0.2, str(data.get("glyph", "play")))
+	MediaGlyphs.paint(self, _glyph(), rect.get_center(), rect.size.x * 0.2, Color.WHITE)
 
 
+## The label and the value stand at the bottom, over the artwork of the title that is meant.
 func _draw_status(rect: Rect2) -> void:
-	style.surface(self, rect, panel(style.card), radius())
+	style.panel(self, rect, panel(style.card), radius())
 	var inner: Rect2 = rect.grow(-PADDING)
-	var used: float = style.text(self, inner, str(data["label"]), 24, style.regular,
-		style.MUTED_TEXT)
-	var below: Rect2 = inner.grow_individual(0.0, -used - 12.0, 0.0, 0.0)
-	style.text(self, below, bound_text(), font_size(28), style.bold)
+	var value_size: int = font_size(28)
+	var value: TextParagraph = MediaThemeStyle.paragraph(
+		bound_text(), inner.size.x, value_size, style.bold, HORIZONTAL_ALIGNMENT_LEFT)
+	var value_height: float = style.bold.get_height(value_size) * mini(value.get_line_count(), 2)
+	var label_height: float = style.regular.get_height(22)
+	var top: float = inner.end.y - value_height - label_height - 4.0
+	var art: Texture2D = null
+	if data.get("bind") == "selection.next":
+		art = picture(MediaArtCache.LIBRARY,
+			navigator.library.backdrop_of(navigator.library.next_after(navigator.work)), size)
+	if art != null:
+		style.picture(self, rect, art, radius())
+		style.shade(self, rect, top, radius())
+	else:
+		var center: Vector2 = Vector2(inner.end.x - ICON / 2.0, inner.position.y + ICON / 2.0)
+		MediaGlyphs.paint(self, _glyph(), center, ICON * 0.36, style.muted)
+	var inks: Array[Color] = style.inks(art != null)
+	style.text(self, Rect2(inner.position.x, top, inner.size.x, label_height + 1.0),
+		str(data["label"]), 22, style.regular, inks[1])
+	style.text(self, Rect2(inner.position.x, inner.end.y - value_height, inner.size.x,
+		value_height + 1.0), bound_text(), value_size, style.bold, inks[0])
 
 
 func _draw_label(rect: Rect2) -> void:
 	style.text(self, rect.grow_individual(-PADDING, 0.0, -PADDING, 0.0), str(data["label"]),
-		font_size(28), style.bold, style.TEXT, HORIZONTAL_ALIGNMENT_CENTER, true)
+		font_size(28), style.bold, style.ink, HORIZONTAL_ALIGNMENT_CENTER, true)
 
 
-func _draw_glyph(center: Vector2, reach: float, glyph: String) -> void:
-	match glyph:
-		"disc":
-			draw_circle(center, reach, Color.WHITE, false, reach * 0.35, true)
-		"cartridge":
-			draw_rect(Rect2(center - Vector2(reach, reach), Vector2(reach, reach) * 2.0), Color.WHITE)
-		"settings":
-			for row: int in [-1, 0, 1]:
-				var middle: Vector2 = center + Vector2(0.0, row * reach * 0.7)
-				draw_line(middle - Vector2(reach, 0.0), middle + Vector2(reach, 0.0), Color.WHITE,
-					reach * 0.25)
-		_:
-			# The triangle is nudged right so it looks centered.
-			var points: PackedVector2Array = [
-				center + Vector2(-0.7, -1.0) * reach,
-				center + Vector2(1.1, 0.0) * reach,
-				center + Vector2(-0.7, 1.0) * reach,
-			]
-			draw_colored_polygon(points, Color.WHITE)
-			if glyph == "next":
-				draw_line(center + Vector2(1.2, -1.0) * reach, center + Vector2(1.2, 1.0) * reach,
-					Color.WHITE, reach * 0.25)
+func _glyph() -> String:
+	return data.get("glyph", MediaGlyphs.OF_ACTION.get(str(data["action"]), "play"))

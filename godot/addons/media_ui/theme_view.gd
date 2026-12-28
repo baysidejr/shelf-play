@@ -11,6 +11,7 @@ signal moved
 
 const MAX_TIMINGS: int = 1000
 const LARGE_TEXT: float = 1.3
+const SAMPLE_TIME: String = "8:30 PM"
 
 var navigator: MediaNavigator
 ## Set before `open` to show other pictures than the samples.
@@ -20,6 +21,7 @@ var timings: Array[int] = []
 
 var _style: MediaThemeStyle
 var _views: Dictionary[String, MediaNodeView] = {}
+var _page: MediaAmbientView
 var _shown: String = ""
 var _focused: String = ""
 var _pressed_at: int = 0
@@ -44,6 +46,13 @@ func open(
 	_style.art = art
 	navigator = MediaNavigator.new(theme, MediaLibraryView.new(projection))
 	_shown = ""
+	if _page != null:
+		_page.queue_free()
+	_page = MediaAmbientView.new()
+	_page.style = _style
+	_page.navigator = navigator
+	_page.size = size
+	add_child(_page, false, INTERNAL_MODE_FRONT)
 	_update()
 	return issues
 
@@ -57,7 +66,11 @@ func open_sample(
 	var projection: Dictionary = sample(name_of)
 	if not history.is_empty() and name_of != "no-story":
 		projection = with_history(projection, name_of, history)
-	return open(theme, projection, name_of == "reduced-motion", text_scale)
+	var issues: Array[Dictionary] = open(theme, projection, name_of == "reduced-motion", text_scale)
+	if navigator != null:
+		navigator.library.sample_time = SAMPLE_TIME
+		_update()
+	return issues
 
 
 ## One of the samples that belong to this app.
@@ -140,6 +153,7 @@ func start_on(screen: String, event: String = "") -> void:
 
 ## Moves animations on, for previews that stop the clock.
 func advance(seconds: float) -> void:
+	_page.advance(seconds)
 	for view: MediaNodeView in _views.values():
 		view.advance(seconds)
 
@@ -162,12 +176,8 @@ func _input(event: InputEvent) -> void:
 		press(input)
 
 
-func _draw() -> void:
-	if _style != null:
-		draw_rect(Rect2(Vector2.ZERO, size), _style.background)
-
-
 func _update() -> void:
+	_page.refresh()
 	if _shown != navigator.screen:
 		_build()
 	else:
@@ -191,7 +201,6 @@ func _build() -> void:
 		var view: MediaNodeView = MediaNodeView.create(node, _style, navigator)
 		_views[node["id"]] = view
 		add_child(view)
-	queue_redraw()
 
 
 func _record_timing() -> void:

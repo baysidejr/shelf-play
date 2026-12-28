@@ -109,7 +109,7 @@ func fill(fallback: Color) -> Color:
 ## `fill` for a surface with text on it. A color chosen for this control is darkened if it must be.
 func panel(fallback: Color) -> Color:
 	var color: Color = fill(fallback)
-	return Color(MediaThemeStyle.readable(color, MediaThemeStyle.MUTED_TEXT), color.a) \
+	return Color(MediaThemeStyle.readable_panel(color, MediaThemeStyle.MUTED_TEXT), color.a) \
 		if data.has("fill") else color
 
 
@@ -124,4 +124,6 @@ func font_size(fallback: int) -> int:
 
 ## The rectangle after the focus lift.
 func lifted(rect: Rect2) -> Rect2:
-	return Rect2(rect.position - Vector2(0.0, style.lift * focus_amount), rect.size)
+	var more: Vector2 = rect.size * style.grow * focus_amount / 2.0
+	return Rect2(rect.position - Vector2(0.0, style.lift * focus_amount), rect.size) \
+		.grow_individual(more.x, more.y, more.x, more.y)

@@ -94,6 +94,8 @@ func _show_request(request: Dictionary) -> void:
 
 func _show_notice(text: String) -> void:
 	_notice.text = text
+	if _view.look() != null:
+		_notice.label_settings.font = _view.look().bold
 	_notice.show()
 	await get_tree().create_timer(NOTICE_SECONDS).timeout
 	if _notice.text == text:
