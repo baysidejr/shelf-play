@@ -9,7 +9,7 @@ use broker::{Launcher, Started};
 use contracts::HomeResult;
 use library::{Installed, Library};
 use loopback::Endpoint;
-use media_core::{Failure, Options, ask_home, endpoint_file, run};
+use media_core::{Drives, Failure, Options, ask_home, endpoint_file, run};
 use reqwest::{Client, Method, RequestBuilder, StatusCode};
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
@@ -43,7 +43,7 @@ impl Tv {
         let started = Recorder::default();
         let service = tokio::spawn({
             let (data, started) = (data.clone(), started.clone());
-            async move { run(&data, started, Options::default()).await }
+            async move { run(&data, started, no_drives()).await }
         });
         let endpoint = loop {
             if let Ok(endpoint) = Endpoint::read(&endpoint_file(&data)) {
@@ -106,6 +106,14 @@ impl Tv {
             assert_eq!(news["kind"], "events", "{news}");
             seq = news["seq"].clone();
         }
+    }
+}
+
+/// The computer that runs the tests can have drives of its own.
+fn no_drives() -> Options {
+    Options {
+        drives: Drives::new(Vec::new),
+        ..Options::default()
     }
 }
 
@@ -330,7 +338,7 @@ async fn strangers_and_a_second_service_are_turned_away() {
     assert_eq!(answer(unnamed).await.0, StatusCode::BAD_REQUEST);
 
     assert!(matches!(
-        run(&tv.data, Recorder::default(), Options::default()).await,
+        run(&tv.data, Recorder::default(), no_drives()).await,
         Ok(None)
     ));
     assert_eq!(
