@@ -4,7 +4,7 @@
 //! a step that fails leaves the library as it was.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{BufReader, ErrorKind};
+use std::io::{BufReader, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteJournalMode};
@@ -100,8 +100,9 @@ async fn back_up(db: &mut SqliteConnection, root: &Path, version: usize) -> Resu
         .open(&unchecked)?
         .sync_all()?;
     let mut copy = connect(&unchecked).await?;
-    check(&mut copy).await?;
+    let result = check(&mut copy).await;
     copy.close().await?;
+    result?;
     let backup = directory.join(format!("library-v{version}-{}.db", now()));
     fs::rename(&unchecked, &backup)?;
     Ok(backup)
@@ -112,12 +113,21 @@ async fn back_up(db: &mut SqliteConnection, root: &Path, version: usize) -> Resu
 pub(crate) async fn restore(root: &Path, backup: &Path) -> Result<()> {
     let staged = root.join("restoring.db");
     remove_database(&staged)?;
+    let mut start = Vec::new();
+    File::open(backup)?.take(16).read_to_end(&mut start)?;
+    if start != b"SQLite format 3\0" {
+        return Err(LibraryError::Damaged("it is not a library".into()));
+    }
     fs::copy(backup, &staged)?;
-    let result = prepare(root, &staged).await;
+    let mut db = connect(&staged).await?;
+    let result = prepare(root, &mut db).await;
+    // Closing the last connection moves the log into the file, and lets Windows delete it.
+    db.close().await?;
     if let Err(error) = result {
         remove_database(&staged)?;
         return Err(error);
     }
+    OpenOptions::new().write(true).open(&staged)?.sync_all()?;
     let current = root.join(FILE);
     let kept = root.join("backups").join(format!("replaced-{}.db", now()));
     fs::create_dir_all(root.join("backups"))?;
@@ -134,22 +144,19 @@ pub(crate) async fn restore(root: &Path, backup: &Path) -> Result<()> {
     Ok(fs::rename(&staged, &current)?)
 }
 
-async fn prepare(root: &Path, staged: &Path) -> Result<()> {
-    let mut db = connect(staged).await?;
-    let version = version(&mut db, STEPS).await?;
+async fn prepare(root: &Path, db: &mut SqliteConnection) -> Result<()> {
+    let version = version(db, STEPS).await?;
     if version == 0 {
         return Err(LibraryError::Damaged("it holds no library".into()));
     }
-    check(&mut db).await?;
-    check_assets(&mut db, &root.join("assets")).await?;
-    apply(&mut db, STEPS, version).await?;
+    check(db).await?;
+    check_assets(db, &root.join("assets")).await?;
+    apply(db, STEPS, version).await?;
     // Whatever was installed when the backup was made has to be found again.
     let renew = "UPDATE library_state SET epoch = lower(hex(randomblob(16)));
         UPDATE installations SET available = 0;";
-    sqlx::raw_sql(renew).execute(&mut db).await?;
-    // Closing the last connection moves the log into the file.
-    db.close().await?;
-    Ok(OpenOptions::new().write(true).open(staged)?.sync_all()?)
+    sqlx::raw_sql(renew).execute(db).await?;
+    Ok(())
 }
 
 async fn check(db: &mut SqliteConnection) -> Result<()> {
