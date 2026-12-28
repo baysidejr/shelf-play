@@ -100,6 +100,8 @@ pub enum Action {
     OpenEvent,
     #[serde(rename = "select_chapter")]
     SelectChapter,
+    #[serde(rename = "open_store")]
+    OpenStore,
     #[serde(rename = "open_disc")]
     OpenDisc,
     #[serde(rename = "open_cartridges")]
@@ -129,6 +131,7 @@ impl Action {
         Self::OpenHistory,
         Self::OpenEvent,
         Self::SelectChapter,
+        Self::OpenStore,
         Self::OpenDisc,
         Self::OpenCartridges,
         Self::OpenSettings,
@@ -208,6 +211,8 @@ pub enum Destination {
     Games,
     #[serde(rename = "movies")]
     Movies,
+    #[serde(rename = "store")]
+    Store,
     #[serde(rename = "disc")]
     Disc,
     #[serde(rename = "cartridges")]
@@ -221,6 +226,7 @@ impl Destination {
         Self::Home,
         Self::Games,
         Self::Movies,
+        Self::Store,
         Self::Disc,
         Self::Cartridges,
         Self::Settings,

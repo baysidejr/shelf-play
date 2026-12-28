@@ -75,6 +75,7 @@ const DATA: Dictionary = {
 			"open_history",
 			"open_event",
 			"select_chapter",
+			"open_store",
 			"open_disc",
 			"open_cartridges",
 			"open_settings",
@@ -107,6 +108,7 @@ const DATA: Dictionary = {
 			"home",
 			"games",
 			"movies",
+			"store",
 			"disc",
 			"cartridges",
 			"settings"

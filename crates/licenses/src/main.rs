@@ -13,7 +13,14 @@ use serde_json::Value;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 /// `tools/package.sh` puts these into a package.
-const PROGRAMS: [&str; 5] = ["media-core", "studio-core", "theme-mcp", "setup", "measure"];
+const PROGRAMS: [&str; 6] = [
+    "media-core",
+    "store-window",
+    "studio-core",
+    "theme-mcp",
+    "setup",
+    "measure",
+];
 const NAMES: [&str; 6] = [
     "license",
     "licence",

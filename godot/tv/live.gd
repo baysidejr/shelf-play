@@ -34,6 +34,8 @@ var cartridges: CartridgeSheets = CartridgeSheets.new(self)
 var discs: DiscSheets = DiscSheets.new(self)
 var tags: TagSheets = TagSheets.new(self)
 var choices: ChoiceRows = ChoiceRows.new(self)
+var store_rows: StoreRows = StoreRows.new(self)
+var store: StoreScreen
 
 var _view: MediaThemeView
 ## The launch that this app made way for.
@@ -51,6 +53,7 @@ func _init(view: MediaThemeView) -> void:
 	_view = view
 	add_child(client)
 	add_child(library)
+	add_child(HeldDirection.new(self))
 	_calm.one_shot = true
 	_calm.wait_time = CALM_AFTER_SECONDS
 	_calm.timeout.connect(_wait_up_to.bind(CALM))
@@ -120,10 +123,12 @@ func open(data: String) -> void:
 	await tags.follow(true)
 
 
-## Remote keys go to the sheet while there is one.
+## Remote keys go to what is in front.
 func press(input: String) -> void:
 	if sheet != null:
 		sheet.press(input)
+	elif store != null:
+		store.press(input)
 	else:
 		_view.press(input)
 
@@ -210,7 +215,13 @@ func _on_changed(topics: Array[String]) -> void:
 func make_way_for(launch_id: String) -> void:
 	_playing = launch_id
 	await get_tree().create_timer(NOTICE_SECONDS).timeout
-	if not _playing.is_empty() and OS.get_name() == "Windows":
+	if not _playing.is_empty():
+		make_way()
+
+
+## Lets another window come to the front.
+func make_way() -> void:
+	if OS.get_name() == "Windows":
 		get_window().mode = Window.MODE_MINIMIZED
 
 
@@ -286,6 +297,8 @@ func _on_requested(request: Dictionary) -> void:
 		"add_sources":
 			await ask("Add your games", "List your Steam and GOG folders in this file. They show up "
 				+ "here within ten minutes.\n\n" + client.data.path_join("roots.json"), ["Close"])
+		"open_store":
+			open_store()
 		"open_disc":
 			await discs.show()
 		"open_cartridges":
@@ -312,8 +325,26 @@ func _show_sheet(new: Sheet) -> int:
 	_view.get_parent().add_child(sheet)
 	var choice: int = await sheet.closed
 	sheet = null
-	_view.take_focus()
+	if store != null:
+		store.take_focus()
+	else:
+		_view.take_focus()
 	return choice
+
+
+func open_store() -> void:
+	if store != null:
+		return
+	store = StoreScreen.new(self, _view.look())
+	store.closed.connect(_close_store)
+	# Below the notices.
+	_view.add_sibling(store)
+
+
+func _close_store() -> void:
+	store.queue_free()
+	store = null
+	_view.take_focus()
 
 
 ## Answers the open sheet with Back, for something that somebody did just now.
@@ -455,6 +486,10 @@ func _settings() -> void:
 		for row: String in about_tags:
 			rows.append(row)
 			acts.append(about_tags[row])
+	var about_stores: Dictionary[String, Callable] = await store_rows.rows()
+	for row: String in about_stores:
+		rows.append(row)
+		acts.append(about_stores[row])
 	var about_this_computer: Dictionary[String, Callable] = await choices.rows()
 	for row: String in about_this_computer:
 		rows.append(row)

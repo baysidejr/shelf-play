@@ -33,6 +33,11 @@ setup=("$room/unpacked/media-center-setup$exe" --programs "$room/programs" --dat
 installed=("$room"/programs/versions/*/)
 installed="${installed[0]%/}"
 
+echo "The window of the stores is there, and finds everything that it is made of"
+result=0
+"$installed/store-window$exe" 2>/dev/null || result=$?
+[[ $result == 2 ]] || fail "It ended with $result instead of explaining how to use it"
+
 echo "The TV app starts its own service, and shows the film"
 # A service that was cut off leaves its address behind.
 printf '{"address": "127.0.0.1:9", "secret": "gone"}' >"$room/library/core.endpoint.json"

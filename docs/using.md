@@ -31,7 +31,31 @@ Your library is in this folder:
 ## Remote and keyboard
 
 Arrows, OK and Back work as on any remote. On a keyboard, use the arrow keys, Enter and Escape. M opens Settings, and
-P plays the selected title. A controller works too.
+P plays the selected title. A controller works too, with its left stick or its direction pad.
+
+## Store
+
+**Store** shows games from GOG and Steam: both together, or one of them alone. Each game has a pill for each store that
+sells it, with its price. The white pill has the lower price, and "yours" means that the game is in your library.
+
+Choose a game and then **Add to GOG cart** or **Add to Steam cart**. The store opens with the game in its cart. You
+sign in and pay there, on the store's own pages, with your own account. Media Center does not see what you type.
+In the store's window, use the controller like this:
+
+| Button | What it does |
+|---|---|
+| Direction pad | Go to the next button, link or field |
+| Left stick, right stick | Move the pointer, scroll |
+| A, B | Choose, go back |
+| X, Y | Open the keyboard, open the cart |
+| Menu | Return to Media Center |
+
+A store remembers your sign-in and cart until you choose **Sign out** in Settings. Everybody who uses this TV could
+buy with a card that you saved at the store, so don't save one there if you don't want that. Settings also has the
+country for the prices. Once you are signed in, the store uses the country of your account.
+
+If a store refuses a sign-in with Google or another company in this window, use your email address there, or the QR code
+that Steam shows. On Linux, the window needs WebKitGTK: `sudo apt install libwebkit2gtk-4.1-0`.
 
 ## Games and films
 

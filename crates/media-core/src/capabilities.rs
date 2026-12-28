@@ -29,6 +29,8 @@ pub struct Now {
     pub reader: bool,
     /// Whether The Movie Database gives covers, and why not.
     pub covers: (Status, &'static str),
+    /// Whether the program that shows the stores' own pages is there.
+    pub store_window: bool,
 }
 
 /// What was found on this computer.
@@ -43,6 +45,7 @@ struct Found<'a> {
     button: bool,
     reader: bool,
     covers: (Status, &'static str),
+    store_window: bool,
 }
 
 pub fn report(data: &Path, now: Now) -> CapabilityReport {
@@ -59,6 +62,7 @@ pub fn report(data: &Path, now: Now) -> CapabilityReport {
         button: now.button,
         reader: now.reader,
         covers: now.covers,
+        store_window: now.store_window,
     };
     describe(&found, |root| root.path.is_dir())
 }
@@ -110,6 +114,19 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
     add("play.movies", "Play movies", status, &reason);
     let (status, reason) = found.covers;
     add("find.covers", "Find missing film covers", status, reason);
+    add(
+        "store.browse",
+        "Look around in GOG and Steam",
+        Available,
+        "",
+    );
+    let buy = if found.store_window {
+        Available
+    } else {
+        Unsupported
+    };
+    let reason = "The program for the stores is missing. Install this version again.";
+    add("store.buy", "Buy in GOG and Steam", buy, reason);
     let home = if found.home { Available } else { NeedsSetup };
     let reason = "Open the TV app once by hand.";
     add("home.command", "Bring back the TV app", home, reason);
@@ -228,6 +245,7 @@ mod tests {
                     button: true,
                     reader: true,
                     covers: (Status::Available, ""),
+                    store_window: true,
                 };
                 let report = describe(&found, |_| true);
                 assert_eq!(report.system, system);
@@ -255,6 +273,7 @@ mod tests {
             button: false,
             reader: false,
             covers: (Status::NeedsSetup, "There is no key."),
+            store_window: false,
         };
         let report = describe(&found, |_| false);
         assert_eq!(status(&report, "play.gog"), Status::Unavailable);

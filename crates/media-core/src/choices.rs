@@ -1,4 +1,4 @@
-//! What the owner chose for this computer in Settings: the player for films, and whether the TV app
+//! What the owner chose for this computer in Settings: the player for films, the country of the stores, and whether the TV app
 //! opens at sign-in.
 
 use std::fs;
@@ -9,21 +9,40 @@ use std::process::{Command, Stdio};
 use contracts::{ChoicesView, Choose, FilmPlayer};
 use serde::{Deserialize, Serialize};
 
+use crate::stores::{Country, country};
+
 const FILE: &str = "choices.json";
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Kept {
+    #[serde(default)]
     player: Option<FilmPlayer>,
+    #[serde(default)]
+    store_country: Option<String>,
+}
+
+fn kept(data: &Path) -> Result<Kept> {
+    match fs::read(data.join(FILE)) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Kept::default()),
+        text => Ok(serde_json::from_slice(&text?)?),
+    }
+}
+
+fn keep(data: &Path, kept: &Kept) -> Result<()> {
+    let draft = data.join("choices.tmp");
+    fs::write(&draft, serde_json::to_vec_pretty(kept)?)?;
+    fs::rename(draft, data.join(FILE))
+}
+
+/// `None` before the owner chose one.
+pub fn store_country(data: &Path) -> Result<Option<&'static Country>> {
+    Ok(kept(data)?.store_country.as_deref().and_then(country))
 }
 
 /// Before the owner chose in Settings, their `player.json` counts if there is one.
 pub fn film_player(data: &Path) -> Result<FilmPlayer> {
-    let kept: Kept = match fs::read(data.join(FILE)) {
-        Err(error) if error.kind() == ErrorKind::NotFound => Kept::default(),
-        text => serde_json::from_slice(&text?)?,
-    };
-    Ok(match kept.player {
+    Ok(match kept(data)?.player {
         Some(player) => player,
         None if data.join("player.json").exists() => FilmPlayer::Own,
         None => FilmPlayer::System,
@@ -55,10 +74,17 @@ pub fn choose(data: &Path, wanted: &Choose) -> Result<()> {
         }
         let kept = Kept {
             player: Some(player),
+            ..kept(data)?
         };
-        let draft = data.join("choices.tmp");
-        fs::write(&draft, serde_json::to_vec_pretty(&kept)?)?;
-        fs::rename(draft, data.join(FILE))?;
+        keep(data, &kept)?;
+    }
+    if let Some(code) = &wanted.store_country {
+        let country = country(code).ok_or(ErrorKind::NotFound)?;
+        let kept = Kept {
+            store_country: Some(country.code.into()),
+            ..kept(data)?
+        };
+        keep(data, &kept)?;
     }
     if let Some(opens) = wanted.opens_at_sign_in {
         let installation = Installation::of_this_program().ok_or(ErrorKind::NotFound)?;
@@ -213,6 +239,7 @@ mod tests {
             let wanted = Choose {
                 opens_at_sign_in: None,
                 player: Some(player),
+                store_country: None,
             };
             super::choose(&data, &wanted)
         };
@@ -224,7 +251,19 @@ mod tests {
         choose(FilmPlayer::System).unwrap();
         assert_eq!(film_player(&data).unwrap(), FilmPlayer::System);
         assert!(view(&data).unwrap().players.contains(&FilmPlayer::Own));
+        let country = |code: &str| {
+            let wanted = Choose {
+                opens_at_sign_in: None,
+                player: None,
+                store_country: Some(code.into()),
+            };
+            super::choose(&data, &wanted)
+        };
+        assert!(country("XX").is_err());
+        country("CA").unwrap();
+        // One choice leaves the other as it is.
         choose(FilmPlayer::Own).unwrap();
+        assert_eq!(store_country(&data).unwrap().unwrap().code, "CA");
         assert_eq!(film_player(&data).unwrap(), FilmPlayer::Own);
         assert_eq!(fs::read(data.join("player.json")).unwrap(), b"{}");
         fs::remove_dir_all(data).unwrap();

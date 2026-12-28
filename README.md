@@ -124,6 +124,7 @@ cases in `fixtures/conformance/navigation-cases.json`.
 | `crates/broker` | The one way to start a game, whatever asked for it |
 | `crates/desktop` | Starts programs, hears the remote's Home button and puts the TV app in front |
 | `crates/media-core` | The service behind the TV app |
+| `crates/store-window` | The window with a store's own cart and checkout, for a controller |
 | `crates/loopback` | The private connection that both services use |
 | `crates/history-model` | The rules for a game history |
 | `crates/theme-model` | Theme documents and their validation |

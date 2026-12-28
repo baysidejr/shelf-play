@@ -32,16 +32,28 @@ const BUTTONS: Dictionary[JoyButton, String] = {
 }
 
 
+## The left stick, with the inputs for each end.
+const STICK: Dictionary[JoyAxis, Array] = {
+	JOY_AXIS_LEFT_X: ["left", "right"],
+	JOY_AXIS_LEFT_Y: ["up", "down"],
+}
+const TILTED: float = 0.6
+## A stick that trembles at the edge counts once.
+const UPRIGHT: float = 0.35
+
 ## Some receivers report one press twice, as a key and as a controller button.
 const SAME_PRESS_MS: int = 80
 
 static var _last: String = ""
 static var _last_was_key: bool = false
 static var _last_at: int = 0
+static var _tilts: Dictionary[JoyAxis, int] = {}
 
 
 ## Like `name_of`, without the second report of a press.
 static func read(event: InputEvent, now: int = Time.get_ticks_msec()) -> String:
+	if event is InputEventJoypadMotion:
+		return _tilt(event as InputEventJoypadMotion)
 	var input: String = name_of(event)
 	if input.is_empty():
 		return ""
@@ -52,6 +64,18 @@ static func read(event: InputEvent, now: int = Time.get_ticks_msec()) -> String:
 	_last_was_key = is_key
 	_last_at = now
 	return input
+
+
+## Answers once for each time that the stick leaves its middle.
+static func _tilt(event: InputEventJoypadMotion) -> String:
+	if not STICK.has(event.axis):
+		return ""
+	var before: int = _tilts.get(event.axis, 0)
+	var now: int = int(signf(event.axis_value))
+	if absf(event.axis_value) < (UPRIGHT if now == before else TILTED):
+		now = 0
+	_tilts[event.axis] = now
+	return "" if now == 0 or now == before else str(STICK[event.axis][0 if now < 0 else 1])
 
 
 ## Returns an empty string for anything a theme does not use. Only directions repeat when held.
