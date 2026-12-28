@@ -490,6 +490,13 @@ mod tests {
             drive
         }
 
+        /// Windows keeps files that are still open, so the library closes first.
+        fn leave(self) {
+            let folder = self.folder.clone();
+            drop(self);
+            fs::remove_dir_all(folder).unwrap();
+        }
+
         async fn connect(&self, path: Option<&Path>) {
             *self.connected.lock().unwrap() = path
                 .map(|path| Volume {
@@ -582,7 +589,7 @@ mod tests {
         let receipt = asked.await.unwrap().unwrap();
         assert_eq!(receipt.error_code.as_deref(), Some("COPY_MISSING"));
         assert!(!second.join("Games/Steel/played").exists());
-        fs::remove_dir_all(&room.folder).unwrap();
+        room.leave();
     }
 
     /// AC-4
@@ -637,7 +644,7 @@ mod tests {
         room.cartridges.look(&room.library, true).await.unwrap();
         assert_eq!(room.drives().await[0].state, DeviceState::NeedsReview);
         assert_eq!(room.titles().await, [("Steel".to_owned(), false)]);
-        fs::remove_dir_all(&room.folder).unwrap();
+        room.leave();
     }
 
     /// EC-7, and files that no cartridge should have.
@@ -669,6 +676,6 @@ mod tests {
             let games = room.cartridges.games(&room.library, &id).await.unwrap();
             assert_eq!(games, []);
         }
-        fs::remove_dir_all(&room.folder).unwrap();
+        room.leave();
     }
 }
