@@ -273,7 +273,8 @@ fn films_are_files_and_copies_of_discs() {
 }
 
 fn names(folder: &Folder, copy: &Found, contents: &Contents, clients: &Clients) -> [String; 2] {
-    let pictures = clients.pictures(&folder.0, contents, copy);
+    let copies = std::slice::from_ref(copy);
+    let pictures = clients.pictures(&folder.0, contents, copies).remove(0);
     [pictures.cover, pictures.backdrop].map(|file| {
         let file = file.unwrap_or_default();
         let file = file.strip_prefix(folder.0.canonicalize().unwrap());

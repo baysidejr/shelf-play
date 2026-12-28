@@ -14,7 +14,7 @@ const THEME: String = "theme"
 const LIBRARY: String = "library"
 ## If two files share an ID, the first of these counts, here and in `studio-core`.
 const EXTENSIONS: Array[String] = ["jpeg", "jpg", "png", "webp"]
-const MAX_BYTES: int = 128 * 1024 * 1024
+const MAX_BYTES: int = 64 * 1024 * 1024
 const MAX_PIXELS: int = 16 * 1024 * 1024
 ## Older requests are for screens that the viewer has already left.
 const MAX_WAITING: int = 24

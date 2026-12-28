@@ -9,10 +9,8 @@ const FILTERS: Dictionary[String, String] = {
 const PROVIDER_NAMES: Dictionary[String, String] = {
 	"gog": "GOG", "steam": "Steam", "disc": "Disc", "file": "Local file", "cartridge": "Cartridge"
 }
-const PHYSICAL: Array[String] = ["disc", "cartridge"]
 
-var _cards: Array[Dictionary] = []
-var _by_id: Dictionary[String, Dictionary] = {}
+var _cards: MediaCards
 var _details: Dictionary
 var _histories: Dictionary
 var _events: Dictionary[String, Dictionary] = {}
@@ -21,10 +19,10 @@ var _devices: Dictionary
 var _selection: String
 
 
+## `cards` in the projection is a list, or the `MediaCards` that several views share.
 func _init(projection: Dictionary) -> void:
-	_cards.assign(projection["cards"])
-	for card: Dictionary in _cards:
-		_by_id[card["id"]] = card
+	var cards: Variant = projection["cards"]
+	_cards = cards if cards is MediaCards else MediaCards.new(cards as Array)
 	_details = projection["details"]
 	_histories = projection["histories"]
 	for id: String in _histories:
@@ -39,7 +37,7 @@ func initial_selection() -> String:
 
 
 func is_empty() -> bool:
-	return _cards.is_empty()
+	return _cards.size() == 0
 
 
 ## Where this viewer left off in a game's history. Empty until they have opened an event.
@@ -49,7 +47,8 @@ func place_in(work: String) -> Dictionary:
 
 ## Studio can show a history for a game that the library does not have. Its card names no copies.
 func has_work(work: String) -> bool:
-	return _details.has(work) or (_by_id.has(work) and not _by_id[work]["providers"].is_empty())
+	var row: int = _cards.row_of(work)
+	return _details.has(work) or (row >= 0 and not _cards.providers_at(row).is_empty())
 
 
 func has_details(work: String) -> bool:
@@ -64,11 +63,11 @@ func add_details(work: String, detail: Dictionary, history: Dictionary) -> void:
 
 
 func title_of(work: String) -> String:
-	return _by_id[work]["title"] if _by_id.has(work) else ""
+	return _cards.title_at(_cards.row_of(work)) if _cards.has(work) else ""
 
 
 func art_of(work: String) -> String:
-	return _text_or_empty(_by_id[work]["artId"]) if _by_id.has(work) else ""
+	return _cards.art_at(_cards.row_of(work)) if _cards.has(work) else ""
 
 
 ## Wide artwork, or the cover if there is none.
@@ -78,7 +77,7 @@ func backdrop_of(work: String) -> String:
 
 
 func history_of(work: String) -> String:
-	return _text_or_empty(_by_id[work]["historyId"]) if _by_id.has(work) else ""
+	return _cards.history_at(_cards.row_of(work)) if _cards.has(work) else ""
 
 
 ## The published revision of a game's history, or 0 for a sample or none.
@@ -115,18 +114,17 @@ func first_event(work: String, chapter_id: String = "") -> String:
 	return ""
 
 
-## The ordered items behind a collection or gallery. Every item has a stable `key` and a `title`.
-func items(bind: String, work: String, event_id: String, filter: String = "all") -> Array[Dictionary]:
+## What a collection or gallery shows.
+func items(bind: String, work: String, event_id: String, filter: String = "all") -> MediaItems:
 	var found: Array[Dictionary] = []
 	match bind:
 		"library.recent":
+			var rows: PackedInt32Array = []
 			for id: String in _recent:
-				found.append(_work_item(_by_id[id]))
+				rows.append(_cards.row_of(id))
+			return MediaShelf.new(_cards, rows, false)
 		"library.games", "library.movies":
-			var kind: String = "game" if bind == "library.games" else "movie"
-			for card: Dictionary in _cards:
-				if card["kind"] == kind and _passes(card, filter):
-					found.append(_work_item(card))
+			return MediaShelf.new(_cards, _cards.shelf(bind == "library.movies", filter))
 		"history.highlights":
 			var history: Dictionary = _histories.get(history_of(work), {})
 			for highlight: Dictionary in history.get("highlights", []):
@@ -144,7 +142,7 @@ func items(bind: String, work: String, event_id: String, filter: String = "all")
 			for artifact: Dictionary in event(event_id).get("artifacts", []):
 				found.append({"key": artifact["id"], "title": artifact["caption"], "subtitle": "",
 					"art": artifact["assetId"]})
-	return found
+	return MediaItems.new(found)
 
 
 ## The text behind a text, button or reader node.
@@ -183,31 +181,6 @@ func _add_history(id: String, history: Dictionary) -> void:
 func _chapters(work: String) -> Array:
 	var history: Dictionary = _histories.get(history_of(work), {})
 	return history.get("chapters", [])
-
-
-func _passes(card: Dictionary, filter: String) -> bool:
-	var providers: Array = card["providers"]
-	match filter:
-		"all":
-			return true
-		"installed":
-			return card["available"]
-		"physical":
-			return PHYSICAL.any(func(name: String) -> bool: return providers.has(name))
-	return providers.has(filter)
-
-
-func _work_item(card: Dictionary) -> Dictionary:
-	var names: Array[String] = []
-	for provider: String in card["providers"]:
-		names.append(PROVIDER_NAMES[provider])
-	return {
-		"key": card["id"],
-		"title": card["title"],
-		"subtitle": "" if card["available"] else "Not installed",
-		"badges": names,
-		"art": _text_or_empty(card["artId"]),
-	}
 
 
 static func _event_item(key: String, source: Dictionary) -> Dictionary:

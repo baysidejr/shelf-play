@@ -486,7 +486,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `POST /v1/quit` | Secret, because setup asks for it | The TV app and the service close. Answers `BUSY` while a disc is being saved. |
 | `GET /v1/bootstrap` | None | Active profile, library generation, session epoch, event cursor, and the place that the game being played was started from. |
 | `GET /v1/capabilities` | None | The system, and the status of each thing the app can do with the reason when it does not work. |
-| `GET /v1/library` | Optional kind, provider, available, query, opaque cursor, limit 1–100 | Stable page of WorkCards, generation and next cursor or null. |
+| `GET /v1/library` | Optional kind, provider, available, query, opaque cursor, limit 1–5,000 | Stable page of WorkCards, generation and next cursor or null. |
 | `GET /v1/works/{id}` | Work ID | Metadata, source summaries, current availability, artwork IDs and optional history summary. |
 | `GET /v1/works/{id}/history` | Work ID | Active revision with highlights, full text, position and last-read event. Null is a successful empty state. |
 | `PUT /v1/works/{id}/hidden` | Whether to hide it | Takes a title off the shelves, or puts it back. Its history and progress stay. |
@@ -974,6 +974,8 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 **M2 status, December 2026.** MC-10 to MC-16 are built. `godot/tests/run_routes.gd` follows every way through both themes, on all eleven sample libraries and at both TV sizes, with the arrows, OK and Back. Play starts the same games in both themes. The themes have no modal of their own, so the "no focus escapes a modal" part of AC-8 waits for the host's sheets in M3. `godot/tests/run_contrast.gd` measures each text against the pixels behind it. The lowest it found is 4.53 to 1. Text is always light, so a theme's light surface color is darkened until text on it is readable. The round trip in AC-13 runs with a scripted AI client and a scripted designer. The installer and the history library are tested on their own, and the TV app reaches them in M3. A person still has to build the screens by hand, and a real AI model has to try the same.
 
 **M4 status, December 2026.** MC-25 to MC-30 are built. Drives, discs, MakeMKV and Zaparoo were stand-ins in all tests, so the trials with real hardware are listed in [Questions](../questions.md).
+
+**M5 status, December 2026.** MC-31 to MC-33 are built. `media-center-measure` runs the protocols of NFR-1 to NFR-5 on a finished build. No run on a computer with a graphics card exists yet, see [Measurements](../measurements.md).
 
 ### Qualification and open decisions
 

@@ -13,7 +13,7 @@ use tokio::sync::Mutex;
 use crate::pictures::PictureFinder;
 
 /// Small enough that a button press never waits long for a scan.
-const AT_ONCE: usize = 100;
+const AT_ONCE: usize = 10;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

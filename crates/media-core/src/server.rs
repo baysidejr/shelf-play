@@ -65,7 +65,7 @@ use contracts::{
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
-use library::{Cursor, Filter, Library, LibraryError, Origin, Refusal};
+use library::{Cursor, Filter, Library, LibraryError, Origin, PAGE_LIMIT, Refusal};
 use loopback::{Endpoint, Sessions};
 use packaging::Kind;
 use serde::Deserialize;
@@ -474,8 +474,9 @@ async fn browse<L: Launcher + 'static>(
         None => None,
     };
     let limit = asked.limit.unwrap_or(PAGE);
-    if !(1..=100).contains(&limit) {
-        return Err(Refused::invalid("The limit is 1 to 100."));
+    if !(1..=PAGE_LIMIT).contains(&limit) {
+        let limits = format!("The limit is 1 to {PAGE_LIMIT}.");
+        return Err(Refused::invalid(limits));
     }
     let mut library = service.library.lock().await;
     let page = library.browse(&filter, after.as_ref(), limit).await?;

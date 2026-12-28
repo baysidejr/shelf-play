@@ -43,6 +43,13 @@ if grep -q "SCRIPT ERROR\|could not start" "$room/tv.log"; then
   fail "The TV app has a problem"
 fi
 
+if [[ -n "${EXPECT_PICTURES:-}" ]]; then
+  echo "The measuring program gets through all of its steps"
+  # Without a graphics card it misses some targets, and then it ends with an error.
+  "$room/unpacked/media-center-measure$exe" --quick --report "$room/measurements.md" || true
+  grep --quiet "in the background" "$room/measurements.md" || fail "There is no complete report"
+fi
+
 echo "Removing it closes both, and keeps the library"
 "${setup[@]}" --at-sign-in
 "${setup[@]}" --remove

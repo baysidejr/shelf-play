@@ -134,8 +134,11 @@ func _check_reached(
 
 
 func _has_artifacts(library: MediaLibraryView, work: String) -> bool:
-	return library.items("history.events", work, "").any(func(item: Dictionary) -> bool:
-		return not library.items("event.artifacts", work, str(item["key"])).is_empty())
+	var events: MediaItems = library.items("history.events", work, "")
+	for index: int in events.size():
+		if not library.items("event.artifacts", work, events.key(index)).is_empty():
+			return true
+	return false
 
 
 ## The two themes start and move differently.

@@ -11,6 +11,8 @@ const START_SECONDS: float = 10.0
 const RETRY_SECONDS: float = 0.1
 const REPLY_SECONDS: float = 30.0
 const UNREACHABLE: int = 0
+## Reading a longer reply would hold up a frame.
+const LONG_REPLY: int = 32 * 1024
 
 var data: String
 
@@ -64,6 +66,14 @@ func write(
 	path: String, body: Dictionary, key: String = "", method: HTTPClient.Method = HTTPClient.METHOD_POST
 ) -> Dictionary:
 	return await _ask(method, path, JSON.stringify(body), key)
+
+
+## Runs something beside the frames, and waits for it.
+func beside(work: Callable) -> void:
+	var task: int = WorkerThreadPool.add_task(work)
+	while not WorkerThreadPool.is_task_completed(task):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(task)
 
 
 ## The bytes and type of a picture. Empty if there is none.
@@ -154,10 +164,16 @@ func _send(
 	if answer.is_empty():
 		return {"status": UNREACHABLE, "body": null}
 	var bytes: PackedByteArray = answer[3]
-	var value: Variant = null
-	if not bytes.is_empty():
-		value = JSON.parse_string(bytes.get_string_from_utf8())
-	return {"status": answer[1], "body": value}
+	var reply: Dictionary = {"status": answer[1], "body": null}
+	if bytes.size() > LONG_REPLY:
+		await beside(_parse.bind(bytes, reply))
+	elif not bytes.is_empty():
+		_parse(bytes, reply)
+	return reply
+
+
+static func _parse(bytes: PackedByteArray, reply: Dictionary) -> void:
+	reply["body"] = JSON.parse_string(bytes.get_string_from_utf8())
 
 
 func _raw(
@@ -165,6 +181,9 @@ func _raw(
 ) -> Array:
 	var request: HTTPRequest = HTTPRequest.new()
 	request.timeout = REPLY_SECONDS
+	# Otherwise it takes one step in each frame, and a page of the library takes many. The app cannot
+	# close before a thread is done, so the one that waits for news has none.
+	request.use_threads = not path.begins_with("/events")
 	add_child(request)
 	if request.request(_base + path, headers, method, body) != OK:
 		request.queue_free()

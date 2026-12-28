@@ -8,6 +8,8 @@ const PROMISE: String = ("This writes a small file, cartridge.json, on the drive
 var _host: LiveHost
 ## The titles of the cartridges that were ready, by the ID of their drive.
 var _ready: Dictionary[String, String] = {}
+## The drive that the owner is approving. It was connected all along, so it gets no sheet of its own.
+var _approving: String = ""
 
 
 func _init(host: LiveHost) -> void:
@@ -29,7 +31,8 @@ func follow() -> void:
 	if _host.sheet != null or _host.is_away():
 		return
 	for drive: Dictionary in _drives():
-		if _ready.has(drive["id"]) and not before.has(drive["id"]):
+		var is_new: bool = _ready.has(drive["id"]) and not before.has(drive["id"])
+		if is_new and drive["id"] != _approving:
 			var title: String = _ready[drive["id"]]
 			if await _host.ask(title, "The cartridge is connected.", ["Play", "Not now"]) == 0:
 				await _play(drive)
@@ -107,14 +110,15 @@ func _choose_game(drive: Dictionary) -> void:
 	var question: String = "Trust %s to start %s?" % [drive["name"], game["title"]]
 	if await _host.ask(question, PROMISE, ["Not now", "Make it a cartridge"]) != 1:
 		return
+	_approving = drive["id"]
 	reply = await _host.client.write("/registrations", body)
 	if reply["status"] == 204:
-		# It was connected all along, so it does not need a sheet of its own now.
 		await _host.library.reload()
 		remember()
 		_host.noticed.emit("%s is ready to play from %s." % [game["title"], drive["name"]])
 	else:
 		_host.say_why(reply)
+	_approving = ""
 
 
 func _eject(drive: Dictionary) -> void:

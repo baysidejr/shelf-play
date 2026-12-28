@@ -82,20 +82,23 @@ func page_of(id: String) -> int:
 	return mini(_pages.get(_slot(id), 0), reader_pages.get(id, 0))
 
 
-func items_of(id: String) -> Array[Dictionary]:
+func items_of(id: String) -> MediaItems:
 	var target: Dictionary = node(id)
 	if target.get("kind") == "navigation":
 		var found: Array[Dictionary] = []
 		for item: Dictionary in target["items"]:
 			found.append({"key": item["destination"], "title": item["label"]})
-		return found
+		return MediaItems.new(found)
 	return library.items(str(target.get("bind", "")), work, event, filter_of(id))
 
 
 ## The remembered item in a list control, or an empty string for any other control.
 func key_of(id: String) -> String:
-	var keys: Array[String] = _item_keys(id)
-	if keys.is_empty():
+	return _current(id, _list(id))
+
+
+func _current(id: String, items: MediaItems) -> String:
+	if items.is_empty():
 		return ""
 	var target: Dictionary = node(id)
 	var key: String = _keys.get(_slot(id), "")
@@ -107,7 +110,7 @@ func key_of(id: String) -> String:
 		key = library.chapter_of(work, event)
 	elif key.is_empty() and target["kind"] == "navigation":
 		key = screen
-	return key if keys.has(key) else keys[0]
+	return key if items.find(key) >= 0 else items.key(0)
 
 
 ## What activating the focused control would act on.
@@ -201,26 +204,26 @@ func _move_inside(direction: String) -> bool:
 		return true
 	if in_filters:
 		return _move_in_filters(direction, step, sideways)
-	var keys: Array[String] = _item_keys(focus)
-	var columns: int = target.get("columns", maxi(keys.size(), 1))
-	var index: int = keys.find(key_of(focus))
+	var items: MediaItems = _list(focus)
+	var columns: int = target.get("columns", maxi(items.size(), 1))
+	var index: int = items.find(_current(focus, items))
 	@warning_ignore("integer_division")
 	var row: int = index / columns
 	if sideways:
 		var next: int = index + step
 		@warning_ignore("integer_division")
-		if index < 0 or next < 0 or next >= keys.size() or next / columns != row:
+		if index < 0 or next < 0 or next >= items.size() or next / columns != row:
 			return false
-		_remember(keys[next])
+		_remember(items.key(next))
 		return true
 	if direction == "up" and row <= 0 and _has_filters(focus):
 		in_filters = true
 		return true
 	@warning_ignore("integer_division")
-	var last_row: int = (keys.size() - 1) / columns
+	var last_row: int = (items.size() - 1) / columns
 	if index < 0 or row + step < 0 or row + step > last_row:
 		return false
-	_remember(keys[mini(index + step * columns, keys.size() - 1)])
+	_remember(items.key(mini(index + step * columns, items.size() - 1)))
 	return true
 
 
@@ -436,12 +439,11 @@ func _remember(key: String) -> void:
 		work = key
 
 
-func _item_keys(id: String) -> Array[String]:
-	var keys: Array[String] = []
+## Nothing for a control that is no list.
+func _list(id: String) -> MediaItems:
 	if node(id).get("kind") in ["collection", "gallery", "navigation"]:
-		for item: Dictionary in items_of(id):
-			keys.append(item["key"])
-	return keys
+		return items_of(id)
+	return MediaItems.new()
 
 
 func _neighbor(id: String, direction: String) -> String:

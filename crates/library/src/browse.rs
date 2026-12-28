@@ -9,7 +9,8 @@ use sqlx::{Connection, QueryBuilder, Row, Sqlite};
 use crate::scan::bump;
 use crate::{Library, LibraryError, Result, stored_id};
 
-const PAGE_LIMIT: usize = 100;
+/// The TV app reads all shelves in pages of this size. Others wait only for one page at a time.
+pub const PAGE_LIMIT: usize = 5_000;
 
 /// An empty filter shows everything. Physical games are the providers disc and cartridge.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,7 +51,7 @@ const CARD: &str = "SELECT w.id, w.kind, w.title, w.sort_title,
     FROM works w WHERE true";
 
 impl Library {
-    /// Titles by sort title, then ID. `limit` is at most 100.
+    /// Titles by sort title, then ID. `limit` is at most `PAGE_LIMIT`.
     pub async fn browse(
         &mut self,
         filter: &Filter,
