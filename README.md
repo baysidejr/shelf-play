@@ -9,7 +9,8 @@ A living-room home screen for a household's games and films. The design is in
 Milestones M1 and M2 are built, and M3 is built as far as sample data goes. A theme or a game's history can
 be made in Theme Studio or by an AI client, and exported as one file. The example themes work with a remote on every screen, using a made-up library.
 What is left for a person is to build Home by hand, let a real AI model design something, and measure on
-the media PC how fast focus responds. Nothing launches a real game yet, because that has to be tried there.
+the media PC how fast focus responds. Starting real games and the remote's green button are built, and wait to
+be tried there.
 
 ## See it on screen
 
@@ -42,15 +43,19 @@ folders with games in `.library/roots.json`, and it reads them at every start:
 ]
 ```
 
-It only reads these folders. It can't start the games yet. To install a theme or a history, put its file in
+It only reads these folders. GOG games start directly, and Steam games start through Steam. To install a theme or a history, put its file in
 `.library/inbox` and choose it in Settings, which also lists what works on this computer.
 
-This brings the TV app to the front, or opens it again after it was closed. Let the remote's Home button run
-it. Use the full path of the folder, and open the TV app by hand once before.
+This brings the TV app to the front, or opens it again after it was closed. Use the full path of the
+folder, and open the TV app by hand once before.
 
 ```sh
 target/release/media-core --data <folder> --home
 ```
+
+On Windows the green button of a Media Center remote does the same, as long as the service runs. To have it run
+from sign-in, press Win+R, open `shell:startup`, and put a shortcut to that command there. Leave out `--home` if
+the TV app shouldn't open by itself.
 
 ## Design a theme
 
@@ -130,6 +135,7 @@ cases in `fixtures/conformance/navigation-cases.json`.
 | `crates/library` | The library database: titles and copies, scans, histories, launches and events |
 | `crates/local-games` | Finds installed Steam and GOG games in the folders that the owner approved |
 | `crates/broker` | The one way to start a game, whatever asked for it |
+| `crates/desktop` | Starts programs, hears the remote's Home button and puts the TV app in front |
 | `crates/media-core` | The service behind the TV app |
 | `crates/loopback` | The private connection that both services use |
 | `crates/history-model` | The rules for a game history |

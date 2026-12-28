@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use broker::{Broker, Launcher, Started};
+use broker::{Broker, Launcher};
 use home::Home;
-use library::{Installed, Library, LibraryError};
+use library::{Library, LibraryError};
 use loopback::Endpoint;
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
@@ -17,10 +17,12 @@ use tokio::sync::Mutex;
 mod appearance;
 mod capabilities;
 mod home;
+mod launcher;
 mod roots;
 mod server;
 
-pub use home::ask_home;
+pub use home::{ask_home, put_in_front};
+pub use launcher::ThisComputer;
 pub use roots::{Root, look_for_games, read_roots};
 
 pub type Failure = Box<dyn std::error::Error + Send + Sync>;
@@ -33,12 +35,19 @@ pub fn endpoint_file(data: &Path) -> PathBuf {
     data.join("core.endpoint.json")
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
+    /// Brings up the TV app as well.
+    pub show_tv: bool,
+    /// Answers the remote's Home button. Only one program on a computer can.
+    pub home_button: bool,
+}
+
 /// Runs until something fails. `Ok(None)` means that another one has this folder already.
-/// `show_tv` brings up the TV app as well.
 pub async fn run(
     data: &Path,
     launcher: impl Launcher + 'static,
-    show_tv: bool,
+    options: Options,
 ) -> Result<Option<()>, Failure> {
     fs::create_dir_all(data)?;
     let lock = File::create(data.join("core.lock"))?;
@@ -64,8 +73,13 @@ pub async fn run(
         data,
     );
     let show = async {
-        if show_tv && let Err(error) = home.show(&library).await {
+        if options.show_tv
+            && let Err(error) = home.bring_up(&library).await
+        {
             eprintln!("media-core: {error}");
+        }
+        if options.home_button {
+            home.listen(&library).await;
         }
         std::future::pending::<()>().await
     };
@@ -91,18 +105,5 @@ async fn keep_up(data: &Path, library: &Mutex<Library>) -> Result<(), LibraryErr
         }
         library.lock().await.forget_old_events().await?;
         tokio::time::sleep(LOOK_AGAIN).await;
-    }
-}
-
-/// Stands in until starting games has been tried on the media PC.
-pub struct NotSetUp;
-
-impl Launcher for NotSetUp {
-    fn is_set_up(&self) -> bool {
-        false
-    }
-
-    async fn start(&self, _: &Installed) -> Started {
-        Started::No("NOT_SET_UP")
     }
 }

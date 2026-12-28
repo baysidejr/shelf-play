@@ -1,0 +1,13 @@
+[package]
+name = "desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(windows)'.dependencies]
+winapi-easy = { version = "=0.3.0", default-features = false, features = ["input", "process", "ui"] }

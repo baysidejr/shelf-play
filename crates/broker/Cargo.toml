@@ -13,8 +13,8 @@ workspace = true
 contracts.workspace = true
 domain.workspace = true
 library.workspace = true
-tokio = { workspace = true, features = ["sync"] }
+tokio = { workspace = true, features = ["rt", "sync"] }
 
 [dev-dependencies]
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite-bundled"] }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

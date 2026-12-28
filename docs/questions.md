@@ -1,0 +1,24 @@
+# Questions for the owner
+
+Nothing here holds up the work. Each line says what is built meanwhile.
+
+## To decide
+
+| Question | What is built meanwhile |
+|---|---|
+| Should the TV app open by itself at sign-in on the media PC? | It doesn't. The README says how to turn it on. |
+
+## To try on the living-room PC
+
+| Try this | Why a person has to |
+|---|---|
+| Press the green button with the TV app closed, open and behind a full-screen game. | Only the real remote and receiver show which keys arrive, and Windows decides which window may come in front. |
+| Start one GOG game, one Steam game and one that you have in both stores. Quit each one. | The tests start sample programs, never a real game. |
+| Run `godot --path godot --script res://tests/measure_focus.gd`. | The target of 50 ms is for that PC and that TV. |
+
+## To try on any PC
+
+| Try this | Why a person has to |
+|---|---|
+| Follow [Build the Home screen](build-home.md). | It tests whether the editor makes sense to somebody who did not build it. |
+| Connect a real AI to Theme Studio and ask it for a theme. | Only scripted clients have designed one. |

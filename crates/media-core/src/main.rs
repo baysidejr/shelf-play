@@ -1,11 +1,14 @@
 //! `media-core --data <directory>` runs the service. With `--home` at the end it brings up the TV app
-//! too, through the service that runs already if there is one. A remote's Home button runs that.
+//! too, through the service that runs already if there is one.
+
+// Otherwise Windows opens a console window with it at every sign-in.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use media_core::{Failure, NotSetUp, ask_home, run};
+use media_core::{Failure, Options, ThisComputer, ask_home, put_in_front, run};
 
 const TRIES: u32 = 100;
 const PAUSE: Duration = Duration::from_millis(100);
@@ -43,14 +46,19 @@ async fn main() -> ExitCode {
 
 /// Two Home presses can both find no service. One of them becomes it, and the other then asks it.
 async fn serve(data: &Path, home: bool) -> Result<Option<()>, Failure> {
+    let options = Options {
+        show_tv: home,
+        home_button: true,
+    };
     if !home {
-        return run(data, NotSetUp, false).await;
+        return run(data, ThisComputer::new(data), options).await;
     }
     for _ in 0..TRIES {
         if ask_home(data).await?.is_some() {
+            put_in_front().await;
             return Ok(Some(()));
         }
-        if let Some(done) = run(data, NotSetUp, true).await? {
+        if let Some(done) = run(data, ThisComputer::new(data), options).await? {
             return Ok(Some(done));
         }
         tokio::time::sleep(PAUSE).await;

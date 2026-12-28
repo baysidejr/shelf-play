@@ -277,7 +277,7 @@ async fn go_home<L: Launcher + 'static>(
 ) -> Reply<HomeResult> {
     let Json(hello) = body?;
     admit(&service.endpoint, &hello)?;
-    let result = service.home.show(&service.library).await;
+    let result = service.home.bring_up(&service.library).await;
     result.map(Json).map_err(|error| match error {
         HomeError::Library(error) => error.into(),
         error => Refused::new(StatusCode::CONFLICT, "NOT_SET_UP", error.to_string()),
@@ -288,9 +288,9 @@ async fn capabilities<L: Launcher + 'static>(
     State(service): Shared<L>,
     _: Caller,
 ) -> Reply<CapabilityReport> {
-    let ready = service.broker.is_set_up();
+    let button = service.home.has_button();
     // A sleeping drive can take seconds.
-    let report = tokio::task::spawn_blocking(move || report(&service.data, ready)).await;
+    let report = tokio::task::spawn_blocking(move || report(&service.data, button)).await;
     Ok(Json(report.map_err(|error| {
         LibraryError::Io(std::io::Error::other(error))
     })?))

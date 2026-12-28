@@ -9,6 +9,8 @@ signal noticed(text: String)
 signal failed(reason: String)
 
 const BUILT_IN: String = "themes/stadia.theme.json"
+## Long enough to read what is starting.
+const NOTICE_SECONDS: float = 1.5
 const DESTINATIONS: Dictionary[String, String] = {
 	"open_disc": "Discs", "open_cartridges": "Cartridges", "open_artifact": "Opening pictures",
 	"shuffle": "Shuffle", "show_sources": "Opening sources",
@@ -19,6 +21,8 @@ var library: LiveLibrary = LiveLibrary.new(client)
 var sheet: Sheet
 
 var _view: MediaThemeView
+## The launch that this app made way for.
+var _playing: String = ""
 var _last_read: String = ""
 var _window_mode: Window.Mode = Window.MODE_WINDOWED
 var _numbers: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -32,6 +36,8 @@ func _init(view: MediaThemeView) -> void:
 
 func open(data: String) -> void:
 	_window_mode = get_window().mode
+	# `media-core` finds the window by this title.
+	get_window().title = "Media Center"
 	_say_how_to_start(data)
 	var problem: String = await client.open(data)
 	if not problem.is_empty():
@@ -116,10 +122,35 @@ func _show_library() -> void:
 
 func _on_changed(topics: Array[String]) -> void:
 	if topics.has("home.asked"):
+		_playing = ""
 		_come_to_front()
+	elif topics.has("launch.changed"):
+		_follow_game()
 	if topics.is_empty() or topics.any(func(topic: String) -> bool:
 			return topic in ["library.changed", "history.changed", "launch.changed"]):
 		library.reload()
+
+
+## Windows keeps a new window behind the one in front, unless that one leaves.
+func _make_way() -> void:
+	await get_tree().create_timer(NOTICE_SECONDS).timeout
+	if not _playing.is_empty() and OS.get_name() == "Windows":
+		get_window().mode = Window.MODE_MINIMIZED
+
+
+## Comes back when the game is over. A store client rarely says so, and then the remote's Home
+## button does it.
+func _follow_game() -> void:
+	var asked: String = _playing
+	if asked.is_empty():
+		return
+	var reply: Dictionary = await client.read("/launches/" + asked)
+	if reply["status"] != 200 or _playing != asked:
+		return
+	var state: String = reply["body"]["state"]
+	if state in ["ended", "failed"]:
+		_playing = ""
+		_come_to_front()
 
 
 ## Leaves the place on the screen as it is. A game that runs keeps running behind this.
@@ -227,6 +258,8 @@ func _launch(body: Dictionary) -> void:
 				noticed.emit("%s may have started. Look for its window." % title)
 			_:
 				noticed.emit("Starting %s" % title)
+				_playing = answer["id"]
+				await _make_way()
 		return
 	match answer.get("code", ""):
 		"SOURCE_CHOICE":
@@ -372,8 +405,14 @@ func _activate(package: Dictionary) -> void:
 
 static func _why_not(title: String, code: String) -> String:
 	match code:
-		"NOT_SET_UP":
-			return "Starting games is not set up on this computer yet."
+		"NEEDS_ADMINISTRATOR":
+			return "%s wants to run as administrator. Turn that off for it in Windows." % title
+		"NOT_SUPPORTED":
+			return "%s does not say how it starts. Start it from its store." % title
+		"NO_STEAM":
+			return "Steam could not be opened."
+		"WRONG_SYSTEM":
+			return "%s is made for Windows." % title
 		"COPY_MISSING":
 			return "%s is not where it was. Is its drive connected?" % title
 	return "%s did not start." % title
