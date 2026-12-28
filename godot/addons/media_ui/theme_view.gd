@@ -123,6 +123,11 @@ func return_to(place: Dictionary) -> void:
 	_update()
 
 
+## Colors and type of the theme, for a screen of the TV app itself.
+func look() -> MediaThemeStyle:
+	return _style
+
+
 ## Takes the focus back after something else was in front.
 func take_focus() -> void:
 	_views[_focused].set_focused(true)

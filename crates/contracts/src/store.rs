@@ -36,6 +36,8 @@ pub struct StoreGame {
     pub title: String,
     /// Read it like a picture of the library.
     pub art: Option<Id>,
+    /// Wide artwork.
+    pub backdrop: Option<Id>,
     pub summary: Option<String>,
     pub year: Option<i32>,
     pub made_by: Option<String>,

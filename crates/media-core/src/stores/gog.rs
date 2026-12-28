@@ -114,7 +114,14 @@ fn game(shop: &Shop, product: Product) -> Option<Found> {
             .map(|_| product.id.clone()),
         id: product.id,
         title: product.title,
-        art: product.cover_horizontal.map(|address| wide(&address)),
+        art: product
+            .cover_horizontal
+            .as_deref()
+            .map(|address| sized(address, "_product_card_v2_mobile_slider_639.jpg")),
+        backdrop: product
+            .cover_horizontal
+            .as_deref()
+            .map(|address| sized(address, "_1600.jpg")),
         summary: None,
         year: product
             .release_date
@@ -153,11 +160,11 @@ fn priced(price: Price) -> (Option<StorePrice>, Option<Money>) {
     (Some(shown), money)
 }
 
-/// They make each picture in many sizes. This one is 639 by 361.
-fn wide(address: &str) -> String {
+/// They make each picture in many sizes: these are 639 by 361, and 1600 by 740.
+fn sized(address: &str, size: &str) -> String {
     match address.rsplit_once('.') {
         Some((name, _)) if name.starts_with("http") && !address.ends_with('/') => {
-            format!("{name}_product_card_v2_mobile_slider_639.jpg")
+            format!("{name}{size}")
         }
         _ => address.to_owned(),
     }

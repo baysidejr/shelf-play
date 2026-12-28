@@ -2,6 +2,7 @@
 //! saying who asks. Signing in, the cart and paying happen on the stores' pages, in a window of their own.
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
 use std::path::Path;
 use std::sync::{Arc, Mutex as Quick, MutexGuard};
 use std::time::{Duration, Instant};
@@ -140,6 +141,7 @@ struct Found {
     item: Option<String>,
     title: String,
     art: Option<String>,
+    backdrop: Option<String>,
     summary: Option<String>,
     year: Option<i32>,
     developers: Vec<String>,
@@ -251,8 +253,8 @@ impl Shop {
         for game in &list.0 {
             let place = (game.page.clone(), game.item.clone());
             memory.offers.insert((store, game.id.clone()), place);
-            if let Some(art) = &game.art {
-                memory.pictures.insert(picture_id(art), art.clone());
+            for address in [&game.art, &game.backdrop].into_iter().flatten() {
+                memory.pictures.insert(picture_id(address), address.clone());
             }
         }
         if memory.lists.len() >= KEPT {
@@ -342,7 +344,11 @@ pub struct Stores {
 }
 
 impl Stores {
-    pub fn new(data: &Path, sites: StoreSites) -> reqwest::Result<Self> {
+    pub fn new(
+        data: &Path,
+        sites: StoreSites,
+        window: Option<Vec<OsString>>,
+    ) -> reqwest::Result<Self> {
         // An answer that leads elsewhere is not from the store.
         let client = Client::builder().timeout(ANSWER).redirect(Policy::none());
         Ok(Self {
@@ -352,7 +358,7 @@ impl Stores {
                 memory: Quick::default(),
                 turns: Semaphore::new(AT_ONCE),
             }),
-            visits: Visits::new(data),
+            visits: Visits::new(data, window),
         })
     }
 
@@ -514,12 +520,11 @@ fn shown(offers: &[Found], unknown: Vec<StoreName>) -> StoreGame {
             .or(offer.publishers.first())
             .cloned()
     };
+    let picture = |of: fn(&Found) -> Option<&str>| offers.iter().find_map(of).map(picture_id);
     StoreGame {
         title: first.title.trim().to_owned(),
-        art: offers
-            .iter()
-            .find_map(|offer| offer.art.as_deref())
-            .map(picture_id),
+        art: picture(|offer| offer.art.as_deref()),
+        backdrop: picture(|offer| offer.backdrop.as_deref()),
         summary: offers.iter().find_map(|offer| offer.summary.clone()),
         year: offers.iter().filter_map(|offer| offer.year).min(),
         made_by: offers.iter().find_map(maker),

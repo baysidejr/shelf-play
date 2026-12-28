@@ -94,6 +94,7 @@ struct Assets {
     asset_url_format: String,
     main_capsule: Option<String>,
     header: Option<String>,
+    library_hero: Option<String>,
 }
 
 pub async fn list(shop: &Shop, wanted: &Wanted) -> Result<(Vec<Found>, bool), Unread> {
@@ -177,15 +178,11 @@ fn game(shop: &Shop, item: &Item) -> Found {
         (item.platforms.steamos_linux, "linux"),
     ];
     let names = |list: &[Named]| list.iter().map(|one| one.name.clone()).collect();
-    let picture = item
-        .assets
-        .main_capsule
-        .as_ref()
-        .or(item.assets.header.as_ref());
-    let art = picture.map(|file| {
-        let place = item.assets.asset_url_format.replace("${FILENAME}", file);
-        format!("{}{place}", shop.sites.steam_pictures)
-    });
+    let picture = |file: &Option<String>| {
+        let place = &item.assets.asset_url_format;
+        let place = place.replace("${FILENAME}", file.as_ref()?);
+        Some(format!("{}{place}", shop.sites.steam_pictures))
+    };
     let date = item
         .release
         .original_release_date
@@ -198,7 +195,8 @@ fn game(shop: &Shop, item: &Item) -> Found {
             .filter(|_| price.as_ref().is_some_and(|price| !price.is_free))
             .and_then(|purchase| Some(purchase.packageid?.to_string())),
         title: item.name.clone(),
-        art,
+        art: picture(&item.assets.main_capsule).or_else(|| picture(&item.assets.header)),
+        backdrop: picture(&item.assets.library_hero),
         summary: (!summary.is_empty()).then(|| summary.to_owned()),
         year: date.filter(|_| is_sold).map(year_of),
         developers: names(&item.basic_info.developers),

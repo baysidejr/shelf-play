@@ -88,7 +88,7 @@ use crate::discs::{DiscError, Discs};
 use crate::home::{Home, HomeError};
 use crate::log::Log;
 use crate::roots::read_roots;
-use crate::stores::{Look, Stores, VisitError, Visits, countries, country, usual_country};
+use crate::stores::{Look, Stores, VisitError, countries, country, usual_country};
 use crate::tags::{TagError, Tags};
 
 const MAX_BODY: usize = 64 * 1024;
@@ -481,7 +481,7 @@ async fn capabilities<L: Launcher + 'static>(
         drive: !drives.is_empty(),
         reader: service.tags.is_connected(),
         covers: service.covers.status(),
-        store_window: Visits::program().is_some(),
+        store_window: service.stores.visits.is_set_up(),
     };
     let report = tokio::task::spawn_blocking(move || report(&service.data, now)).await;
     Ok(Json(report.map_err(|error| {
@@ -811,13 +811,19 @@ async fn store_page<L: Launcher + 'static>(
     };
     let mut page = service.stores.page(&look).await;
     let mut library = service.library.lock().await;
-    for offer in page.games.iter_mut().flat_map(|game| &mut game.offers) {
-        let provider = match offer.store {
-            StoreName::Gog => Provider::Gog,
-            StoreName::Steam => Provider::Steam,
-        };
-        let copy = library.copy_of(provider, &offer.id).await?;
-        offer.owned = copy.map(|(work, _)| work);
+    for game in &mut page.games {
+        for offer in &mut game.offers {
+            let provider = match offer.store {
+                StoreName::Gog => Provider::Gog,
+                StoreName::Steam => Provider::Steam,
+            };
+            let copy = library.copy_of(provider, &offer.id).await?;
+            offer.owned = copy.map(|(work, _)| work);
+        }
+        // Nobody has to compare prices for a game that they have.
+        if game.offers.iter().any(|offer| offer.owned.is_some()) {
+            game.lowest = None;
+        }
     }
     Ok(Json(page))
 }

@@ -1,6 +1,7 @@
 //! Opens the window with a store's own pages, one at a time. Each store has a folder of its own that keeps its
 //! sign-in and cart, as a browser does. This service never looks inside.
 
+use std::ffi::OsString;
 use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -28,25 +29,23 @@ pub enum VisitError {
 
 pub struct Visits {
     folder: PathBuf,
+    window: Option<Vec<OsString>>,
     is_open: AtomicBool,
 }
 
 impl Visits {
-    pub fn new(data: &Path) -> Self {
+    /// `window` is the program with its first arguments. The usual one is in the folder of this service.
+    pub fn new(data: &Path, window: Option<Vec<OsString>>) -> Self {
         Self {
             folder: data.join("stores"),
+            window: window.or_else(usual_window),
             is_open: AtomicBool::new(false),
         }
     }
 
-    /// It is in the folder of this service. `STORE_WINDOW` names another one, for tests.
-    pub fn program() -> Option<PathBuf> {
-        if let Some(program) = std::env::var_os("STORE_WINDOW") {
-            return Some(program.into());
-        }
-        let name = format!("store-window{}", std::env::consts::EXE_SUFFIX);
-        let program = std::env::current_exe().ok()?.with_file_name(name);
-        program.is_file().then_some(program)
+    /// Whether the program for the stores is there.
+    pub fn is_set_up(&self) -> bool {
+        self.window.is_some()
     }
 
     /// `offer` is the page of a game, and what its button for the cart is called. Call `closed` once the
@@ -77,8 +76,10 @@ impl Visits {
         cart: &str,
         offer: Option<(String, Option<String>)>,
     ) -> Result<Child, VisitError> {
-        let program = Self::program().ok_or(VisitError::NoProgram)?;
+        let window = self.window.as_deref().unwrap_or_default();
+        let (program, first) = window.split_first().ok_or(VisitError::NoProgram)?;
         let mut command = Command::new(program);
+        command.args(first);
         command.args(["--store", name(store), "--cart", cart, "--profile"]);
         command.arg(self.folder.join(name(store)));
         if let Some((page, item)) = offer {
@@ -119,6 +120,12 @@ impl Visits {
     pub fn is_kept(&self, store: StoreName) -> bool {
         self.folder.join(name(store)).is_dir()
     }
+}
+
+fn usual_window() -> Option<Vec<OsString>> {
+    let name = format!("store-window{}", std::env::consts::EXE_SUFFIX);
+    let program = std::env::current_exe().ok()?.with_file_name(name);
+    program.is_file().then(|| vec![program.into()])
 }
 
 fn name(store: StoreName) -> &'static str {

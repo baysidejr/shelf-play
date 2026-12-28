@@ -135,7 +135,7 @@ fn look(stores: &[StoreName], shelf: StoreShelf, query: &str) -> Look {
 const BOTH: [StoreName; 2] = [StoreName::Gog, StoreName::Steam];
 
 fn open(sites: StoreSites) -> Stores {
-    Stores::new(Path::new("nowhere"), sites).unwrap()
+    Stores::new(Path::new("nowhere"), sites, None).unwrap()
 }
 
 fn offers(game: &StoreGame) -> Vec<(StoreName, &str)> {

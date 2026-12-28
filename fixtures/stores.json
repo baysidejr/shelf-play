@@ -1,0 +1,353 @@
+{
+  "gog": [
+    {
+      "id": "23",
+      "title": "Tide",
+      "releaseDate": "2021.02.26",
+      "developers": [
+        "Low Water"
+      ],
+      "publishers": [
+        "Low Water"
+      ],
+      "operatingSystems": [
+        "windows",
+        "osx",
+        "linux"
+      ],
+      "price": {
+        "final": "$7.49",
+        "base": "$14.99",
+        "discount": "-50%",
+        "finalMoney": {
+          "amount": "7.49",
+          "currency": "USD"
+        }
+      },
+      "productState": "default",
+      "coverHorizontal": "STORE/pictures/harbor-art.png",
+      "storeLink": "STORE/en/game/tide"
+    },
+    {
+      "id": "31",
+      "title": "Harbor Lights II",
+      "releaseDate": "2019.02.26",
+      "developers": [
+        "Keeper Games"
+      ],
+      "publishers": [
+        "Keeper Games"
+      ],
+      "operatingSystems": [
+        "windows"
+      ],
+      "price": {
+        "final": "$19.99",
+        "base": "$19.99",
+        "discount": null,
+        "finalMoney": {
+          "amount": "19.99",
+          "currency": "USD"
+        }
+      },
+      "productState": "default",
+      "coverHorizontal": "STORE/pictures/harbor-art.png",
+      "storeLink": "STORE/en/game/harbor-lights-2"
+    },
+    {
+      "id": "32",
+      "title": "Orbit: Complete Edition",
+      "releaseDate": "2023.02.26",
+      "developers": [
+        "Two Moons"
+      ],
+      "publishers": [
+        "Two Moons"
+      ],
+      "operatingSystems": [
+        "windows"
+      ],
+      "price": {
+        "final": "$29.99",
+        "base": "$39.99",
+        "discount": "-25%",
+        "finalMoney": {
+          "amount": "29.99",
+          "currency": "USD"
+        }
+      },
+      "productState": "default",
+      "coverHorizontal": "STORE/pictures/orbit-art.png",
+      "storeLink": "STORE/en/game/orbit-complete"
+    },
+    {
+      "id": "33",
+      "title": "The Long Lantern",
+      "releaseDate": "2016.02.26",
+      "developers": [
+        "Small Flame"
+      ],
+      "publishers": [
+        "Small Flame"
+      ],
+      "operatingSystems": [
+        "windows"
+      ],
+      "price": {
+        "final": "$4.99",
+        "base": "$9.99",
+        "discount": "-50%",
+        "finalMoney": {
+          "amount": "4.99",
+          "currency": "USD"
+        }
+      },
+      "productState": "default",
+      "coverHorizontal": "STORE/pictures/lantern-art.png",
+      "storeLink": "STORE/en/game/long-lantern"
+    },
+    {
+      "id": "34",
+      "title": "Steel Sky Stories",
+      "releaseDate": "2027.02.26",
+      "developers": [
+        "Overpass"
+      ],
+      "publishers": [
+        "Overpass"
+      ],
+      "operatingSystems": [
+        "windows"
+      ],
+      "price": null,
+      "productState": "coming-soon",
+      "coverHorizontal": "STORE/pictures/steel-sky-art.png",
+      "storeLink": "STORE/en/game/steel-sky-stories"
+    }
+  ],
+  "steam": [
+    {
+      "appid": 46,
+      "name": "Harbor Lights 2",
+      "visible": true,
+      "basic_info": {
+        "short_description": "Bring every ship home through one long winter night.",
+        "developers": [
+          {
+            "name": "Keeper Games Ltd."
+          }
+        ],
+        "publishers": [
+          {
+            "name": "Keeper Games Ltd."
+          }
+        ]
+      },
+      "best_purchase_option": {
+        "packageid": 460,
+        "final_price_in_cents": "1799",
+        "formatted_final_price": "$17.99",
+        "discount_pct": 10,
+        "formatted_original_price": "$19.99"
+      },
+      "release": {
+        "steam_release_date": 1555290648
+      },
+      "platforms": {
+        "windows": true,
+        "mac": false,
+        "steamos_linux": true
+      },
+      "assets": {
+        "asset_url_format": "${FILENAME}",
+        "main_capsule": "harbor-art.jpg",
+        "library_hero": "harbor-art.jpg"
+      }
+    },
+    {
+      "appid": 41,
+      "name": "Quiet Signals",
+      "visible": true,
+      "basic_info": {
+        "short_description": "Listen to a sky that answers slowly.",
+        "developers": [
+          {
+            "name": "Two Moons"
+          }
+        ],
+        "publishers": [
+          {
+            "name": "Two Moons"
+          }
+        ]
+      },
+      "best_purchase_option": {
+        "packageid": 410,
+        "final_price_in_cents": "999",
+        "formatted_final_price": "$9.99",
+        "discount_pct": 0,
+        "formatted_original_price": null
+      },
+      "release": {
+        "steam_release_date": 1713075408
+      },
+      "platforms": {
+        "windows": true,
+        "mac": false,
+        "steamos_linux": true
+      },
+      "assets": {
+        "asset_url_format": "${FILENAME}",
+        "main_capsule": "orbit-art.jpg",
+        "library_hero": "orbit-art.jpg"
+      }
+    },
+    {
+      "appid": 42,
+      "name": "Tide",
+      "visible": true,
+      "basic_info": {
+        "short_description": "A small island, a big sea, and six hours until the water is back.",
+        "developers": [
+          {
+            "name": "Low Water"
+          }
+        ],
+        "publishers": [
+          {
+            "name": "Low Water"
+          }
+        ]
+      },
+      "best_purchase_option": {
+        "packageid": 420,
+        "final_price_in_cents": "999",
+        "formatted_final_price": "$9.99",
+        "discount_pct": 0,
+        "formatted_original_price": null
+      },
+      "release": {
+        "steam_release_date": 1618404552
+      },
+      "platforms": {
+        "windows": true,
+        "mac": false,
+        "steamos_linux": true
+      },
+      "assets": {
+        "asset_url_format": "${FILENAME}",
+        "main_capsule": "harbor-art.jpg",
+        "library_hero": "harbor-art.jpg"
+      }
+    },
+    {
+      "appid": 43,
+      "name": "Night Market",
+      "visible": true,
+      "basic_info": {
+        "short_description": "Trade stories instead of coins.",
+        "developers": [
+          {
+            "name": "Small Flame"
+          }
+        ],
+        "publishers": [
+          {
+            "name": "Small Flame"
+          }
+        ]
+      },
+      "best_purchase_option": null,
+      "release": {
+        "steam_release_date": 1649961504
+      },
+      "platforms": {
+        "windows": true,
+        "mac": false,
+        "steamos_linux": true
+      },
+      "assets": {
+        "asset_url_format": "${FILENAME}",
+        "main_capsule": "lantern-art.jpg",
+        "library_hero": "lantern-art.jpg"
+      },
+      "is_free": true
+    },
+    {
+      "appid": 44,
+      "name": "Long Lantern, The",
+      "visible": true,
+      "basic_info": {
+        "short_description": "Walk home in the dark, with one light.",
+        "developers": [
+          {
+            "name": "Small Flame"
+          }
+        ],
+        "publishers": [
+          {
+            "name": "Small Flame"
+          }
+        ]
+      },
+      "best_purchase_option": {
+        "packageid": 440,
+        "final_price_in_cents": "499",
+        "formatted_final_price": "$4.99",
+        "discount_pct": 0,
+        "formatted_original_price": null
+      },
+      "release": {
+        "steam_release_date": 1460619792
+      },
+      "platforms": {
+        "windows": true,
+        "mac": false,
+        "steamos_linux": true
+      },
+      "assets": {
+        "asset_url_format": "${FILENAME}",
+        "main_capsule": "lantern-art.jpg",
+        "library_hero": "lantern-art.jpg"
+      }
+    },
+    {
+      "appid": 45,
+      "name": "Rooftops",
+      "visible": true,
+      "basic_info": {
+        "short_description": "A city that is only safe above the clouds.",
+        "developers": [
+          {
+            "name": "Overpass"
+          }
+        ],
+        "publishers": [
+          {
+            "name": "Overpass"
+          }
+        ]
+      },
+      "best_purchase_option": {
+        "packageid": 450,
+        "final_price_in_cents": "2499",
+        "formatted_final_price": "$24.99",
+        "discount_pct": 50,
+        "formatted_original_price": "$49.99"
+      },
+      "release": {
+        "steam_release_date": 1744632360
+      },
+      "platforms": {
+        "windows": true,
+        "mac": false,
+        "steamos_linux": true
+      },
+      "assets": {
+        "asset_url_format": "${FILENAME}",
+        "main_capsule": "steel-sky-art.jpg",
+        "library_hero": "steel-sky-art.jpg"
+      }
+    }
+  ]
+}

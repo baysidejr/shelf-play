@@ -1,6 +1,7 @@
 //! The service behind the TV app. One runs for each signed-in user, and it is the only program that
 //! opens the library.
 
+use std::ffi::OsString;
 use std::fs::{self, File, TryLockError};
 use std::io::ErrorKind;
 use std::net::Ipv4Addr;
@@ -101,6 +102,8 @@ pub struct Options {
     /// Where covers of films come from, once the owner has a key.
     pub film_site: FilmSite,
     pub store_sites: StoreSites,
+    /// The program that shows the stores' own pages, with its first arguments, instead of the usual one.
+    pub store_window: Option<Vec<OsString>>,
 }
 
 /// Runs until something fails. `Ok(None)` means that another one has this folder already.
@@ -139,7 +142,11 @@ pub async fn run(
     // Before the first look for films, which would find a copy that was just put in its place.
     backups.recover().await?;
     let covers = Arc::new(Covers::new(data, options.film_site));
-    let stores = Arc::new(Stores::new(data, options.store_sites)?);
+    let stores = Arc::new(Stores::new(
+        data,
+        options.store_sites,
+        options.store_window,
+    )?);
     let quit = Arc::new(Notify::new());
     let router = server::router(Service {
         library: library.clone(),

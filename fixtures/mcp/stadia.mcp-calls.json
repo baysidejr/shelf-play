@@ -83,6 +83,10 @@
                         "destination": "movies"
                       },
                       {
+                        "label": "Store",
+                        "destination": "store"
+                      },
+                      {
                         "label": "Disc",
                         "destination": "disc"
                       },
@@ -301,6 +305,10 @@
                         "destination": "movies"
                       },
                       {
+                        "label": "Store",
+                        "destination": "store"
+                      },
+                      {
                         "label": "Disc",
                         "destination": "disc"
                       },
@@ -364,6 +372,10 @@
                       {
                         "label": "Movies",
                         "destination": "movies"
+                      },
+                      {
+                        "label": "Store",
+                        "destination": "store"
                       },
                       {
                         "label": "Disc",

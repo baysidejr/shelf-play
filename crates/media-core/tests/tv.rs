@@ -1,17 +1,22 @@
 //! The real TV app on a real service, with sample games and a launcher that only takes notes.
 //! Needs the pinned Godot, so `tools/check.sh` runs it.
 
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use axum::extract::{Path as UrlPath, Query};
+use axum::http::header;
+use axum::routing::get;
+use axum::{Json, Router};
 use broker::{Launcher, Started};
 use desktop::{Disc, DiscDrive, Volume};
 use futures_util::SinkExt;
 use library::{Installed, Library};
-use media_core::{Drives, Options, endpoint_file, run};
+use media_core::{Drives, Options, StoreSites, endpoint_file, run};
 use packaging::Kind;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -140,6 +145,87 @@ fn plays_makemkv() {
     }
 }
 
+/// The service opens this instead of a store. It notes what it was asked to open.
+#[test]
+#[ignore = "the test below starts it"]
+fn plays_a_store() {
+    let arguments: Vec<String> = std::env::args().skip_while(|text| text != "--").collect();
+    let after = |name: &str| {
+        let place = arguments.iter().position(|argument| argument == name);
+        place.map(|place| arguments[place + 1].clone())
+    };
+    let profile = PathBuf::from(after("--profile").unwrap());
+    fs::create_dir_all(&profile).unwrap();
+    let visit = [after("--store"), after("--item"), after("--page")];
+    let visit: Vec<String> = visit.into_iter().flatten().collect();
+    fs::write(profile.join("visit"), visit.join(" ")).unwrap();
+    // As long as the service waits for a window that can't open, and a bit.
+    std::thread::sleep(Duration::from_secs(2));
+}
+
+/// Both stores on one address, with prices of 2026-12-28 and pictures of the samples.
+async fn plays_the_stores() -> StoreSites {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let games = |name: &str| {
+        let all = sample("fixtures/stores.json")[name].to_string();
+        serde_json::from_str::<Value>(&all.replace("STORE", &address)).unwrap()
+    };
+    let (gog, steam) = (games("gog"), games("steam"));
+    let wanted = |query: &HashMap<String, String>, name: &str| {
+        let words = query.get(name).cloned().unwrap_or_default();
+        words.trim_start_matches("like:").to_lowercase()
+    };
+    let has = |game: &Value, name: &str, words: &str| {
+        game[name].as_str().unwrap().to_lowercase().contains(words)
+    };
+    let catalog = async move |Query(query): Query<HashMap<String, String>>| {
+        let words = wanted(&query, "query");
+        let games = gog.as_array().unwrap().iter();
+        let fits: Vec<&Value> = games.filter(|game| has(game, "title", &words)).collect();
+        Json(json!({"pages": 1, "products": fits}))
+    };
+    let lists = {
+        let steam = steam.clone();
+        async move |Query(query): Query<HashMap<String, String>>| {
+            let words = wanted(&query, "term");
+            let games = steam.as_array().unwrap().iter();
+            let fits = games.filter(|game| has(game, "name", &words)).map(|game| {
+                let logo = format!("https://example.com/apps/{}/a.jpg", game["appid"]);
+                json!({"name": game["name"], "logo": logo})
+            });
+            Json(json!({"items": fits.collect::<Vec<_>>()}))
+        }
+    };
+    let details = async move || Json(json!({"response": {"store_items": steam}}));
+    let picture = async |UrlPath(name): UrlPath<String>| {
+        // GOG names a size after the name of the picture.
+        let name = name.split(['_', '.']).next().unwrap().to_owned();
+        let file = checkout().join(format!("fixtures/art/{name}.webp"));
+        (
+            [(header::CONTENT_TYPE, "image/webp")],
+            fs::read(file).unwrap(),
+        )
+    };
+    let router = Router::new()
+        .route("/catalog", get(catalog))
+        .route("/lists", get(lists))
+        .route("/details", get(details))
+        .route("/pictures/{name}", get(picture));
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    StoreSites {
+        gog_catalog: format!("{address}/catalog"),
+        gog_pages: address.clone(),
+        gog_cart: format!("{address}/cart"),
+        gog_pictures: format!("{address}/pictures/"),
+        steam_lists: format!("{address}/lists"),
+        steam_details: format!("{address}/details"),
+        steam_pages: address.clone(),
+        steam_cart: format!("{address}/cart"),
+        steam_pictures: format!("{address}/pictures/"),
+    }
+}
+
 /// Stands in for Zaparoo: says what the numbered files in a folder hold, as soon as they appear.
 async fn plays_zaparoo(listener: TcpListener, taps: PathBuf) {
     let (stream, _) = listener.accept().await.unwrap();
@@ -159,10 +245,9 @@ async fn plays_zaparoo(listener: TcpListener, taps: PathBuf) {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs Godot"]
-async fn somebody_uses_the_tv_app() {
-    let name = format!("tv-{}", std::process::id());
+/// Runs one part of `run_tv.gd`. Returns the folder of the library, and what was started.
+async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
+    let name = format!("tv-{part}-{}", std::process::id());
     let data = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     fs::create_dir_all(&data).unwrap();
     fill(&data).await;
@@ -171,6 +256,10 @@ async fn somebody_uses_the_tv_app() {
     fs::write(data.join("tags.json"), json!({ "port": port }).to_string()).unwrap();
     let zaparoo = tokio::spawn(plays_zaparoo(listener, data.join("taps")));
     let started = Recorder::default();
+    let store_sites = plays_the_stores().await;
+    let arguments = ["--exact", "plays_a_store", "--ignored", "--"];
+    let mut store_window = vec![std::env::current_exe().unwrap().into_os_string()];
+    store_window.extend(arguments.map(Into::into));
     let service = tokio::spawn({
         let (data, started) = (data.clone(), started.clone());
         async move {
@@ -196,6 +285,8 @@ async fn somebody_uses_the_tv_app() {
             });
             let options = Options {
                 drives,
+                store_sites,
+                store_window: Some(store_window),
                 ..Options::default()
             };
             run(&data, started, options).await
@@ -222,6 +313,7 @@ async fn somebody_uses_the_tv_app() {
         "--",
     ]);
     command.arg(format!("--data={}", data.display()));
+    command.arg(format!("--part={part}"));
     if let Ok(pictures) = pictures {
         command.arg(format!("--pictures={pictures}"));
     }
@@ -232,7 +324,29 @@ async fn somebody_uses_the_tv_app() {
     assert!(output.status.success(), "{text}");
     assert!(!text.contains("SCRIPT ERROR"), "{text}");
 
+    service.abort();
+    zaparoo.abort();
     let started = started.0.lock().unwrap().clone();
+    (data, started)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Godot"]
+async fn somebody_shops_on_the_tv() {
+    let (data, _) = use_tv_app("store").await;
+    let visit = fs::read_to_string(data.join("stores/gog/visit")).unwrap();
+    assert!(
+        visit.starts_with("gog 31 http") && visit.ends_with("/harbor-lights-2"),
+        "{visit}"
+    );
+    assert!(!data.join("stores/steam").exists(), "it was forgotten");
+    let _ = fs::remove_dir_all(&data);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Godot"]
+async fn somebody_uses_the_tv_app() {
+    let (data, started) = use_tv_app("library").await;
     let ([games @ .., cartridge, disc, tag], 6) = (started.as_slice(), started.len()) else {
         panic!("{started:?}");
     };
@@ -243,7 +357,5 @@ async fn somebody_uses_the_tv_app() {
     let themes: Value =
         serde_json::from_slice(&fs::read(data.join("appearance/themes.json")).unwrap()).unwrap();
     assert_eq!(themes["column"]["current"]["works"], true);
-    service.abort();
-    zaparoo.abort();
     let _ = fs::remove_dir_all(&data);
 }
