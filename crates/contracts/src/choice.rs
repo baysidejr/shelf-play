@@ -31,4 +31,7 @@ pub struct Choose {
     pub opens_at_sign_in: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub player: Option<FilmPlayer>,
+    /// Such as `US`. Prices in the stores depend on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store_country: Option<String>,
 }

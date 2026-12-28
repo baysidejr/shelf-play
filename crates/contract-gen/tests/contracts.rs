@@ -129,6 +129,7 @@ fn workspace_crates_depend_only_on_allowed_crates() {
                 "theme-model",
             ],
         ),
+        ("store-window", vec![]),
         ("theme-mcp", vec!["studio-core"]),
         ("theme-model", vec![]),
         ("toolchain-check", vec![]),

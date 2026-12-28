@@ -21,12 +21,17 @@ godot="$(tools/install-godot.sh)"
 "$godot" --headless --path godot --script res://tests/run_stories.gd
 GODOT="$godot" cargo test --profile "$profile" --locked -p media-core --test tv -- --ignored
 
+# This window needs a screen, too.
+shop=(cargo test --profile "$profile" --locked -p store-window --test window -- --ignored)
 # Pictures need a renderer. The Linux runners have a virtual display, and Windows has none to rely on.
 contrast=("$godot" --path godot --script res://tests/run_contrast.gd)
 preview=(cargo test --profile "$profile" --locked -p theme-mcp --test preview -- --ignored)
 if [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null; then
   xvfb-run --auto-servernum "${contrast[@]}"
   EXPECT_PICTURES=1 xvfb-run --auto-servernum "${preview[@]}"
+  xvfb-run --auto-servernum "${shop[@]}"
 else
   "${preview[@]}"
+  # macOS asks a person first whether a program may move the pointer.
+  [[ "$(uname -s)" == Darwin ]] || "${shop[@]}"
 fi

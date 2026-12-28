@@ -1,6 +1,7 @@
 extends SceneTree
 ## Uses the TV app on a running library service, as somebody on the sofa would.
-## `crates/media-core/tests/tv.rs` prepares the library and starts this. With a renderer,
+## `crates/media-core/tests/tv.rs` prepares the library and starts this, once for the library and once
+## with `--part=store`. With a renderer,
 ## `--pictures=<directory>` saves a picture of each sheet.
 
 const TIME_LIMIT: float = 60.0
@@ -30,6 +31,17 @@ func _initialize() -> void:
 	_live.noticed.connect(func(text: String) -> void: _notices.append(text))
 	await _until("the shelves are full", func() -> bool:
 		return (_view.navigator != null and _live.library.view.items("library.games", "", "").size() == 4))
+	if "--part=store" in OS.get_cmdline_user_args():
+		await _shop()
+	else:
+		await _use_the_library()
+	await _live.client.close()
+	if _failures == 0:
+		print("All TV checks passed")
+	quit(1 if _failures > 0 else 0)
+
+
+func _use_the_library() -> void:
 	await _choose_a_copy()
 	await _read_an_event()
 	await _start_from_the_event()
@@ -43,10 +55,6 @@ func _initialize() -> void:
 	await _use_a_tag()
 	await _leave_and_stay()
 	await _come_home()
-	await _live.client.close()
-	if _failures == 0:
-		print("All TV checks passed")
-	quit(1 if _failures > 0 else 0)
 
 
 func _choose_a_copy() -> void:
@@ -329,6 +337,114 @@ func _plug_in(from: String, to: String) -> void:
 	DirAccess.rename_absolute(data.path_join(from), data.path_join(to))
 
 
+## MC-41 to MC-43: the stores are stand-ins with made-up games.
+func _shop() -> void:
+	_live._on_requested({"action": "open_store"})
+	var store: StoreScreen = _live.store
+	await _games(["Tide", "Harbor Lights 2", "Quiet Signals", "Orbit: Complete Edition",
+		"The Long Lantern", "Night Market", "Steel Sky Stories", "Rooftops"])
+	var spoken: String = store.grid.accessibility_name
+	_expect(spoken == "Tide. GOG, In your library. Steam, $9.99", spoken)
+	await _pictures_of(store)
+	await _picture("store-both")
+	_live.press("up")
+	_expect(store.bar.has_focus(), "the choice of stores is above the games")
+	_live.press("right")
+	_live.press("ok")
+	await _games(["Tide", "Harbor Lights II", "Orbit: Complete Edition", "The Long Lantern",
+		"Steel Sky Stories"])
+	_expect(store.grid.games.all(func(game: Dictionary) -> bool:
+		return (game["offers"] as Array).size() == 1), "GOG alone shows only its own prices")
+	await _pictures_of(store)
+	await _picture("store-gog")
+	_live.press("right")
+	_live.press("ok")
+	await _games(["Harbor Lights 2", "Quiet Signals", "Tide", "Night Market", "Long Lantern, The", "Rooftops"])
+	for input: String in ["left", "left", "ok"]:
+		_live.press(input)
+	await _until("both are back", func() -> bool: return store.grid.games.size() == 8)
+	await _buy_a_game(store)
+	await _search_for_a_game(store)
+	_live.press("up")
+	for step: int in 4:
+		_live.press("right")
+	_expect(store.bar.spoken_name() == "Cart", store.bar.spoken_name())
+	_live.press("ok")
+	await _sheet("Which cart?")
+	_live.press("down")
+	_live.press("ok")
+	await _notice("Opening Steam")
+	await _notice("Welcome back")
+	_live.press("home")
+	_expect(_live.store == null, "Home leaves the store")
+	await _choose_in_settings("Country for store prices")
+	await _sheet("Which country do you buy in?")
+	_live.press("ok")
+	await _notice("The Store shows prices for Argentina.")
+	await _choose_in_settings("Sign out of Steam in the Store")
+	await _notice("Steam asks you to sign in next time.")
+
+
+func _buy_a_game(store: StoreScreen) -> void:
+	_live.press("down")
+	_live.press("right")
+	_live.press("ok")
+	_expect(store.game.visible, "a game opens")
+	_spoken_is(store.game, "Harbor Lights 2. Steam, $17.99, 10 percent off, the lower price. Add to Steam cart")
+	await _pictures_of(store)
+	await _picture("store-game")
+	_live.press("left")
+	_spoken_is(store.game, "Harbor Lights 2. GOG, $19.99. Add to GOG cart")
+	_live.press("ok")
+	await _notice("Opening GOG")
+	_live.press("back")
+	_expect(store.game.visible, "nothing else happens while a store opens")
+	await _notice("Welcome back")
+	_live.press("back")
+	_expect(store.grid.has_focus() and store.grid.place == 1, "the same game is in focus again")
+
+
+func _search_for_a_game(store: StoreScreen) -> void:
+	_live.press("up")
+	for step: int in 6:
+		_live.press("right")
+	_live.press("ok")
+	_expect(store.keys.has_focus(), "Search opens the keyboard")
+	for letter: String in "lantez":
+		var key: InputEventKey = InputEventKey.new()
+		key.unicode = letter.unicode_at(0)
+		key.pressed = true
+		root.push_input(key)
+	_live.press("play")
+	for input: String in ["up", "down", "right", "right", "right", "ok"]:
+		_live.press(input)
+	await _picture("store-search")
+	for input: String in ["down", "down", "down", "right", "right", "right", "ok"]:
+		_live.press(input)
+	await _games(["The Long Lantern"])
+	_expect(store.grid.games[0]["lowest"] == null, "equal prices have no winner")
+	await _pictures_of(store)
+	await _picture("store-results")
+
+
+func _spoken_is(part: StorePart, expected: String) -> void:
+	_expect(part.accessibility_name == expected, part.accessibility_name)
+
+
+func _games(titles: Array[String]) -> void:
+	var shown: Callable = func() -> Array:
+		return _live.store.grid.games.map(func(game: Dictionary) -> String: return game["title"])
+	await _until("the store shows %s" % [titles], func() -> bool: return shown.call() == titles)
+	if shown.call() != titles:
+		print("It shows %s" % [shown.call()])
+
+
+func _pictures_of(store: StoreScreen) -> void:
+	if not _pictures.is_empty():
+		await create_timer(0.3).timeout
+		await _until("the pictures are there", func() -> bool: return not store.grid.art.is_busy())
+
+
 func _leave_and_stay() -> void:
 	for press: int in 6:
 		if _live.sheet == null:
@@ -391,6 +507,9 @@ func _until(what: String, ready: Callable) -> void:
 func _picture(name: String) -> void:
 	if _pictures.is_empty():
 		return
+	# The app draws nothing while nothing changes.
+	var main: Control = _view.get_parent()
+	main.queue_redraw()
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(_pictures.path_join(name + ".png"))
 

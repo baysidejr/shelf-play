@@ -307,6 +307,27 @@
       "given": "the active 4K release scenario with a concurrent library scan",
       "when": "the scroll, history, indexed query and switch protocols run",
       "then": "the trace meets native frame, query and switch targets and identifies all dropped frames and any degraded interval."
+    },
+    {
+      "id": "AC-30",
+      "name": "Both stores at once",
+      "references": [
+        "FR-31",
+        "FR-32"
+      ],
+      "given": "two stores that sell one game under slightly different titles, and one game each that the other does not have",
+      "when": "the viewer looks at both stores, then at each one alone",
+      "then": "the shared game appears once with two prices and the lower one marked, and each store alone shows only its own games and prices."
+    },
+    {
+      "id": "AC-31",
+      "name": "Buy from the sofa",
+      "references": [
+        "FR-33"
+      ],
+      "given": "a stand-in store with a cart, a text field, a list and a payment field on another site",
+      "when": "somebody uses only the buttons of a controller",
+      "then": "the game is in the cart, every field can be filled in, the pay button can be pressed, and the TV app comes back afterwards."
     }
   ],
   "edgeCases": [
@@ -399,6 +420,16 @@
       "id": "EC-18",
       "condition": "A saved theme is missing, incompatible or has no focusable initial state",
       "expected": "Try the last known-good package then the built-in recovery surface."
+    },
+    {
+      "id": "EC-19",
+      "condition": "A store changes its pages, so its cart button is not found",
+      "expected": "Leave the game's page open and say which button to choose."
+    },
+    {
+      "id": "EC-20",
+      "condition": "One store is slow or does not answer",
+      "expected": "Show the other one's games at once and say which store is missing."
     }
   ]
 }

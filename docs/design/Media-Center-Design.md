@@ -145,7 +145,7 @@ Use a 1920 × 1080 design canvas. Rectangles are `x, y, width, height` in logica
 
 | Element | Rect | Visual and binding |
 |---|---|---|
-| Top navigation | 80, 56, 1760, 64 | Home, Games, Movies, Disc, Cartridges and Settings. Current section has a persistent underline. |
+| Top navigation | 80, 56, 1760, 64 | Home, Games, Movies, Store, Disc, Cartridges and Settings. Current section has a persistent underline. |
 | Feature | 80, 152, 1296, 552 | Cover crop `selection.backdrop`. Use neutral charcoal on miss. Never show an old title's artwork under a new title. |
 | Play | 668, 474, 120, 120 | Red `#E53935`, circular, white glyph and optional glow. Center at x=728. Accessible name includes selected title. |
 | Title plate | 80, 608, 1040, 96 | Black at 70% minimum, white 38 px semibold type, 16 px corner treatment. Increase contrast if needed. |
@@ -398,6 +398,16 @@ Before changing theme, snapshot route, stable content IDs and focused semantic r
 4. Sort by normalized title and work ID for stable pagination. Filters All, Installed, GOG, Steam and Physical have equal prominence. A per-work Sources view lists usable copies, requirements and provider-specific install or update actions. No sponsored rows, mandatory storefront or Steam-first fallback.
 5. Discover movie folders independently of Disc. A film is a video file, or a folder with a copy of a whole DVD or Blu-ray. Folders and files with extras, samples and trailers are left out. Prefer user sidecars and artwork, then approved metadata providers such as TMDB when configured. Save managed metadata and appropriately sized artwork alongside a backup when permitted. Do not overwrite user-authored files. Store only opaque managed references in public responses.
 
+### The Store
+
+The owner asked for one store front in the TV app on December 28, 2026, in which GOG and Steam are both first-class. It shows both together, GOG alone or Steam alone, with the same shelves for each: Popular, On sale, New and Search. With both, a game that both sell appears once, with a pill for each store and its price. The pill of the lower price stands out. Neither store ever comes first because of who it is: the lists take turns, and the pills are in alphabetical order.
+
+`crates/media-core/src/stores` asks the same public addresses as the stores' own pages, without a key and without an account. It sends the shelf or the words of a search, the page and the country, and nothing about the library. Answers are kept in memory for twenty minutes. A store that asks for a rest gets a minute, and the other one goes on alone. Two games are the same when their titles agree and either their makers or their years do. A title that only one store writes with "Complete Edition" stays a game of its own, because it can hold something else. Prices are only compared in the same money.
+
+Buying happens on the store's own pages. **Add to cart** starts `store-window`, a program of its own with a web view. It opens the game's page, presses the store's own cart button and then shows the cart. The controller moves from one control to the next, types with a keyboard on the screen, and the left stick moves the pointer for whatever is left. The program sends real pointer and key events, so parts of a page that belong to a bank work too. A bar of its own always names the site that is open. The store, or the owner's bank, asks for the sign-in and the payment. Media Center never sees, keeps or fills in a password, an address or a card, and never presses a button that pays. Each store has a browser profile of its own that keeps the sign-in and the cart, and Settings deletes it. Other programs, downloads and permissions stay closed to these pages. The TV app comes back when the window closes.
+
+The Store is a trusted screen of the TV app, in the colors of the theme. A theme opens it with the destination `store` or the action `open_store`, and Settings opens it with any theme.
+
 ### One launch broker
 
 ```mermaid
@@ -487,7 +497,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/bootstrap` | None | Active profile, library generation, session epoch, event cursor, and the place that the game being played was started from. |
 | `GET /v1/capabilities` | None | The system, and the status of each thing the app can do with the reason when it does not work. |
 | `GET /v1/choices` | None | The players for films that are there, the chosen one, and whether the TV app opens at sign-in. |
-| `PUT /v1/choices` | Any of `player`, `opensAtSignIn` | Changes what it names. `NOT_THERE` when this computer does not have it. |
+| `PUT /v1/choices` | Any of `player`, `opensAtSignIn`, `storeCountry` | Changes what it names. `NOT_THERE` when this computer does not have it. |
 | `GET /v1/diagnostics` | None | Counters since the service started: starts, failures, taps, slow answers and problems. No titles, tags or paths. |
 | `GET /v1/library` | Optional kind, provider, available, query, opaque cursor, limit 1–5,000 | Stable page of WorkCards, generation and next cursor or null. |
 | `GET /v1/works/{id}` | Work ID | Metadata, source summaries, current availability, artwork IDs and optional history summary. |
@@ -497,6 +507,10 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/assets/{id}` | Variant `thumb`, `card`, `hero` or `original` | Authenticated local bytes with content type, size and cache validator. Bounded byte ranges for media. |
 | `POST /v1/launches` | LaunchRequest and idempotency key | 202 with receipt for accepted handoff. 409 contains typed choices when selection is needed, or what is being played. Naming that launch in `insteadOf` leaves it behind. |
 | `GET /v1/launches/{id}` | Receipt ID | Current state, reason, session certainty and restore target. |
+| `GET /v1/store` | `stores`, `shelf`, optional `query`, `page` and `country` | Games with an offer for each store, the lower price, and which stores did not answer. |
+| `GET /v1/store/settings` | None | The countries, the chosen one, and which stores have a profile here. |
+| `POST /v1/store/visits` | Store, and an offer's ID or null for the cart | 202 once the store's window is open. `BUSY` while there is one. Only offers that the service itself found can be opened. |
+| `DELETE /v1/store/kept/{store}` | Store | Its sign-in and cart are gone from this computer. |
 | `GET /v1/devices` | None | Current devices, capabilities and insertion generations. No raw tag values. |
 | `GET /v1/devices/{id}/games` | Drive ID | The games on a drive that the owner can approve, and the titles that they may belong to. |
 | `POST /v1/devices/{id}/eject` | Drive ID | The drive can be unplugged. A drive has another ID after every connection, so an old one answers `DEVICE_CHANGED`. |
@@ -683,6 +697,12 @@ Each ID names a product obligation. MUST is required for the identified capabili
 - FR-28: An event client MUST recover from a stale cursor without repeating hardware or launch actions.
 - FR-29: A failed migration MUST leave a verified restore path.
 - FR-30: Each supported operating system MUST report its actual capabilities and unavailable reasons.
+
+### Store
+
+- FR-31: The Store MUST show GOG and Steam together, GOG alone and Steam alone, with the same shelves, layout and controls for each.
+- FR-32: A game that both stores sell MUST appear once with both prices, and an uncertain match MUST stay apart.
+- FR-33: A controller alone MUST be enough to put a game into a store's cart and to get through its checkout. The payment itself MUST stay on the pages of the store or bank.
 
 ## Non-Functional Requirements
 
@@ -886,6 +906,18 @@ Given the active 4K release scenario with a concurrent library scan
 When the scroll, history, indexed query and switch protocols run  
 Then the trace meets native frame, query and switch targets and identifies all dropped frames and any degraded interval.
 
+### AC-30: Both stores at once (FR-31, FR-32)
+
+Given two stores that sell one game under slightly different titles, and one game each that the other does not have  
+When the viewer looks at both stores, then at each one alone  
+Then the shared game appears once with two prices and the lower one marked, and each store alone shows only its own games and prices.
+
+### AC-31: Buy from the sofa (FR-33)
+
+Given a stand-in store with a cart, a text field, a list and a payment field on another site  
+When somebody uses only the buttons of a controller  
+Then the game is in the cart, every field can be filled in, the pay button can be pressed, and the TV app comes back afterwards.
+
 ## Edge Cases
 
 - EC-1: The NFC API redacts the stable identifier or also launches media → Disallow event mode. Qualify a mapping-only path or show setup required.
@@ -906,6 +938,8 @@ Then the trace meets native frame, query and switch targets and identifies all d
 - EC-16: SQLite is busy or storage becomes read-only → Bound retries. Surface degraded status and refuse unsafe writes, including unrecorded automatic launches.
 - EC-17: The local event client falls behind → Its next request gets the events it missed, or `resync_required` when they are gone. Nothing waits for it.
 - EC-18: A saved theme is missing, incompatible or has no focusable initial state → Try the last known-good package then the built-in recovery surface.
+- EC-19: A store changes its pages, so its cart button is not found → Leave the game's page open and say which button to choose.
+- EC-20: One store is slow or does not answer → Show the other one's games at once and say which store is missing.
 
 ## Delivery plan
 
@@ -983,6 +1017,16 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | MC-39 | MC-31 | Put the licenses of Godot, Rust and every library into the package. |
 | MC-40 | MC-29 | Save a whole disc without its copy protection. MakeMKV does that step, so Media Center holds no code or keys for it (OS-4). |
 
+**MC-41 to MC-45** come from the owner's request for a store on December 28, 2026:
+
+| Ticket | Depends on | Deliverable |
+|---|---|---|
+| MC-41 | MC-26 | Ask GOG and Steam for shelves, search and prices, and recognize the same game in both (FR-32, EC-20). |
+| MC-42 | MC-41 | Show the Store in the TV app with both stores, one of them, search and a page for each game (FR-31). |
+| MC-43 | MC-42 | Open a store's own cart and checkout in a window that a controller can use (FR-33, EC-19). |
+| MC-44 | MC-42 | Choose the country for prices, and delete a store's sign-in, in Settings. |
+| MC-45 | MC-10 | Move with the left stick, and repeat a direction while it is held. |
+
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 
 **M2 status, December 2026.** MC-10 to MC-16 are built. `godot/tests/run_routes.gd` follows every way through both themes, on all eleven sample libraries and at both TV sizes, with the arrows, OK and Back. Play starts the same games in both themes. The themes have no modal of their own, so the "no focus escapes a modal" part of AC-8 waits for the host's sheets in M3. `godot/tests/run_contrast.gd` measures each text against the pixels behind it. The lowest it found is 4.53 to 1. Text is always light, so a theme's light surface color is darkened until text on it is readable. The round trip in AC-13 runs with a scripted AI client and a scripted designer. The installer and the history library are tested on their own, and the TV app reaches them in M3. A person still has to build the screens by hand, and a real AI model has to try the same.
@@ -992,6 +1036,8 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 **M5 status, December 2026.** MC-31 to MC-35 are built. The complete suite also runs on release builds, and [What was really tried](../tested.md) lists the systems and devices. A test ends the programs 20 times in the middle of each kind of write: the library, a publication, a launch, a theme, a project, an upgrade, a cartridge and a saved disc (NFR-9). `media-center-measure` runs the protocols of NFR-1 to NFR-5 on a finished build. No run on a computer with a graphics card exists yet, so AC-28 and AC-29 are open, see [Measurements](../measurements.md).
 
 MC-36 to MC-40 are built. PowerDVD and The Movie Database were stand-ins in the tests.
+
+MC-41 to MC-45 are built. The tests use stand-ins for both stores. What was tried with the real ones is in [What was really tried](../tested.md).
 
 ### Qualification and open decisions
 
@@ -1025,7 +1071,7 @@ One point is left for the theme author. Stadia is meant to offer Shuffle, but th
 - OS-1: Porting the old Blazor site, the WeOwnTheShelf backend, cloud moderation, user accounts or old database schemas. The local product borrows the experience.
 - OS-2: Arbitrary scripts, raw engine scenes or native plug-ins in shared themes. Trusted SDK development is a separate release process.
 - OS-3: Network-accessible remote administration, an Internet-facing MCP endpoint and a multi-household shared database. Local operation is the first target.
-- OS-4: Building a player, codec stack, optical protection bypass, storefront checkout, DRM system, game emulator or third-party installer replacement. Integrate supported external products.
+- OS-4: Building a player, codec stack, optical protection bypass, payment form, DRM system, game emulator or third-party installer replacement. Integrate supported external products.
 - OS-5: Bundling proprietary game content, logos, music, commercial artwork or scans from the reference projects. Use licensed or owner-supplied material.
 - OS-6: Manufacturing the caddy, electrical design, a theme marketplace, cloud sync, arbitrary 3D scene authoring and simultaneous multi-TV sharing. The contract preserves room for later work.
 - OS-7: Shipping a second polished theme before the editor proof. The vertical-list example is a conformance fixture.

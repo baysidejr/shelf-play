@@ -1,0 +1,149 @@
+//! The real window on a stand-in for a store, used with the buttons of a controller. Needs a display, so
+//! `tools/check.sh` runs it.
+
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
+
+/// Looks like a page of GOG to the script that presses its button.
+const GAME: &str = r#"<!DOCTYPE html><title>Steel Sky</title><h1>Beneath a Steel Sky</h1>
+<button class="cart-button">Add to cart</button>
+<button class="cart-button cart-button--in-cart" style="display: none">Check out now</button>
+<script>
+  const [add, done] = document.querySelectorAll('button');
+  add.onclick = () => { fetch('/heard?added'); add.style.display = 'none'; done.style.display = ''; };
+</script>"#;
+
+/// The part of a bank is on another site, as in a real store.
+const CART: &str = r#"<!DOCTYPE html><title>Cart</title>
+<style>input, select, button { font: 20px sans-serif; display: block; margin: 12px }</style>
+<h1>Your cart</h1><input id="mail" type="email"><select id="way"><option>Card<option>PayPal</select>
+<iframe src="http://127.0.0.1:BANK/" style="border: 0; width: 400px; height: 60px"></iframe>
+<button onclick="fetch('/heard?paid=' + mail.value + ',' + way.value)">Pay</button>
+<a href="steam://run/12">Another program</a>
+<script>fetch('/heard?cart')</script>"#;
+
+const BANK: &str = r#"<!DOCTYPE html><style>body { margin: 0 } input { font: 20px sans-serif; width: 380px; height: 50px }</style>
+<input id="card"><script>card.oninput = () => fetch('/heard?card=' + card.value)</script>"#;
+
+fn answer(mut stream: TcpStream, bank: u16, heard: &Sender<String>) -> std::io::Result<()> {
+    let mut lines = BufReader::new(stream.try_clone()?).lines();
+    let first = lines.next().unwrap_or(Ok(String::new()))?;
+    while lines
+        .next()
+        .is_some_and(|line| line.is_ok_and(|line| !line.is_empty()))
+    {}
+    let path = first.split(' ').nth(1).unwrap_or("").to_owned();
+    let page = match path.as_str() {
+        "/game" => GAME.to_owned(),
+        "/cart" => CART.replace("BANK", &bank.to_string()),
+        "/" => BANK.to_owned(),
+        _ => String::new(),
+    };
+    if let Some((_, what)) = path.split_once("/heard?") {
+        let _ = heard.send(what.to_owned());
+    }
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}",
+        page.len()
+    )
+}
+
+/// Answers until the test ends.
+fn serve(bank: u16, heard: &Sender<String>) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let heard = heard.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let heard = heard.clone();
+            std::thread::spawn(move || answer(stream, bank, &heard));
+        }
+    });
+    port
+}
+
+struct Window(Child);
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Window {
+    fn press(&mut self, inputs: &str) {
+        for input in inputs.split(' ') {
+            writeln!(self.0.stdin.as_mut().unwrap(), "{input}").unwrap();
+            // As fast as a person, so the page gets to answer.
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+}
+
+#[track_caller]
+fn wait_for(heard: &Receiver<String>, expected: &str) {
+    let end = Instant::now() + Duration::from_secs(30);
+    let mut others = Vec::new();
+    while let Ok(what) = heard.recv_timeout(end.saturating_duration_since(Instant::now())) {
+        if what == expected {
+            return;
+        }
+        others.push(what);
+    }
+    panic!("the store never heard {expected}, only {others:?}");
+}
+
+#[test]
+#[ignore = "needs a display"]
+fn somebody_buys_a_game_with_a_controller() {
+    let (tell, heard) = channel();
+    let bank = serve(0, &tell);
+    let port = serve(bank, &tell);
+    let name = format!("profile-{}", std::process::id());
+    let profile = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let store = format!("http://127.0.0.1:{port}");
+    let mut window = Window(
+        Command::new(env!("CARGO_BIN_EXE_store-window"))
+            .args(["--store", "gog", "--item", "7", "--read-input"])
+            .args(["--page", &format!("{store}/game")])
+            .args(["--cart", &format!("{store}/cart")])
+            .arg("--profile")
+            .arg(&profile)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for(&heard, "added");
+    wait_for(&heard, "cart");
+    std::thread::sleep(Duration::from_secs(1));
+
+    // The first field, with "q" and "a" from the keyboard on the screen.
+    window.press("down ok");
+    std::thread::sleep(Duration::from_millis(500));
+    window.press("ok down ok back");
+    // The list is ours too, and PayPal is its second row.
+    window.press("down ok down ok");
+    // The bank's field.
+    window.press("down ok x up ok");
+    wait_for(&heard, "card=1");
+    window.press("back down ok");
+    wait_for(&heard, "paid=qa,PayPal");
+    // Nothing else opens, and Menu goes back to the TV app.
+    window.press("down ok menu");
+    let end = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        if let Some(status) = window.0.try_wait().unwrap() {
+            break status;
+        }
+        assert!(Instant::now() < end, "the window is still there");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert!(status.success());
+    let _ = std::fs::remove_dir_all(profile);
+}

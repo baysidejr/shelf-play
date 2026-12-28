@@ -118,6 +118,14 @@ func _check_remote() -> void:
 		heard.append(MediaRemoteInput.read(event, now))
 	_expect(heard == (["down", "", "down", "down", "down"] as Array[String]),
 		"one press counts once: %s" % [heard])
+	heard.clear()
+	for tilt: float in [0.3, 0.7, 0.9, 0.5, 0.65, 0.1, -0.8, 0.0]:
+		var stick: InputEventJoypadMotion = InputEventJoypadMotion.new()
+		stick.axis = JOY_AXIS_LEFT_X
+		stick.axis_value = tilt
+		heard.append(MediaRemoteInput.read(stick))
+	_expect(heard == (["", "right", "", "", "", "", "left", ""] as Array[String]),
+		"one tilt of the stick counts once: %s" % [heard])
 
 
 func _check_place() -> void:

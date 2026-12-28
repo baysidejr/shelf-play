@@ -40,5 +40,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      # What the window of the stores is made of. The other systems bring it along.
+      - name: Get WebKit
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update --quiet
+          sudo apt-get install --quiet --yes --no-install-recommends \
+            libwebkit2gtk-4.1-dev libudev-dev
       - name: Check
         run: tools/check.sh
