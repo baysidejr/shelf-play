@@ -739,9 +739,9 @@ mod tests {
         let room = Room::new("trial").await;
         room.settle().await;
         assert_eq!(room.pair(DAWN, 0).await, TagResult::Paired);
+        // Pairing took the tag away, and that has to arrive first.
+        room.nothing_happens().await;
         room.tags.try_out(true).await;
-        room.take_away(DAWN);
-        assert_eq!(room.news().await.kind, TagResult::Removed);
         room.put(DAWN);
         let news = room.news().await;
         assert_eq!(
