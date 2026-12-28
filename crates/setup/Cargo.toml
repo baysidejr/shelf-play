@@ -24,4 +24,11 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 
 [dev-dependencies]
 broker.workspace = true
+contracts.workspace = true
+desktop.workspace = true
+domain.workspace = true
+installer.workspace = true
+loopback.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+studio-core = { path = "../studio-core" }
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite-bundled"] }

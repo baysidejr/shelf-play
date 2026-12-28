@@ -47,7 +47,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::rejection::{JsonRejection, QueryRejection};
-use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, Query, Request, State};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, MatchedPath, Path, Query, Request, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
@@ -59,9 +59,9 @@ use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
     API_VERSION, ActivatePackage, Appearance, AppearanceView, BackupPlan, CapabilityReport,
-    Changes, DeviceState, DevicesView, DiscFilm, DriveGame, Hello, HistoryPage, HomeResult,
-    JobView, LaunchRequest, LaunchState, Problem, RegisterCartridge, ShownTheme, StartBackup,
-    TagNews, TagTarget, TagsView, WaitingPackage, WorkPage, WorkView,
+    Changes, DeviceState, DevicesView, Diagnostics, DiscFilm, DriveGame, Hello, HistoryPage,
+    HomeResult, JobView, LaunchRequest, LaunchState, Problem, RegisterCartridge, ShownTheme,
+    StartBackup, TagNews, TagTarget, TagsView, WaitingPackage, WorkPage, WorkView,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -78,6 +78,7 @@ use crate::capabilities::{Now, report};
 use crate::cartridges::{CartridgeError, Cartridges};
 use crate::discs::{DiscError, Discs};
 use crate::home::{Home, HomeError};
+use crate::log::Log;
 use crate::roots::read_roots;
 use crate::tags::{TagError, Tags};
 
@@ -85,6 +86,8 @@ const MAX_BODY: usize = 64 * 1024;
 const MAX_KEY: usize = 100;
 const PAGE: usize = 50;
 const RECENT: usize = 20;
+/// These wait for something else on purpose. The log says how long a launch took.
+const WAITS: [&str; 3] = ["/v1/events", "/v1/home", "/v1/launches"];
 /// Shorter than common HTTP client timeouts.
 const LONGEST_WAIT: Duration = Duration::from_secs(20);
 
@@ -100,6 +103,7 @@ pub struct Service<L> {
     pub endpoint: Endpoint,
     pub data: PathBuf,
     pub quit: Arc<Notify>,
+    pub log: Arc<Log>,
     pub sessions: Sessions<Id>,
 }
 
@@ -114,6 +118,7 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/quit", post(quit))
         .route("/v1/bootstrap", get(bootstrap))
         .route("/v1/capabilities", get(capabilities))
+        .route("/v1/diagnostics", get(diagnostics))
         .route("/v1/library", get(browse))
         .route("/v1/recent", get(recent))
         .route("/v1/works/{id}", get(work))
@@ -138,6 +143,7 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/registrations/{id}", delete(unregister))
         .route("/v1/tags", get(tags))
         .route("/v1/tags/news", post(tag_news))
+        .route("/v1/tags/trial", put(try_tags).delete(stop_trying))
         .route(
             "/v1/tags/pairing",
             put(start_pairing).post(replace_tag).delete(stop_pairing),
@@ -332,7 +338,22 @@ async fn only_local_programs<L: Launcher + 'static>(
         let message = "This service only answers programs on this computer.";
         return Refused::new(StatusCode::FORBIDDEN, "FORBIDDEN", message).into_response();
     }
-    next.run(request).await
+    let route = request.extensions().get::<MatchedPath>().cloned();
+    let route = route.as_ref().map_or("nothing", MatchedPath::as_str);
+    if WAITS.contains(&route) {
+        return next.run(request).await;
+    }
+    let answered = service.log.asked();
+    let response = next.run(request).await;
+    answered(route, response.status().as_u16());
+    response
+}
+
+async fn diagnostics<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Json<Diagnostics> {
+    Json(service.log.view())
 }
 
 /// Checks that the caller may read the endpoint file, and speaks the same version.
@@ -594,7 +615,14 @@ async fn launch<L: Launcher + 'static>(
     };
     // Finishes even if the client goes away. It learns the result by asking again.
     let broker = service.clone();
-    let work = async move { broker.broker.launch(&profile, &key, origin, &request).await };
+    let work = async move {
+        let begin = std::time::Instant::now();
+        let answer = broker.broker.launch(&profile, &key, origin, &request).await;
+        if let Ok(Ok(receipt)) = &answer {
+            broker.log.launched(origin, receipt, begin.elapsed());
+        }
+        answer
+    };
     let answer = tokio::spawn(work).await.map_err(|_| {
         let message = "The service failed. Ask again with the same key.";
         Refused::new(StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL", message)
@@ -759,6 +787,16 @@ async fn replace_tag<L: Launcher + 'static>(
 
 async fn stop_pairing<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> StatusCode {
     service.tags.stop_pairing().await;
+    StatusCode::NO_CONTENT
+}
+
+async fn try_tags<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> StatusCode {
+    service.tags.try_out(true).await;
+    StatusCode::NO_CONTENT
+}
+
+async fn stop_trying<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> StatusCode {
+    service.tags.try_out(false).await;
     StatusCode::NO_CONTENT
 }
 

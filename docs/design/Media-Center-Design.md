@@ -486,6 +486,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `POST /v1/quit` | Secret, because setup asks for it | The TV app and the service close. Answers `BUSY` while a disc is being saved. |
 | `GET /v1/bootstrap` | None | Active profile, library generation, session epoch, event cursor, and the place that the game being played was started from. |
 | `GET /v1/capabilities` | None | The system, and the status of each thing the app can do with the reason when it does not work. |
+| `GET /v1/diagnostics` | None | Counters since the service started: starts, failures, taps, slow answers and problems. No titles, tags or paths. |
 | `GET /v1/library` | Optional kind, provider, available, query, opaque cursor, limit 1–5,000 | Stable page of WorkCards, generation and next cursor or null. |
 | `GET /v1/works/{id}` | Work ID | Metadata, source summaries, current availability, artwork IDs and optional history summary. |
 | `GET /v1/works/{id}/history` | Work ID | Active revision with highlights, full text, position and last-read event. Null is a successful empty state. |
@@ -505,6 +506,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/tags` | None | Whether the reader's program answers, and how many tags each title has. |
 | `POST /v1/tags/news` | None | What the last tap led to, once: started, paired, or a question for the owner. |
 | `PUT`, `POST` and `DELETE /v1/tags/pairing` | Work ID and optional source ID to begin | The next tap pairs that tag, a tag of another title is taken over, or pairing stops. |
+| `PUT` and `DELETE /v1/tags/trial` | None | For a minute, or until it stops, a tap only says what it would start. |
 | `DELETE /v1/works/{id}/tags` | Work ID | Its tags start nothing any more. |
 | `POST /v1/registrations` | Drive ID, game ID and optional work ID | The drive is a cartridge. Only the TV app's own sheet asks for this. |
 | `DELETE /v1/registrations/{id}` | Cartridge ID | It starts nothing any more. Its title and history stay. |
@@ -706,7 +708,7 @@ If frame time degrades, disable blur and glow, then parallax and crossfades, the
 
 ## Acceptance Criteria
 
-These are implementation tests. Their presence documents the expected behavior. No runtime pass is claimed.
+These are implementation tests. Their presence documents the expected behavior. [What was really tried](../tested.md) says where each one is tested, and with which devices.
 
 ### AC-1: A case starts a film with the shell closed (FR-1, FR-5, NFR-6)
 
@@ -975,7 +977,7 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 
 **M4 status, December 2026.** MC-25 to MC-30 are built. Drives, discs, MakeMKV and Zaparoo were stand-ins in all tests, so the trials with real hardware are listed in [Questions](../questions.md).
 
-**M5 status, December 2026.** MC-31 to MC-33 are built. `media-center-measure` runs the protocols of NFR-1 to NFR-5 on a finished build. No run on a computer with a graphics card exists yet, see [Measurements](../measurements.md).
+**M5 status, December 2026.** MC-31 to MC-35 are built. The complete suite also runs on release builds, and [What was really tried](../tested.md) lists the systems and devices. A test ends the programs 20 times in the middle of each kind of write: the library, a publication, a launch, a theme, a project, an upgrade, a cartridge and a saved disc (NFR-9). `media-center-measure` runs the protocols of NFR-1 to NFR-5 on a finished build. No run on a computer with a graphics card exists yet, so AC-28 and AC-29 are open, see [Measurements](../measurements.md).
 
 ### Qualification and open decisions
 

@@ -6,8 +6,9 @@ A living-room home screen for a household's games and films. The design is in
 [docs/design/Media-Center-Design.md](docs/design/Media-Center-Design.md), and its
 [delivery plan](docs/design/Media-Center-Design.md#delivery-plan) sets the order of work.
 
-Everything up to milestone M4 is built, and M5 is under way. What only a person can try, such as the real remote,
-drives, discs and tags, is listed in [Questions](docs/questions.md).
+All milestones of the plan are built. [What was really tried](docs/tested.md) lists the systems and devices so far.
+What only a person can try, such as the real remote, drives, discs and tags, is in
+[Questions](docs/questions.md).
 
 ## See it on screen
 
@@ -90,7 +91,8 @@ tools/check.sh
 
 It downloads the pinned Godot editor into `.tools/` the first time. CI runs the same script on
 Windows and Linux for each pull request, and also on macOS after each merge. Add the `macos` label
-to a pull request to run macOS before merging.
+to a pull request to run macOS before merging. The `package` label builds the finished programs, installs them, and
+runs all checks on release builds with `tools/check.sh --release`.
 
 ## Change a contract
 

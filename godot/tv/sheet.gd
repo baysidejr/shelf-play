@@ -17,6 +17,7 @@ var chosen: int = 0
 
 var _buttons: Array[Button] = []
 var _scroll: ScrollContainer = ScrollContainer.new()
+var _text: Label
 
 
 func _init(title: String, text: String, choices: Array[String]) -> void:
@@ -41,7 +42,8 @@ func _init(title: String, text: String, choices: Array[String]) -> void:
 	panel.add_child(column)
 	column.add_child(RecoveryScreen._text(title, 48))
 	if not text.is_empty():
-		column.add_child(RecoveryScreen._text(text, 28))
+		_text = RecoveryScreen._text(text, 28)
+		column.add_child(_text)
 	var list: VBoxContainer = VBoxContainer.new()
 	list.add_theme_constant_override("separation", int(GAP))
 	# Leaves room for the outline at the edges.
@@ -79,6 +81,11 @@ func _init(title: String, text: String, choices: Array[String]) -> void:
 
 func _ready() -> void:
 	_buttons[chosen].grab_focus()
+
+
+## Replaces the text below the title. Only for a sheet that started with one.
+func say(text: String) -> void:
+	_text.text = text
 
 
 ## Applies one remote key. Nothing gets past a sheet.

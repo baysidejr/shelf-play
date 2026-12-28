@@ -16,6 +16,7 @@ broker.workspace = true
 contracts.workspace = true
 desktop.workspace = true
 domain.workspace = true
+httpdate = "1.0.4"
 installer.workspace = true
 library.workspace = true
 local-games.workspace = true

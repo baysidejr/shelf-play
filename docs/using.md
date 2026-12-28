@@ -16,7 +16,8 @@ media-center-setup --remove          # remove the programs, and keep the library
 ```
 
 The background service answers the green button of a Media Center remote and the tags on your cases, also while
-the TV app is closed. It opens no window by itself.
+the TV app is closed. It opens no window by itself. To see the TV app at every sign-in on Windows, press Windows+R, open
+`shell:startup`, and copy the Media Center shortcut from the start menu into that folder.
 
 Your library is in this folder:
 
@@ -101,3 +102,7 @@ media-core --home
 ## When something doesn't work
 
 Settings, then **What works on this computer**, names each thing that is missing and what to do about it.
+
+**Try the remote and the reader** shows which button or tag arrives, and starts nothing. **How it runs** counts what
+the background service did since it started. Its log is in the `log` folder of the library folder. The log holds no
+titles, tags or paths, so you can show it to somebody who helps you.

@@ -13,7 +13,7 @@ mod tag;
 pub use appearance::{
     ActivatePackage, Appearance, AppearanceView, ShownTheme, ThemeMode, WaitingPackage,
 };
-pub use capability::{Capability, CapabilityReport, Status};
+pub use capability::{Capability, CapabilityReport, Diagnostics, Status};
 pub use device::{
     CartridgeSummary, DevicesView, DiscDriveView, DiscFilm, DiscKind, Drive, DriveGame,
     RegisterCartridge, TitleMatch,

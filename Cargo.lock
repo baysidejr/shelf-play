@@ -1194,6 +1194,7 @@ dependencies = [
  "desktop",
  "domain",
  "futures-util",
+ "httpdate",
  "installer",
  "library",
  "local-games",
@@ -1752,12 +1753,19 @@ name = "setup"
 version = "0.1.0"
 dependencies = [
  "broker",
+ "contracts",
+ "desktop",
+ "domain",
+ "installer",
  "library",
+ "loopback",
  "media-core",
  "packaging",
+ "reqwest",
  "serde",
  "serde_json",
  "sqlx",
+ "studio-core",
  "thiserror",
  "tokio",
 ]

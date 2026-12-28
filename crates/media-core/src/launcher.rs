@@ -257,11 +257,23 @@ mod tests {
         (root, copy)
     }
 
+    /// Linux does not start a program that is open for writing. While another test starts something, that
+    /// program holds the copy open for a moment, too.
+    fn start(root: &Root, copy: &Installed) -> Started {
+        for _ in 0..100 {
+            match gog(root, copy) {
+                Started::No("DID_NOT_START") => std::thread::sleep(Duration::from_millis(10)),
+                other => return other,
+            }
+        }
+        panic!("it did not start")
+    }
+
     #[tokio::test]
     async fn a_gog_game_starts_in_its_own_folder_and_tells_when_it_ends() {
         let (root, copy) = sample("game", "game");
-        let Started::Running(end) = gog(&root, &copy) else {
-            panic!("it did not start");
+        let Started::Running(end) = start(&root, &copy) else {
+            panic!("it is not known when it ends");
         };
         // Far too soon for a game.
         assert_eq!(end.await, Ok(End::Unclear));
@@ -277,7 +289,7 @@ mod tests {
     #[test]
     fn a_launcher_hands_the_game_over() {
         let (root, copy) = sample("launcher", "launcher");
-        assert!(matches!(gog(&root, &copy), Started::HandedOff));
+        assert!(matches!(start(&root, &copy), Started::HandedOff));
         while !root.path.join("Steel/bin/played").exists() {
             std::thread::sleep(Duration::from_millis(10));
         }

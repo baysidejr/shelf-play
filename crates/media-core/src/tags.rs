@@ -25,6 +25,7 @@ use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::home::Home;
+use crate::log::Log;
 
 const PORT: u16 = 7497;
 const TRY_AGAIN: Duration = Duration::from_secs(10);
@@ -34,6 +35,8 @@ const QUIET: Duration = Duration::from_secs(15);
 const SETTLING: Duration = Duration::from_secs(3);
 /// For readers that never say that a tag was taken away.
 const COOLDOWN: Duration = Duration::from_millis(1500);
+/// The TV app asks for more time while its screen is open. After a crash of it, tags work again soon.
+const TRYING: Duration = Duration::from_secs(60);
 const PAIRING: Duration = Duration::from_secs(60);
 /// After this a TV app that opens has nothing to do with the tap any more.
 const FRESH: Duration = Duration::from_secs(60);
@@ -54,6 +57,9 @@ pub struct Tags {
     connected: AtomicBool,
     pairing: Mutex<Option<Pairing>>,
     news: Mutex<Option<(TagNews, Instant)>>,
+    /// Until then, taps start nothing.
+    trying: Mutex<Option<Instant>>,
+    log: Arc<Log>,
 }
 
 struct Pairing {
@@ -79,6 +85,12 @@ struct Token {
     text: String,
     #[serde(default)]
     reader_id: String,
+}
+
+enum Heard {
+    Tap(Token),
+    /// With the reader, if Zaparoo says which one.
+    Removed(Option<String>),
 }
 
 /// What lies on the readers, as far as it matters for the next tap.
@@ -125,7 +137,7 @@ impl Readers {
 }
 
 impl Tags {
-    pub fn open(data: &Path) -> std::io::Result<Self> {
+    pub fn open(data: &Path, log: Arc<Log>) -> std::io::Result<Self> {
         let port = match std::fs::read(data.join("tags.json")) {
             Ok(text) => serde_json::from_slice::<Settings>(&text)?.port,
             Err(error) if error.kind() == ErrorKind::NotFound => PORT,
@@ -146,6 +158,8 @@ impl Tags {
             connected: AtomicBool::new(false),
             pairing: Mutex::default(),
             news: Mutex::default(),
+            trying: Mutex::default(),
+            log,
         })
     }
 
@@ -201,6 +215,16 @@ impl Tags {
         Ok(library.pair_tag(profile, &tag, &target).await?)
     }
 
+    /// Taps only tell what they are for a minute, or until this is called with `false`.
+    pub async fn try_out(&self, on: bool) {
+        *self.trying.lock().await = on.then(|| Instant::now() + TRYING);
+    }
+
+    async fn is_trying(&self) -> bool {
+        let until = *self.trying.lock().await;
+        until.is_some_and(|until| Instant::now() < until)
+    }
+
     pub async fn stop_pairing(&self) {
         *self.pairing.lock().await = None;
     }
@@ -215,35 +239,44 @@ impl Tags {
         loop {
             let (tap, mut taps) = tokio::sync::mpsc::unbounded_channel();
             tokio::select! {
-                () = self.listen(|token| {
-                    let _ = tap.send(token);
+                () = self.listen(|heard| {
+                    let _ = tap.send(heard);
                 }) => {}
                 () = async {
-                    while let Some(token) = taps.recv().await {
+                    while let Some(heard) = taps.recv().await {
                         let (tags, library) = (self.clone(), library.clone());
                         let (broker, home) = (broker.clone(), home.clone());
                         // Goes on when the connection ends.
                         tokio::spawn(async move {
-                            if let Err(error) = tags.tapped(&token, &library, &broker, &home).await {
-                                eprintln!("media-core: {error}");
+                            let result = match heard {
+                                Heard::Tap(token) => {
+                                    tags.tapped(&token, &library, &broker, &home).await
+                                }
+                                Heard::Removed(reader) => tags.removed(reader, &library).await,
+                            };
+                            if let Err(error) = result {
+                                tags.log.problem("a tag", error.as_ref());
                             }
                         });
                     }
                 } => {}
             }
-            self.connected.store(false, Ordering::Relaxed);
+            if self.connected.swap(false, Ordering::Relaxed) {
+                self.log.reader(false);
+            }
             sleep(TRY_AGAIN).await;
         }
     }
 
     /// One connection, for as long as it lasts.
-    async fn listen(&self, tap: impl Fn(Token)) {
+    async fn listen(&self, tell: impl Fn(Heard)) {
         let address = format!("ws://{}:{}/api/v0.1", Ipv4Addr::LOCALHOST, self.port);
         let Ok(Ok((mut socket, _))) = timeout(QUIET, connect_async(address)).await else {
             return;
         };
         let mut readers = Readers::new(Instant::now());
         self.connected.store(true, Ordering::Relaxed);
+        self.log.reader(true);
         let mut asked = false;
         loop {
             let message = match timeout(QUIET, socket.next()).await {
@@ -270,12 +303,14 @@ impl Tags {
                 (Some("tokens.added"), Ok(token)) => {
                     let what = format!("{}/{}", token.uid, token.text);
                     if readers.is_tap(&token.reader_id, &what, Instant::now()) {
-                        tap(token);
+                        tell(Heard::Tap(token));
                     }
                 }
                 (Some("tokens.removed"), token) => {
                     let reader = token.ok().map(|token| token.reader_id);
-                    readers.removed(reader.as_deref().filter(|reader| !reader.is_empty()));
+                    let reader = reader.filter(|reader| !reader.is_empty());
+                    readers.removed(reader.as_deref());
+                    tell(Heard::Removed(reader));
                 }
                 // A reader that was just plugged in reports the tag that lies on it.
                 (Some("readers.added"), _) => {
@@ -300,6 +335,18 @@ impl Tags {
             Some(digest) => current.tag_target(&profile, digest).await?,
             None => None,
         };
+        self.log.tapped();
+        if self.is_trying().await {
+            drop(current);
+            let kind = match (&digest, &known) {
+                (None, _) => TagResult::Unusable,
+                (_, None) => TagResult::Unknown,
+                (_, Some(_)) => TagResult::Checked,
+            };
+            let mut news = told(kind, known);
+            news.reader = Some(token.reader_id.clone());
+            return Ok(self.tell(library, &profile, news).await?);
+        }
         let mut pairing = self.pairing.lock().await;
         if pairing
             .as_ref()
@@ -344,10 +391,12 @@ impl Tags {
             instead_of: None,
         };
         let key = loopback::random_token()?;
+        let begin = Instant::now();
         let answer = broker.launch(&profile, &key, Origin::Tag, &request).await?;
         let mut news = told(TagResult::Started, Some(target));
         match answer {
             Ok(receipt) => {
+                self.log.launched(Origin::Tag, &receipt, begin.elapsed());
                 if receipt.state == LaunchState::Failed {
                     news.kind = TagResult::Failed;
                 }
@@ -370,6 +419,21 @@ impl Tags {
             home.bring_up(library).await?;
         }
         Ok(())
+    }
+
+    /// Only somebody who tries the reader out wants to know.
+    async fn removed(
+        &self,
+        reader: Option<String>,
+        library: &Mutex<Library>,
+    ) -> Result<(), crate::Failure> {
+        if !self.is_trying().await {
+            return Ok(());
+        }
+        let profile = library.lock().await.first_profile().await?;
+        let mut news = told(TagResult::Removed, None);
+        news.reader = reader;
+        Ok(self.tell(library, &profile, news).await?)
     }
 
     async fn tell(
@@ -410,6 +474,7 @@ fn told(kind: TagResult, target: Option<TagTarget>) -> TagNews {
         target,
         title: None,
         launch: None,
+        reader: None,
     }
 }
 
@@ -513,8 +578,10 @@ mod tests {
             let library = Arc::new(Mutex::new(library));
             let started = Counter::default();
             let broker = Broker::new(library.clone(), started.clone()).await.unwrap();
-            let (broker, home) = (Arc::new(broker), Arc::new(Home::new(&folder)));
-            let tags = Arc::new(Tags::open(&folder).unwrap());
+            let log = Arc::new(Log::open(&folder));
+            let home = Arc::new(Home::new(&folder, log.clone()));
+            let broker = Arc::new(broker);
+            let tags = Arc::new(Tags::open(&folder, log).unwrap());
             let watching = tokio::spawn({
                 let (tags, library) = (tags.clone(), library.clone());
                 async move { tags.watch(&library, &broker, &home).await }
@@ -663,6 +730,34 @@ mod tests {
         room.put(DAWN);
         assert_eq!(room.news().await.kind, TagResult::Started);
         assert_eq!(room.count(), 2);
+        room.leave().await;
+    }
+
+    /// MC-34
+    #[tokio::test(flavor = "multi_thread")]
+    async fn nothing_starts_while_somebody_tries_the_reader() {
+        let room = Room::new("trial").await;
+        room.settle().await;
+        assert_eq!(room.pair(DAWN, 0).await, TagResult::Paired);
+        // Pairing took the tag away, and that has to arrive first.
+        room.nothing_happens().await;
+        room.tags.try_out(true).await;
+        room.put(DAWN);
+        let news = room.news().await;
+        assert_eq!(
+            (news.kind, news.title.as_deref()),
+            (TagResult::Checked, Some("Dawn"))
+        );
+        room.take_away(DAWN);
+        assert_eq!(room.news().await.kind, TagResult::Removed);
+        room.put(HARBOR);
+        assert_eq!(room.news().await.kind, TagResult::Unknown);
+        assert_eq!(room.count(), 0);
+        room.take_away(HARBOR);
+        assert_eq!(room.news().await.kind, TagResult::Removed);
+        room.tags.try_out(false).await;
+        room.put(DAWN);
+        assert_eq!(room.news().await.kind, TagResult::Started);
         room.leave().await;
     }
 

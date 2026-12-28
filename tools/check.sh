@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# Runs every check that CI runs. On Windows, run this from Git Bash.
+# Runs every check that CI runs. On Windows, run this from Git Bash. With `--release` it tests the programs
+# as they are built for a package.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+profile=dev
+if [[ "${1:-}" == --release ]]; then
+  profile=release
+fi
 
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- --deny warnings
-cargo test --workspace --locked
+cargo test --profile "$profile" --workspace --locked
 
 godot="$(tools/install-godot.sh)"
 "$godot" --headless --path godot --import
@@ -14,11 +19,11 @@ godot="$(tools/install-godot.sh)"
 "$godot" --headless --path godot --script res://tests/run_routes.gd
 "$godot" --headless --path godot --script res://tests/run_studio.gd
 "$godot" --headless --path godot --script res://tests/run_stories.gd
-GODOT="$godot" cargo test --locked -p media-core --test tv -- --ignored
+GODOT="$godot" cargo test --profile "$profile" --locked -p media-core --test tv -- --ignored
 
 # Pictures need a renderer. The Linux runners have a virtual display, and Windows has none to rely on.
 contrast=("$godot" --path godot --script res://tests/run_contrast.gd)
-preview=(cargo test --locked -p theme-mcp --test preview -- --ignored)
+preview=(cargo test --profile "$profile" --locked -p theme-mcp --test preview -- --ignored)
 if [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null; then
   xvfb-run --auto-servernum "${contrast[@]}"
   EXPECT_PICTURES=1 xvfb-run --auto-servernum "${preview[@]}"

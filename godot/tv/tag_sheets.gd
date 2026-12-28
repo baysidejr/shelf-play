@@ -20,6 +20,10 @@ func follow(is_new: bool = false) -> void:
 		return
 	var news: Dictionary = reply["body"]
 	var title: String = news["title"] if news["title"] != null else ""
+	if _host.sheet is TrialSheet:
+		var trial: TrialSheet = _host.sheet
+		trial.hear(news)
+		return
 	match news["kind"]:
 		"paired":
 			_stop_waiting()
