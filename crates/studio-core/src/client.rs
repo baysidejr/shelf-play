@@ -4,12 +4,13 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use loopback::Endpoint;
 use reqwest::RequestBuilder;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::server::Endpoint;
+use crate::server::endpoint_file;
 use crate::{Asset, Caller, Notice, Project, StudioError};
 
 const START_LIMIT: Duration = Duration::from_secs(10);
@@ -56,7 +57,7 @@ impl Client {
         let mut started = false;
         loop {
             // A file left behind by a crash has an address that no longer answers.
-            if let Ok(endpoint) = Endpoint::read(workspace) {
+            if let Ok(endpoint) = Endpoint::read(&endpoint_file(workspace)) {
                 match Self::join(&endpoint, caller).await {
                     Err(error) if error.retryable || error.code == "NO_SESSION" => {}
                     joined => return joined,

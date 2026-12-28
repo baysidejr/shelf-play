@@ -5,9 +5,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use loopback::Endpoint;
 use serde_json::{Value, json};
 use studio_core::client::Client;
-use studio_core::server::Endpoint;
+use studio_core::server::endpoint_file;
 use studio_core::{Caller, Grant, StudioError};
 
 const SERVICE: &str = env!("CARGO_BIN_EXE_studio-core");
@@ -332,12 +333,12 @@ async fn a_story_round_trips() {
 async fn the_connection_refuses_strangers() {
     let directory = workspace("strangers");
     let editor = client(&directory, "studio", EDIT).await;
-    let endpoint = Endpoint::read(&directory).unwrap();
+    let endpoint = Endpoint::read(&endpoint_file(&directory)).unwrap();
     assert!(endpoint.address.ip().is_loopback());
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = fs::metadata(Endpoint::file(&directory))
+        let mode = fs::metadata(endpoint_file(&directory))
             .unwrap()
             .permissions()
             .mode();
@@ -371,7 +372,7 @@ async fn work_survives_a_crash() {
         .arg(&directory)
         .spawn()
         .unwrap();
-    while Endpoint::read(&directory).is_err() {
+    while Endpoint::read(&endpoint_file(&directory)).is_err() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     let before = client(&directory, "studio", EDIT).await;

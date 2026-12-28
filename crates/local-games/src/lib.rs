@@ -6,14 +6,15 @@ use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use domain::{Found, Provider, WorkKind};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 mod vdf;
 
 const FILE_LIMIT: u64 = 1024 * 1024;
 
 /// What is under an approved folder.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Contents {
     /// A Steam library: the folder that holds `steamapps`.
     Steam,

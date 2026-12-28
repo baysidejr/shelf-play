@@ -1,0 +1,335 @@
+//! The service as the TV app sees it, with sample folders and a launcher that only takes notes.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use broker::{Launcher, Started};
+use library::{Installed, Library};
+use loopback::Endpoint;
+use media_core::{Failure, endpoint_file, run};
+use reqwest::{Client, Method, RequestBuilder, StatusCode};
+use serde_json::{Value, json};
+use tokio::task::JoinHandle;
+
+#[derive(Clone, Default)]
+struct Recorder(Arc<Mutex<Vec<String>>>);
+
+impl Launcher for Recorder {
+    async fn start(&self, copy: &Installed) -> Started {
+        self.0.lock().unwrap().push(copy.external_id.clone());
+        Started::HandedOff
+    }
+}
+
+struct Tv {
+    data: PathBuf,
+    http: Client,
+    base: String,
+    token: String,
+    started: Recorder,
+    service: JoinHandle<Result<Option<()>, Failure>>,
+}
+
+impl Tv {
+    /// Fills the data folder first, then starts the service on it.
+    async fn new(name: &str, fill: impl AsyncFnOnce(&Path)) -> Self {
+        let data =
+            Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
+        fs::create_dir_all(&data).unwrap();
+        fill(&data).await;
+        let started = Recorder::default();
+        let service = tokio::spawn({
+            let (data, started) = (data.clone(), started.clone());
+            async move { run(&data, started).await }
+        });
+        let endpoint = loop {
+            if let Ok(endpoint) = Endpoint::read(&endpoint_file(&data)) {
+                break endpoint;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        };
+        let http = Client::builder().no_proxy().build().unwrap();
+        let base = format!("http://{}/v1", endpoint.address);
+        let hello = json!({"secret": endpoint.secret, "version": 1});
+        let session = http.post(format!("{base}/session")).json(&hello);
+        let session: Value = session.send().await.unwrap().json().await.unwrap();
+        let token = session["token"].as_str().unwrap().to_owned();
+        Self {
+            data,
+            http,
+            base,
+            token,
+            started,
+            service,
+        }
+    }
+
+    fn request(&self, method: Method, path: &str) -> RequestBuilder {
+        let request = self.http.request(method, format!("{}{path}", self.base));
+        request.bearer_auth(&self.token)
+    }
+
+    async fn get(&self, path: &str) -> (StatusCode, Value) {
+        answer(self.request(Method::GET, path)).await
+    }
+
+    async fn play(&self, key: &str, body: &Value) -> (StatusCode, Value) {
+        let request = self
+            .request(Method::POST, "/launches")
+            .header("Idempotency-Key", key);
+        answer(request.json(body)).await
+    }
+
+    /// Reads events until the shelves hold this many titles.
+    async fn wait_for(&self, titles: usize) -> Vec<Value> {
+        let start = self.get("/bootstrap").await.1;
+        let (epoch, mut seq) = (
+            start["epoch"].as_str().unwrap().to_owned(),
+            start["seq"].clone(),
+        );
+        loop {
+            let page = self.get("/library").await.1;
+            let cards = page["cards"].as_array().unwrap().clone();
+            if cards.len() == titles {
+                return cards;
+            }
+            let news = self
+                .get(&format!(
+                    "/events?epoch={epoch}&after={}",
+                    seq.as_str().unwrap()
+                ))
+                .await
+                .1;
+            assert_eq!(news["kind"], "events", "{news}");
+            seq = news["seq"].clone();
+        }
+    }
+}
+
+impl Drop for Tv {
+    fn drop(&mut self) {
+        self.service.abort();
+        // Windows can hold the database a little longer. A new run uses another directory.
+        let _ = fs::remove_dir_all(&self.data);
+    }
+}
+
+async fn answer(request: RequestBuilder) -> (StatusCode, Value) {
+    let reply = request.send().await.unwrap();
+    let status = reply.status();
+    let bytes = reply.bytes().await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap_or_default())
+}
+
+fn write(file: &Path, text: &str) {
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, text).unwrap();
+}
+
+/// Steam has Lantern and Orbit. GOG has Steel Sky, and a copy of Lantern.
+async fn two_stores(data: &Path) {
+    for (id, name) in [("10", "Lantern"), ("11", "Orbit")] {
+        let steam = data.join("steam/steamapps");
+        fs::create_dir_all(steam.join("common").join(name)).unwrap();
+        let text = format!(
+            "\"AppState\" {{ \"appid\" \"{id}\" \"name\" \"{name}\" \"StateFlags\" \"4\" \"installdir\" \"{name}\" }}"
+        );
+        write(&steam.join(format!("appmanifest_{id}.acf")), &text);
+    }
+    for (id, name) in [("20", "Lantern"), ("21", "Steel Sky")] {
+        let info = json!({"gameId": id, "rootGameId": id, "name": name}).to_string();
+        write(
+            &data
+                .join("gog")
+                .join(name)
+                .join(format!("goggame-{id}.info")),
+            &info,
+        );
+    }
+    let roots = json!([
+        {"name": "steam", "path": data.join("steam"), "contents": "steam"},
+        {"name": "gog", "path": data.join("gog"), "contents": "gog"},
+        {"name": "unplugged", "path": data.join("nowhere"), "contents": "gog"},
+    ]);
+    write(&data.join("roots.json"), &roots.to_string());
+}
+
+/// AC-3, and AC-24 for the drive that is unplugged.
+#[tokio::test]
+async fn games_from_both_stores_reach_the_tv_and_start() {
+    let tv = Tv::new("stores", two_stores).await;
+    let cards = tv.wait_for(4).await;
+    let titles: Vec<_> = cards
+        .iter()
+        .map(|card| card["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["Lantern", "Lantern", "Orbit", "Steel Sky"]);
+    for (filter, count) in [
+        ("provider=gog", 2),
+        ("provider=steam", 2),
+        ("provider=disc,cartridge", 0),
+        ("query=steel&available=true", 1),
+        ("kind=movie", 0),
+    ] {
+        let page = tv.get(&format!("/library?{filter}")).await.1;
+        assert_eq!(page["cards"].as_array().unwrap().len(), count, "{filter}");
+    }
+    let first = tv.get("/library?limit=3").await.1;
+    let next = format!(
+        "/library?limit=3&cursor={}",
+        first["next"].as_str().unwrap()
+    );
+    let second = tv.get(&next).await.1;
+    assert_eq!(
+        (&second["cards"][0], &second["next"]),
+        (&cards[3], &Value::Null)
+    );
+
+    let steel = json!({"workId": cards[3]["id"], "returnTo": {"route": "details", "role": "play", "workId": cards[3]["id"]}});
+    let (status, receipt) = tv.play("a", &steel).await;
+    assert_eq!(
+        (status, &receipt["state"]),
+        (StatusCode::ACCEPTED, &json!("handed_off"))
+    );
+    assert_eq!(tv.play("a", &steel).await.1, receipt);
+    let path = format!("/launches/{}", receipt["id"].as_str().unwrap());
+    assert_eq!(tv.get(&path).await.1["returnTo"], steel["returnTo"]);
+    assert_eq!(*tv.started.0.lock().unwrap(), ["21"]);
+    assert_eq!(tv.get("/recent").await.1[0]["title"], "Steel Sky");
+    let (status, problem) = tv.play("a", &json!({"workId": cards[2]["id"]})).await;
+    assert_eq!(
+        (status, &problem["code"]),
+        (StatusCode::CONFLICT, &json!("KEY_REUSED"))
+    );
+}
+
+#[tokio::test]
+async fn a_game_on_both_stores_offers_both_copies() {
+    let tv = Tv::new("dual", async |data| {
+        let mut library = Library::open(data).await.unwrap();
+        let fill = "INSERT INTO works (id, kind, title, sort_title) VALUES ('lantern', 'game', 'Lantern', 'lantern');
+            INSERT INTO editions VALUES ('e', 'lantern', 'Lantern');
+            INSERT INTO sources (id, edition_id, work_id, provider, external_id) VALUES
+                ('gog-l', 'e', 'lantern', 'gog', '20'), ('steam-l', 'e', 'lantern', 'steam', '10');
+            INSERT INTO installations (id, source_id, root_ref, relative_path, available)
+                SELECT 'i-' || id, id, 'r', id, 1 FROM sources;
+            INSERT INTO assets VALUES ('a-1', 'picture', 'image/png', 3);";
+        sqlx::raw_sql(fill).execute(library.database()).await.unwrap();
+        fs::write(data.join("assets/picture"), "png").unwrap();
+    })
+    .await;
+    let (status, problem) = tv.play("a", &json!({"workId": "lantern"})).await;
+    assert_eq!(
+        (status, &problem["code"]),
+        (StatusCode::CONFLICT, &json!("SOURCE_CHOICE"))
+    );
+    let offered: Vec<_> = problem["choices"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["sourceId"].clone())
+        .collect();
+    assert_eq!(offered, ["gog-l", "steam-l"]);
+    let (status, _) = tv
+        .play("b", &json!({"workId": "lantern", "sourceId": "steam-l"}))
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let detail = tv.get("/works/lantern").await.1;
+    assert_eq!(detail["detail"]["sources"].as_array().unwrap().len(), 2);
+    // No history is not an error, and an unknown game is.
+    assert_eq!(
+        tv.get("/works/lantern/history").await,
+        (StatusCode::OK, Value::Null)
+    );
+    assert_eq!(
+        tv.get("/works/other/history").await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    let picture = tv.request(Method::GET, "/assets/a-1").send().await.unwrap();
+    assert_eq!(picture.headers()["content-type"], "image/png");
+    let tag = picture.headers()["etag"].clone();
+    assert_eq!(picture.text().await.unwrap(), "png");
+    let again = tv
+        .request(Method::GET, "/assets/a-1")
+        .header("If-None-Match", tag);
+    assert_eq!(answer(again).await.0, StatusCode::NOT_MODIFIED);
+}
+
+/// AC-25
+#[tokio::test]
+async fn an_old_cursor_asks_for_a_fresh_start() {
+    let tv = Tv::new("cursor", async |data| {
+        let mut library = Library::open(data).await.unwrap();
+        let old = "INSERT INTO outbox (topic, payload_json, created_ms) VALUES
+            ('launch.changed', '{}', 1), ('launch.changed', '{}', 1)";
+        sqlx::raw_sql(old)
+            .execute(library.database())
+            .await
+            .unwrap();
+        library.forget_old_events().await.unwrap();
+    })
+    .await;
+    let start = tv.get("/bootstrap").await.1;
+    assert_eq!(start["seq"], "2");
+    let epoch = start["epoch"].as_str().unwrap();
+    for stale in [
+        format!("{epoch}&after=1"),
+        format!("{epoch}&after=99"),
+        "other&after=2".into(),
+    ] {
+        let news = tv.get(&format!("/events?epoch={stale}")).await.1;
+        assert_eq!(news, json!({"kind": "resync_required"}), "{stale}");
+    }
+    assert!(tv.started.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn strangers_and_a_second_service_are_turned_away() {
+    let tv = Tv::new("strangers", async |_| {}).await;
+    let endpoint = Endpoint::read(&endpoint_file(&tv.data)).unwrap();
+    let hello = |secret: &str, version: u32| {
+        let url = format!("{}/session", tv.base);
+        tv.http
+            .post(url)
+            .json(&json!({"secret": secret, "version": version}))
+    };
+    let good = &endpoint.secret;
+    assert_eq!(answer(hello("guess", 1)).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(answer(hello(good, 2)).await.0, StatusCode::CONFLICT);
+    let page = hello(good, 1).header("Origin", "https://example.com");
+    assert_eq!(answer(page).await.0, StatusCode::FORBIDDEN);
+    let rebound = hello(good, 1).header("Host", "example.com");
+    assert_eq!(answer(rebound).await.0, StatusCode::FORBIDDEN);
+    for path in [
+        "/bootstrap",
+        "/library",
+        "/recent",
+        "/assets/a",
+        "/events?epoch=a&after=0",
+    ] {
+        let nobody = tv.http.get(format!("{}{path}", tv.base));
+        assert_eq!(answer(nobody).await.0, StatusCode::UNAUTHORIZED, "{path}");
+    }
+    for path in [
+        "/library?limit=0",
+        "/library?cursor=x",
+        "/library?provider=epic",
+        "/library?color=red",
+    ] {
+        assert_eq!(tv.get(path).await.0, StatusCode::BAD_REQUEST, "{path}");
+    }
+    let unnamed = tv
+        .request(Method::POST, "/launches")
+        .json(&json!({"workId": "a"}));
+    assert_eq!(answer(unnamed).await.0, StatusCode::BAD_REQUEST);
+
+    assert!(matches!(run(&tv.data, Recorder::default()).await, Ok(None)));
+    assert_eq!(
+        answer(tv.request(Method::DELETE, "/session")).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(tv.get("/bootstrap").await.0, StatusCode::UNAUTHORIZED);
+}
