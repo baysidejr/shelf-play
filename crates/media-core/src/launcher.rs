@@ -175,6 +175,7 @@ impl Player {
     }
 
     fn program(&self, arguments: &[String], film: &Path, drive: &str) -> Program {
+        let film = &with_own_slashes(film);
         let arguments = arguments.iter().map(|argument| match argument.as_str() {
             // Not every path is text.
             FILM => film.into(),
@@ -192,6 +193,15 @@ impl Player {
     }
 }
 
+/// The library writes `/` everywhere. VLC on Windows shows an empty window for a file with one in its path.
+fn with_own_slashes(path: &Path) -> PathBuf {
+    if cfg!(windows) {
+        path.components().collect()
+    } else {
+        path.into()
+    }
+}
+
 /// See <https://wiki.videolan.org/Media_resource_locator/>.
 fn vlc_address(film: &Path) -> OsString {
     let kind = if film.join("VIDEO_TS").is_dir() {
@@ -201,9 +211,12 @@ fn vlc_address(film: &Path) -> OsString {
     } else {
         return film.into();
     };
-    // A path on Linux and macOS starts with the third slash.
-    let start = if cfg!(windows) { "///" } else { "//" };
-    let mut address = OsString::from(format!("{kind}:{start}"));
+    if cfg!(windows) {
+        let film = film.to_string_lossy().replace('\\', "/");
+        return format!("{kind}:///{film}").into();
+    }
+    // The path starts with the third slash.
+    let mut address = OsString::from(format!("{kind}://"));
     address.push(film);
     address
 }
@@ -389,10 +402,11 @@ mod tests {
             };
             list
         };
-        assert_eq!(list(serde_json::json!({"program": "player"})), ["E:/"]);
+        let drive = if cfg!(windows) { "E:\\" } else { "E:/" };
+        assert_eq!(list(serde_json::json!({"program": "player"})), [drive]);
         let own = serde_json::json!({"program": "player", "arguments": ["{film}"],
             "discArguments": ["dvd:///{drive}/", "{film}"]});
-        assert_eq!(list(own), ["dvd:///E:/", "E:/"]);
+        assert_eq!(list(own), ["dvd:///E:/", drive]);
     }
 
     #[test]
@@ -404,12 +418,28 @@ mod tests {
         for kind in ["dvd", "bluray"] {
             let film = folder.join(kind);
             let start = if cfg!(windows) { "///" } else { "//" };
-            let expected = format!("{kind}:{start}{}", film.display());
+            let path = film.display().to_string().replace('\\', "/");
+            let expected = format!("{kind}:{start}{path}");
             assert_eq!(vlc_address(&film), OsString::from(expected));
         }
         let file = folder.join("film.mkv");
         assert_eq!(vlc_address(&file), file.as_os_str());
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_player_gets_no_mixed_slashes() {
+        let vlc = Player {
+            program: "vlc.exe".into(),
+            arguments: vec![VLC_ADDRESS.into(), FILM.into()],
+            disc_arguments: None,
+        };
+        let film = Path::new("C:/Films").join("Harbor (2001)/Harbor.mp4");
+        let Arguments::List(list) = vlc.film(&film).arguments else {
+            panic!("a list was given");
+        };
+        assert_eq!(list, [r"C:\Films\Harbor (2001)\Harbor.mp4"; 2]);
     }
 
     #[test]
