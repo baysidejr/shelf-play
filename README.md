@@ -40,8 +40,8 @@ On Windows, use Git Bash. The first time it downloads 1.3 GB, and keeps 100 MB o
 tools/package.sh
 ```
 
-Open `media-center-setup` in that folder to install it. Other people get no licenses of the Rust libraries with it
-yet, so keep it to your own computers.
+Open `media-center-setup` in that folder to install it. The licenses of everything inside are in its `licenses`
+folder. Media Center itself has the [MIT license](LICENSE).
 
 ## Design a theme
 

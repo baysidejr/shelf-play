@@ -1,0 +1,229 @@
+//! What the owner chose for this computer in Settings: the player for films, and whether the TV app
+//! opens at sign-in.
+
+use std::fs;
+use std::io::{Error, ErrorKind, Result};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use contracts::{ChoicesView, Choose, FilmPlayer};
+use serde::{Deserialize, Serialize};
+
+const FILE: &str = "choices.json";
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Kept {
+    player: Option<FilmPlayer>,
+}
+
+/// Before the owner chose in Settings, their `player.json` counts if there is one.
+pub fn film_player(data: &Path) -> Result<FilmPlayer> {
+    let kept: Kept = match fs::read(data.join(FILE)) {
+        Err(error) if error.kind() == ErrorKind::NotFound => Kept::default(),
+        text => serde_json::from_slice(&text?)?,
+    };
+    Ok(match kept.player {
+        Some(player) => player,
+        None if data.join("player.json").exists() => FilmPlayer::Own,
+        None => FilmPlayer::System,
+    })
+}
+
+pub fn view(data: &Path) -> Result<ChoicesView> {
+    let mut players = vec![FilmPlayer::System];
+    players.extend(power_dvd().map(|_| FilmPlayer::PowerDvd));
+    if data.join("player.json").exists() {
+        players.push(FilmPlayer::Own);
+    }
+    let opens_at_sign_in = match Installation::of_this_program() {
+        Some(installation) => Some(installation.opens_tv()?),
+        None => None,
+    };
+    Ok(ChoicesView {
+        opens_at_sign_in,
+        player: film_player(data)?,
+        players,
+    })
+}
+
+/// Fails with `NotFound` when something that was chosen is not on this computer.
+pub fn choose(data: &Path, wanted: &Choose) -> Result<()> {
+    if let Some(player) = wanted.player {
+        if !view(data)?.players.contains(&player) {
+            return Err(ErrorKind::NotFound.into());
+        }
+        let kept = Kept {
+            player: Some(player),
+        };
+        let draft = data.join("choices.tmp");
+        fs::write(&draft, serde_json::to_vec_pretty(&kept)?)?;
+        fs::rename(draft, data.join(FILE))?;
+    }
+    if let Some(opens) = wanted.opens_at_sign_in {
+        let installation = Installation::of_this_program().ok_or(ErrorKind::NotFound)?;
+        installation.open_tv(data, opens)?;
+    }
+    Ok(())
+}
+
+/// The newest PowerDVD on this computer.
+pub fn power_dvd() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let folders = ["ProgramFiles", "ProgramFiles(x86)"];
+    let folders = folders.into_iter().filter_map(std::env::var_os);
+    newest_power_dvd(folders.map(PathBuf::from))
+}
+
+/// Each version has a folder of its own, such as `CyberLink/PowerDVD21`.
+fn newest_power_dvd(folders: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
+    folders
+        .filter_map(|folder| fs::read_dir(folder.join("CyberLink")).ok())
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let version = name.strip_prefix("PowerDVD")?.trim();
+            let program = entry.path().join("PowerDVD.exe");
+            let version: u32 = version.parse().unwrap_or(0);
+            program.is_file().then_some((version, program))
+        })
+        .max()
+        .map(|(_, program)| program)
+}
+
+/// The folder that `media-center-setup` made for all versions.
+struct Installation {
+    programs: PathBuf,
+    /// Of the version that runs now.
+    setup: PathBuf,
+}
+
+/// The part of `installed.json` that matters here.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Installed {
+    #[serde(default)]
+    tv_at_sign_in: bool,
+}
+
+impl Installation {
+    fn of_this_program() -> Option<Self> {
+        Self::of(&std::env::current_exe().ok()?)
+    }
+
+    /// `program` is in `versions/<name>` when it is installed.
+    fn of(program: &Path) -> Option<Self> {
+        let folder = program.parent()?;
+        let programs = folder.parent()?.parent()?;
+        let name = format!("media-center-setup{}", std::env::consts::EXE_SUFFIX);
+        let setup = folder.join(name);
+        let is_installed = programs.join("installed.json").is_file() && setup.is_file();
+        is_installed.then(|| Self {
+            programs: programs.into(),
+            setup,
+        })
+    }
+
+    fn opens_tv(&self) -> Result<bool> {
+        let text = fs::read(self.programs.join("installed.json"))?;
+        Ok(serde_json::from_slice::<Installed>(&text)?.tv_at_sign_in)
+    }
+
+    fn open_tv(&self, data: &Path, opens: bool) -> Result<()> {
+        let mut command = Command::new(&self.setup);
+        command.arg("--programs").arg(&self.programs);
+        command.arg("--data").arg(data);
+        command.arg(if opens {
+            "--tv-at-sign-in"
+        } else {
+            "--no-tv-at-sign-in"
+        });
+        command.stdin(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000);
+        }
+        let output = command.output()?;
+        if output.status.success() {
+            return Ok(());
+        }
+        let text = String::from_utf8_lossy(&output.stderr);
+        Err(Error::other(text.trim().to_owned()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn room(name: &str) -> PathBuf {
+        let name = format!("shelf-play-{name}-{}", std::process::id());
+        let room = std::env::temp_dir().join(name);
+        fs::create_dir_all(&room).unwrap();
+        room
+    }
+
+    #[test]
+    fn the_newest_power_dvd_is_found() {
+        let room = room("power-dvd");
+        for name in ["PowerDVD9", "PowerDVD21", "PowerDVD30", "PowerDirector"] {
+            fs::create_dir_all(room.join("CyberLink").join(name)).unwrap();
+        }
+        let find = || newest_power_dvd([room.join("gone"), room.clone()].into_iter());
+        assert_eq!(find(), None);
+        for name in ["PowerDVD9", "PowerDVD21", "PowerDirector"] {
+            let folder = room.join("CyberLink").join(name);
+            fs::write(folder.join("PowerDVD.exe"), "").unwrap();
+        }
+        let newest = room.join("CyberLink/PowerDVD21/PowerDVD.exe");
+        assert_eq!(find(), Some(newest));
+        fs::remove_dir_all(room).unwrap();
+    }
+
+    #[test]
+    fn a_choice_in_settings_leaves_the_players_file_alone() {
+        let data = room("choices");
+        assert_eq!(film_player(&data).unwrap(), FilmPlayer::System);
+        let choose = |player| {
+            let wanted = Choose {
+                opens_at_sign_in: None,
+                player: Some(player),
+            };
+            super::choose(&data, &wanted)
+        };
+        let gone = choose(FilmPlayer::Own).unwrap_err();
+        assert_eq!(gone.kind(), ErrorKind::NotFound);
+
+        fs::write(data.join("player.json"), "{}").unwrap();
+        assert_eq!(film_player(&data).unwrap(), FilmPlayer::Own);
+        choose(FilmPlayer::System).unwrap();
+        assert_eq!(film_player(&data).unwrap(), FilmPlayer::System);
+        assert!(view(&data).unwrap().players.contains(&FilmPlayer::Own));
+        choose(FilmPlayer::Own).unwrap();
+        assert_eq!(film_player(&data).unwrap(), FilmPlayer::Own);
+        assert_eq!(fs::read(data.join("player.json")).unwrap(), b"{}");
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn only_an_installed_program_can_open_at_sign_in() {
+        let room = room("installation");
+        let folder = room.join("versions/one");
+        fs::create_dir_all(&folder).unwrap();
+        let program = folder.join("media-core");
+        let setup = format!("media-center-setup{}", std::env::consts::EXE_SUFFIX);
+        fs::write(folder.join(setup), "").unwrap();
+        assert!(Installation::of(&program).is_none());
+        // An older version did not say whether the TV app opens.
+        fs::write(room.join("installed.json"), r#"{"atSignIn": true}"#).unwrap();
+        let installation = Installation::of(&program).unwrap();
+        assert!(!installation.opens_tv().unwrap());
+        fs::write(room.join("installed.json"), r#"{"tvAtSignIn": true}"#).unwrap();
+        assert!(installation.opens_tv().unwrap());
+        fs::remove_dir_all(room).unwrap();
+    }
+}

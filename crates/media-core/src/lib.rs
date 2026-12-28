@@ -11,6 +11,7 @@ use std::time::Duration;
 use backups::Backups;
 use broker::{Broker, Launcher};
 use cartridges::Cartridges;
+use covers::Covers;
 use discs::Discs;
 use home::Home;
 use library::{Library, LibraryError};
@@ -21,11 +22,14 @@ use server::Service;
 use tags::Tags;
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex, Notify};
+use tokio::time::{Instant, sleep_until, timeout_at};
 
 mod appearance;
 mod backups;
 mod capabilities;
 mod cartridges;
+mod choices;
+mod covers;
 mod discs;
 mod home;
 mod launcher;
@@ -37,6 +41,7 @@ mod server;
 mod tags;
 
 pub use cartridges::Drives;
+pub use covers::FilmSite;
 pub use home::{ask_home, ask_to_quit, put_in_front, tell_tv_app};
 pub use launcher::ThisComputer;
 pub use pictures::PictureFinder;
@@ -90,6 +95,8 @@ pub struct Options {
     pub show_tv: bool,
     /// Answers the remote's Home button. Only one program on a computer can.
     pub home_button: bool,
+    /// Where covers of films come from, once the owner has a key.
+    pub film_site: FilmSite,
 }
 
 /// Runs until something fails. `Ok(None)` means that another one has this folder already.
@@ -105,6 +112,8 @@ pub async fn run(
         Err(TryLockError::WouldBlock) => return Ok(None),
         Err(TryLockError::Error(error)) => return Err(error.into()),
     }
+    // One that was cut off left its address behind, and nobody answers there.
+    let _ = fs::remove_file(endpoint_file(data));
     let library = Arc::new(Mutex::new(Library::open(data).await?));
     library.lock().await.first_profile().await?;
     let broker = Arc::new(Broker::new(library.clone(), launcher).await?);
@@ -125,6 +134,7 @@ pub async fn run(
     ));
     // Before the first look for films, which would find a copy that was just put in its place.
     backups.recover().await?;
+    let covers = Arc::new(Covers::new(data, options.film_site));
     let quit = Arc::new(Notify::new());
     let router = server::router(Service {
         library: library.clone(),
@@ -135,6 +145,7 @@ pub async fn run(
         cartridges: cartridges.clone(),
         discs: discs.clone(),
         backups,
+        covers: covers.clone(),
         endpoint,
         data: data.into(),
         quit: quit.clone(),
@@ -154,7 +165,7 @@ pub async fn run(
     };
     tokio::select! {
         result = axum::serve(listener, router) => result?,
-        result = keep_up(data, &library, &log) => result?,
+        result = keep_up(data, &library, &covers, &log) => result?,
         result = cartridges.watch(&library) => result?,
         result = discs.watch(&library) => result?,
         // Leaves a moment for the reply, and for the TV app to close.
@@ -169,9 +180,15 @@ pub async fn run(
 }
 
 /// Looks for games now and then. The cached library answers meanwhile.
-async fn keep_up(data: &Path, library: &Mutex<Library>, log: &Log) -> Result<(), LibraryError> {
+async fn keep_up(
+    data: &Path,
+    library: &Mutex<Library>,
+    covers: &Covers,
+    log: &Log,
+) -> Result<(), LibraryError> {
     let mut pictures = PictureFinder::new(Clients::usual());
     loop {
+        let next = Instant::now() + LOOK_AGAIN;
         match read_roots(data) {
             Ok(roots) => {
                 for root in roots {
@@ -183,6 +200,9 @@ async fn keep_up(data: &Path, library: &Mutex<Library>, log: &Log) -> Result<(),
             Err(error) => log.problem("roots.json", &error),
         }
         library.lock().await.forget_old_events().await?;
-        tokio::time::sleep(LOOK_AGAIN).await;
+        // A large library needs more than one turn for its first covers.
+        let missing = pictures.missing();
+        let _ = timeout_at(next, covers.look(library, &missing, log)).await;
+        sleep_until(next).await;
     }
 }

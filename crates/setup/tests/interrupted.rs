@@ -19,7 +19,7 @@ use media_core::{Drives, Options, endpoint_file, run};
 use packaging::{Asset, Kind};
 use reqwest::{Client, Method};
 use serde_json::{Value, json};
-use setup::{Setup, Shortcuts, Version};
+use setup::{Setup, Shortcuts, Start, Version};
 use studio_core::{Caller, Grant, Workspace};
 use tokio::sync::Mutex;
 
@@ -616,7 +616,7 @@ async fn a_project_opens_with_its_last_whole_revision() {
 struct Pointer(PathBuf);
 
 impl Shortcuts for Pointer {
-    fn point_to(&self, app: &Path, _: Option<&Path>) -> std::io::Result<()> {
+    fn point_to(&self, app: &Path, _: Option<Start>) -> std::io::Result<()> {
         let draft = self.0.with_extension("draft");
         fs::write(&draft, app.to_str().unwrap())?;
         fs::rename(draft, &self.0)

@@ -74,6 +74,7 @@ fn workspace_crates_depend_only_on_allowed_crates() {
             "library",
             vec!["contracts", "domain", "history-model", "packaging"],
         ),
+        ("licenses", vec![]),
         ("local-games", vec!["domain"]),
         ("loopback", vec![]),
         (

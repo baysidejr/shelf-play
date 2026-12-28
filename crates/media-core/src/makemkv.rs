@@ -156,8 +156,9 @@ impl MakeMkv {
         let mut arguments = vec!["--progress=-same", "--noscan"];
         match &title {
             Some(title) => arguments.extend([SHORTEST_SECONDS, "mkv", &disc, title]),
-            // Copies the disc as it is. A disc with copy protection keeps it.
-            None => arguments.extend(["backup", &disc]),
+            // Without this, a copy keeps the disc's protection, and most players can't open it. All of the
+            // work is MakeMKV's, as it is for a single title.
+            None => arguments.extend(["backup", "--decrypt", &disc]),
         }
         let mut last = String::new();
         let done = self

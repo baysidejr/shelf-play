@@ -11,6 +11,8 @@ const ROW: float = 80.0
 const GAP: float = 12.0
 const OUTLINE: float = 4.0
 const MOST_ROWS: int = 7
+## More letters than this would push the rows off the screen, so they get smaller.
+const LONG_TEXT: int = 600
 
 var rows: Array[String]
 var chosen: int = 0
@@ -42,7 +44,7 @@ func _init(title: String, text: String, choices: Array[String]) -> void:
 	panel.add_child(column)
 	column.add_child(RecoveryScreen._text(title, 48))
 	if not text.is_empty():
-		_text = RecoveryScreen._text(text, 28)
+		_text = RecoveryScreen._text(text, 28 if text.length() < LONG_TEXT else 22)
 		column.add_child(_text)
 	var list: VBoxContainer = VBoxContainer.new()
 	list.add_theme_constant_override("separation", int(GAP))

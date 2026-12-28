@@ -1,11 +1,12 @@
 //! Starts a copy on this computer: GOG games directly, Steam games through the Steam client, and films
-//! in the player that the owner chose.
+//! in the player that the owner chose, or in the one that this computer uses for them.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use broker::{End, Launcher, Started};
+use contracts::FilmPlayer;
 use desktop::{Arguments, Program};
 use domain::Provider;
 use library::{Approved, Installed};
@@ -13,6 +14,7 @@ use local_games::{CannotPlay, Contents, Film, PlayTask, Seen, film, gog_task, sc
 use serde::Deserialize;
 
 use crate::cartridges::{Distrust, Drives, find};
+use crate::choices::{film_player, power_dvd};
 use crate::discs;
 use crate::roots::{Root, read_roots};
 
@@ -186,13 +188,18 @@ impl Player {
     }
 }
 
-/// `None` when the owner did not choose one. Then a file opens in the program for its kind.
+/// `None` when a file opens in the program that this computer uses for its kind.
 pub fn player(data: &Path) -> std::io::Result<Option<Player>> {
-    let text = match std::fs::read(data.join("player.json")) {
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        text => text?,
+    let player = match film_player(data)? {
+        FilmPlayer::System => return Ok(None),
+        // An update of PowerDVD can move it, so it is looked up each time.
+        FilmPlayer::PowerDvd => Player {
+            program: power_dvd().ok_or(ErrorKind::NotFound)?,
+            arguments: just_the_film(),
+            disc_arguments: None,
+        },
+        FilmPlayer::Own => serde_json::from_slice(&std::fs::read(data.join("player.json"))?)?,
     };
-    let player: Player = serde_json::from_slice(&text)?;
     if !player.program.is_file() {
         return Err(ErrorKind::NotFound.into());
     }

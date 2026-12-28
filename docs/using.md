@@ -12,12 +12,14 @@ the library from before the upgrade. Run these from the installed folder, which 
 media-center-setup --back            # go back to the version before
 media-center-setup --at-sign-in      # start the background service with the computer
 media-center-setup --not-at-sign-in  # don't
+media-center-setup --tv-at-sign-in   # open the TV app with the computer
 media-center-setup --remove          # remove the programs, and keep the library
 ```
 
 The background service answers the green button of a Media Center remote and the tags on your cases, also while
-the TV app is closed. It opens no window by itself. To see the TV app at every sign-in on Windows, press Windows+R, open
-`shell:startup`, and copy the Media Center shortcut from the start menu into that folder.
+the TV app is closed. It opens no window by itself. On the living-room PC, choose **Open Media Center when this
+computer starts** in Settings. That also starts the service. Windows has to sign in by itself for this, and an
+upgrade keeps the choice.
 
 Your library is in this folder:
 
@@ -47,8 +49,16 @@ at once after a restart:
 Media Center only reads these folders. Covers and wide pictures come from the copies that Steam and GOG Galaxy keep
 on this computer, and from files next to a film such as `poster.jpg` and `fanart.jpg`.
 
-GOG games start directly, and Steam games start through Steam. Films open in the program that Windows uses for them.
-To choose a player, and to play folders with a copy of a whole disc, name it in `player.json`:
+For films without a cover, Media Center can ask [The Movie Database](https://www.themoviedb.org). Get a free key in
+[your account settings there](https://www.themoviedb.org/settings/api), and paste it into a text file named `tmdb.txt`
+in the library folder. Both the short key and the long token work. Media Center then sends the title and year of each
+of those films, and nothing else. It shows a cover only when exactly one film fits, so name the folder with the year:
+`Heat (1995)`. It asks again after a month when it found nothing. Delete the file to stop.
+
+GOG games start directly, and Steam games start through Steam. Films open in the program that this computer uses for
+them. If PowerDVD is installed, Settings offers it too, also for discs and for folders with a copy of a whole disc.
+
+To use another player for all of that, name it in `player.json`. Settings then offers that one as well:
 
 ```json
 {"program": "C:/Program Files/VideoLAN/VLC/vlc.exe", "arguments": ["--fullscreen", "{film}"]}
@@ -64,8 +74,8 @@ program changes.
 
 ## Discs
 
-Disc plays, saves and ejects a DVD or Blu-ray. Playing needs a player in `player.json`. If it opens a disc in another
-way than a file, add `discArguments`, where `{drive}` stands for the drive and `{film}` for its folder:
+Disc plays, saves and ejects a DVD or Blu-ray. Playing needs PowerDVD, or a player in `player.json`. If that one opens a
+disc in another way than a file, add `discArguments`, where `{drive}` stands for the drive and `{film}` for its folder:
 
 ```json
 {"program": "C:/Program Files/VideoLAN/VLC/vlc.exe", "arguments": ["--fullscreen", "{film}"],
@@ -78,6 +88,9 @@ its usual place, name it in `backup.json`:
 ```json
 {"program": "D:/Tools/MakeMKV/makemkvcon64.exe"}
 ```
+
+MakeMKV takes the copy protection away, for the main film and for a whole disc, so that other players can open the copy.
+Media Center has no part in that. Not every country allows it, even for discs that you own.
 
 ## Tags
 

@@ -27,6 +27,8 @@ pub struct Now {
     pub drive: bool,
     /// Whether the program for the tag reader answers.
     pub reader: bool,
+    /// Whether The Movie Database gives covers, and why not.
+    pub covers: (Status, &'static str),
 }
 
 /// What was found on this computer.
@@ -40,6 +42,7 @@ struct Found<'a> {
     /// Whether this service hears the remote's Home button.
     button: bool,
     reader: bool,
+    covers: (Status, &'static str),
 }
 
 pub fn report(data: &Path, now: Now) -> CapabilityReport {
@@ -55,6 +58,7 @@ pub fn report(data: &Path, now: Now) -> CapabilityReport {
         },
         button: now.button,
         reader: now.reader,
+        covers: now.covers,
     };
     describe(&found, |root| root.path.is_dir())
 }
@@ -99,11 +103,13 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
     let (status, reason) = match (status, found.player) {
         (Available, false) => (
             NeedsSetup,
-            "The program in player.json is not there.".into(),
+            "The chosen player is not there. Settings changes it.".into(),
         ),
         _ => (status, reason),
     };
     add("play.movies", "Play movies", status, &reason);
+    let (status, reason) = found.covers;
+    add("find.covers", "Find missing film covers", status, reason);
     let home = if found.home { Available } else { NeedsSetup };
     let reason = "Open the TV app once by hand.";
     add("home.command", "Bring back the TV app", home, reason);
@@ -122,7 +128,10 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
             "Disc drives can't be found on this system yet.",
         ),
         Discs { drive: false, .. } => (Unavailable, "No disc drive is connected."),
-        Discs { player: false, .. } => (NeedsSetup, "Choose a player in player.json."),
+        Discs { player: false, .. } => (
+            NeedsSetup,
+            "Choose PowerDVD in Settings if you have it, or another player in player.json.",
+        ),
         _ => (Available, ""),
     };
     add("play.disc", "Play discs", status, reason);
@@ -218,6 +227,7 @@ mod tests {
                     discs: Discs::default(),
                     button: true,
                     reader: true,
+                    covers: (Status::Available, ""),
                 };
                 let report = describe(&found, |_| true);
                 assert_eq!(report.system, system);
@@ -244,6 +254,7 @@ mod tests {
             discs: Discs::default(),
             button: false,
             reader: false,
+            covers: (Status::NeedsSetup, "There is no key."),
         };
         let report = describe(&found, |_| false);
         assert_eq!(status(&report, "play.gog"), Status::Unavailable);

@@ -35,6 +35,7 @@ func _initialize() -> void:
 	await _start_from_the_event()
 	await _change_the_theme()
 	await _look_at_what_works()
+	await _choose_for_this_computer()
 	await _hide_a_title()
 	await _replace_the_history()
 	await _use_a_cartridge()
@@ -122,6 +123,23 @@ func _look_at_what_works() -> void:
 	await _choose_in_settings("What works on this computer")
 	await _sheet("What works on this computer")
 	await _picture("what-works")
+	_live.press("ok")
+	await _no_sheet()
+
+
+func _choose_for_this_computer() -> void:
+	var row: String = "Open films in this computer's own player"
+	await _choose_in_settings(row)
+	await _notice("Films open in this computer's own player from now on.")
+	await _open_settings()
+	_expect(not _live.sheet.rows.has(row), "what is chosen is not offered again")
+	_expect(_live.sheet.rows.has("Open films in the player from player.json"), "the way back is")
+	await _picture("settings-choices")
+	_live.press("back")
+	await _no_sheet()
+	await _choose_in_settings("About Media Center")
+	await _sheet("About Media Center")
+	await _picture("about")
 	_live.press("ok")
 	await _no_sheet()
 
