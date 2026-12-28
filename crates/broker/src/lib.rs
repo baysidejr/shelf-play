@@ -10,6 +10,11 @@ use tokio::sync::Mutex;
 
 /// Starts copies on this computer.
 pub trait Launcher: Send + Sync {
+    /// Whether it can start anything on this computer.
+    fn is_set_up(&self) -> bool {
+        true
+    }
+
     /// Checks that the copy is still there and starts it once. Never tries again by itself.
     /// Has to give up at some point, because nothing else can start until it answers.
     fn start(&self, copy: &Installed) -> impl Future<Output = Started> + Send;
@@ -36,6 +41,11 @@ impl<L: Launcher> Broker<L> {
     pub async fn new(library: Arc<Mutex<Library>>, launcher: L) -> Result<Self, LibraryError> {
         library.lock().await.settle_launches().await?;
         Ok(Self { library, launcher })
+    }
+
+    /// Whether games can be started on this computer.
+    pub fn is_set_up(&self) -> bool {
+        self.launcher.is_set_up()
     }
 
     /// Asking again with the same key gives the same receipt and starts nothing. Run this in a task

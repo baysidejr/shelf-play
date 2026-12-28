@@ -6,10 +6,10 @@ A living-room home screen for a household's games and films. The design is in
 [docs/design/Media-Center-Design.md](docs/design/Media-Center-Design.md), and its
 [delivery plan](docs/design/Media-Center-Design.md#delivery-plan) sets the order of work.
 
-Milestones M1 and M2 are built. A theme or a game's history can be made in Theme Studio or by an AI client,
-and exported as one file. The example themes work with a remote on every screen, using a made-up library.
+Milestones M1 and M2 are built, and M3 is built as far as sample data goes. A theme or a game's history can
+be made in Theme Studio or by an AI client, and exported as one file. The example themes work with a remote on every screen, using a made-up library.
 What is left for a person is to build Home by hand, let a real AI model design something, and measure on
-the media PC how fast focus responds. Nothing launches a real game yet.
+the media PC how fast focus responds. Nothing launches a real game yet, because that has to be tried there.
 
 ## See it on screen
 
@@ -43,7 +43,14 @@ folders with games in `.library/roots.json`, and it reads them at every start:
 ```
 
 It only reads these folders. It can't start the games yet. To install a theme or a history, put its file in
-`.library/inbox` and choose it in Settings.
+`.library/inbox` and choose it in Settings, which also lists what works on this computer.
+
+This brings the TV app to the front, or opens it again after it was closed. Let the remote's Home button run
+it. Use the full path of the folder, and open the TV app by hand once before.
+
+```sh
+target/release/media-core --data <folder> --home
+```
 
 ## Design a theme
 

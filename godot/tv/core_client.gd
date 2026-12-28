@@ -14,6 +14,9 @@ const UNREACHABLE: int = 0
 
 var data: String
 
+## Where the game that is being played was started from, or empty.
+var return_to: Dictionary = {}
+
 var _base: String = ""
 var _token: String = ""
 var _epoch: String = ""
@@ -109,6 +112,8 @@ func _start_reading() -> Dictionary:
 	if start["status"] == 200:
 		_epoch = start["body"]["epoch"]
 		_seq = start["body"]["seq"]
+		var body: Dictionary = start["body"]
+		return_to = body.get("returnTo", {})
 	return start
 
 

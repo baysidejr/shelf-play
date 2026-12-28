@@ -384,6 +384,8 @@ The example uses the [developer's catalog](https://revolution.co.uk/games_catalo
 
 Start the backend as an interactive per-user process after sign-in. Acquire a session lock. A second launch signals the first process to restore the window. Run migrations and load a cached minimal projection before scanning providers. The shell may show recovery UI during migration. Register a small OS-level Home activation path independent of the theme and TV process. Verify the actual green-button scan code on the target IR receiver. A login supervisor can restart a lost core. If a platform blocks global input, expose the same activation through an OS shortcut and report the limitation.
 
+The activation path is `media-core --data <directory> --home`. It starts the service when none runs. The service then leaves a `home.asked` event. An open TV app reads it within a moment and comes to the front. If nothing reads it within three seconds, the service starts the TV app the way `tv.json` in the data folder says, which the app writes each time it opens. Presses wait for each other, so two of them never open two apps. A game or player is never touched. A TV app that hangs has to be closed by hand. Whether Windows lets the app come in front of a full-screen game, and which key the green button sends, is checked on the media PC.
+
 At logical startup, choose a compatible theme from the active profile. Modes are fixed, random on startup, daily and weekly. Startup means one explicit new TV session, not a crash restart, unlocking or returning from a game. Daily rolls at the next launch after local midnight. Weekly uses the local ISO week. Keep the selected ID for the period. Remove the previous ID when at least two valid themes exist and avoid-repeat is enabled. Choose uniformly from the remainder. With one valid theme reuse it. With zero load recovery. A fixed family profile never inherits another profile's rotation. Preview and **Surprise me** are explicit, reversible actions. Never rotate in the middle of playback.
 
 Before changing theme, snapshot route, stable content IDs and focused semantic role. Stage and validate the new plan, preserve the old plan until its replacement accepts input, then release old textures. If memory is tight, use the trusted loading frame between plans. Resolve missing routes to Details, then Home. Never mutate the library, NFC bindings or play progress as part of a theme swap.
@@ -457,7 +459,7 @@ If a crash occurs after the rename, reconcile the reserved destination and compl
 | Input | Actual legacy IR receiver and controller | Test Wayland and X11 permissions, focus and controller layer | Test controller and global shortcut permissions |
 | Packaging | Versioned signed installer proposal | Package with clear device and mount permissions | Signed, notarized bundle proposal and Apple silicon test |
 
-This matrix is a qualification plan. Each operation reports `available`, `needs_setup`, `unavailable` or `unsupported` with a reason and optional safe next action. A working file player does not imply menu, disc, backup or resume support. No task may require a hidden Windows desktop on Linux or macOS.
+This matrix is a qualification plan. Each operation reports `available`, `needs_setup`, `unavailable` or `unsupported` with a reason and optional safe next action. A working file player does not imply menu, disc, backup or resume support. No task may require a hidden Windows desktop on Linux or macOS. Settings in the TV app shows this list under **What works on this computer**. It is a report. Browsing and reading never wait for it.
 
 ## API Contracts
 
@@ -472,7 +474,9 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | Request | Required input | Successful result |
 |---|---|---|
 | `POST /v1/session` | Secret and client contract version | Token, or `VERSION` when the TV app and service do not match. |
-| `GET /v1/bootstrap` | None | Active profile, current theme, capability map, library generation, session epoch and event cursor. |
+| `POST /v1/home` | Secret and client contract version, because it comes from outside the TV app | `shown` or `started`, or `NOT_SET_UP` when the TV app has never been opened here. |
+| `GET /v1/bootstrap` | None | Active profile, library generation, session epoch, event cursor, and the place that the game being played was started from. |
+| `GET /v1/capabilities` | None | The system, and the status of each thing the app can do with the reason when it does not work. |
 | `GET /v1/library` | Optional kind, provider, available, query, opaque cursor, limit 1–100 | Stable page of WorkCards, generation and next cursor or null. |
 | `GET /v1/works/{id}` | Work ID | Metadata, source summaries, current availability, artwork IDs and optional history summary. |
 | `GET /v1/works/{id}/history` | Work ID | Active revision with highlights, full text, position and last-read event. Null is a successful empty state. |

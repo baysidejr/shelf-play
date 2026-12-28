@@ -115,7 +115,7 @@ async fn somebody_uses_the_tv_app() {
     let started = Recorder::default();
     let service = tokio::spawn({
         let (data, started) = (data.clone(), started.clone());
-        async move { run(&data, started).await }
+        async move { run(&data, started, false).await }
     });
     while !endpoint_file(&data).exists() {
         assert!(!service.is_finished(), "the service stopped");
@@ -125,6 +125,7 @@ async fn somebody_uses_the_tv_app() {
     let godot = std::env::var("GODOT").expect("tools/check.sh sets GODOT");
     let mut command = Command::new(godot);
     command.arg("--path").arg(checkout().join("godot"));
+    command.env("MEDIA_CORE", env!("CARGO_BIN_EXE_media-core"));
     let pictures = std::env::var("TV_PICTURES");
     if pictures.is_err() {
         command.arg("--headless");
