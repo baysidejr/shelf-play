@@ -106,7 +106,11 @@ nothing else. It shows a cover only when exactly one film fits, so name the fold
 `Heat (1995)`. It asks again after a month when it found nothing. Take the key away to stop.
 
 GOG games start directly, and Steam games start through Steam. Films open in the program that this computer uses for
-them. If PowerDVD is installed, Settings offers it too, also for discs and for folders with a copy of a whole disc.
+them. If PowerDVD or [VLC](https://www.videolan.org) is installed, Settings offers it too, also for discs and for
+folders with a copy of a whole disc. VLC is free and closes by itself after a film, so Media Center comes back.
+
+If Windows has no player for a kind of film yet, it asks which one to use. That question can hide behind other windows.
+Double-click a film once, choose a player and then **Always**.
 
 To use another player for all of that, name it in `player.json`. Settings then offers that one as well:
 
@@ -124,7 +128,7 @@ program changes.
 
 ## Discs
 
-Disc plays, saves and ejects a DVD or Blu-ray. Playing needs PowerDVD, or a player in `player.json`. If that one opens a
+Disc plays, saves and ejects a DVD or Blu-ray. Playing needs PowerDVD, VLC, or a player in `player.json`. If that one opens a
 disc in another way than a file, add `discArguments`, where `{drive}` stands for the drive and `{film}` for its folder:
 
 ```json

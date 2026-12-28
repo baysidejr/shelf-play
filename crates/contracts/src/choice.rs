@@ -7,6 +7,7 @@ pub enum FilmPlayer {
     /// The program that this computer uses for each kind of file.
     System,
     PowerDvd,
+    Vlc,
     /// The program that the owner named in `player.json`.
     Own,
 }

@@ -90,8 +90,8 @@ tools/check.sh
 ```
 
 It downloads the pinned Godot editor into `.tools/` the first time. CI runs the same script on
-Windows and Linux for each pull request, and also on macOS after each merge. Add the `macos` label
-to a pull request to run macOS before merging. The `package` label builds the finished programs, installs them, and
+Linux for each pull request. The labels `windows` and `macos` add those systems. They use up GitHub's free minutes
+much faster, so run the script on a Windows PC instead if there is one. The `package` label builds the finished programs, installs them, and
 runs all checks on release builds with `tools/check.sh --release`.
 
 ## Change a contract

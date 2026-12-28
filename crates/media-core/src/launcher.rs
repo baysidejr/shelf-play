@@ -1,6 +1,7 @@
 //! Starts a copy on this computer: GOG games directly, Steam games through the Steam client, and films
 //! in the player that the owner chose, or in the one that this computer uses for them.
 
+use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -14,7 +15,7 @@ use local_games::{CannotPlay, Contents, Film, PlayTask, Seen, film, gog_task, sc
 use serde::Deserialize;
 
 use crate::cartridges::{Distrust, Drives, find};
-use crate::choices::{film_player, power_dvd};
+use crate::choices::{film_player, power_dvd, vlc};
 use crate::discs;
 use crate::roots::{Root, read_roots};
 
@@ -156,6 +157,8 @@ pub struct Player {
 
 const FILM: &str = "{film}";
 const DRIVE: &str = "{drive}";
+/// Stands for the address that VLC wants for a disc or its copy, and for a film just its file.
+const VLC_ADDRESS: &str = "{address}";
 
 fn just_the_film() -> Vec<String> {
     vec![FILM.into()]
@@ -172,9 +175,11 @@ impl Player {
     }
 
     fn program(&self, arguments: &[String], film: &Path, drive: &str) -> Program {
+        let film = &with_own_slashes(film);
         let arguments = arguments.iter().map(|argument| match argument.as_str() {
             // Not every path is text.
             FILM => film.into(),
+            VLC_ADDRESS => vlc_address(film),
             other => other
                 .replace(FILM, &film.to_string_lossy())
                 .replace(DRIVE, drive)
@@ -188,6 +193,34 @@ impl Player {
     }
 }
 
+/// The library writes `/` everywhere. VLC on Windows shows an empty window for a file with one in its path.
+fn with_own_slashes(path: &Path) -> PathBuf {
+    if cfg!(windows) {
+        path.components().collect()
+    } else {
+        path.into()
+    }
+}
+
+/// See <https://wiki.videolan.org/Media_resource_locator/>.
+fn vlc_address(film: &Path) -> OsString {
+    let kind = if film.join("VIDEO_TS").is_dir() {
+        "dvd"
+    } else if film.join("BDMV").is_dir() {
+        "bluray"
+    } else {
+        return film.into();
+    };
+    if cfg!(windows) {
+        let film = film.to_string_lossy().replace('\\', "/");
+        return format!("{kind}:///{film}").into();
+    }
+    // The path starts with the third slash.
+    let mut address = OsString::from(format!("{kind}://"));
+    address.push(film);
+    address
+}
+
 /// `None` when a file opens in the program that this computer uses for its kind.
 pub fn player(data: &Path) -> std::io::Result<Option<Player>> {
     let player = match film_player(data)? {
@@ -196,6 +229,14 @@ pub fn player(data: &Path) -> std::io::Result<Option<Player>> {
         FilmPlayer::PowerDvd => Player {
             program: power_dvd().ok_or(ErrorKind::NotFound)?,
             arguments: just_the_film(),
+            disc_arguments: None,
+        },
+        // It closes when the film is over, so that the TV app comes back.
+        FilmPlayer::Vlc => Player {
+            program: vlc().ok_or(ErrorKind::NotFound)?,
+            arguments: ["--fullscreen", "--play-and-exit", VLC_ADDRESS]
+                .map(Into::into)
+                .into(),
             disc_arguments: None,
         },
         FilmPlayer::Own => serde_json::from_slice(&std::fs::read(data.join("player.json"))?)?,
@@ -361,10 +402,44 @@ mod tests {
             };
             list
         };
-        assert_eq!(list(serde_json::json!({"program": "player"})), ["E:/"]);
+        let drive = if cfg!(windows) { "E:\\" } else { "E:/" };
+        assert_eq!(list(serde_json::json!({"program": "player"})), [drive]);
         let own = serde_json::json!({"program": "player", "arguments": ["{film}"],
             "discArguments": ["dvd:///{drive}/", "{film}"]});
-        assert_eq!(list(own), ["dvd:///E:/", "E:/"]);
+        assert_eq!(list(own), ["dvd:///E:/", drive]);
+    }
+
+    #[test]
+    fn vlc_gets_an_address_for_a_disc_and_a_path_for_a_file() {
+        let name = format!("shelf-play-vlc-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        fs::create_dir_all(folder.join("dvd/VIDEO_TS")).unwrap();
+        fs::create_dir_all(folder.join("bluray/BDMV")).unwrap();
+        for kind in ["dvd", "bluray"] {
+            let film = folder.join(kind);
+            let start = if cfg!(windows) { "///" } else { "//" };
+            let path = film.display().to_string().replace('\\', "/");
+            let expected = format!("{kind}:{start}{path}");
+            assert_eq!(vlc_address(&film), OsString::from(expected));
+        }
+        let file = folder.join("film.mkv");
+        assert_eq!(vlc_address(&file), file.as_os_str());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_player_gets_no_mixed_slashes() {
+        let vlc = Player {
+            program: "vlc.exe".into(),
+            arguments: vec![VLC_ADDRESS.into(), FILM.into()],
+            disc_arguments: None,
+        };
+        let film = Path::new("C:/Films").join("Harbor (2001)/Harbor.mp4");
+        let Arguments::List(list) = vlc.film(&film).arguments else {
+            panic!("a list was given");
+        };
+        assert_eq!(list, [r"C:\Films\Harbor (2001)\Harbor.mp4"; 2]);
     }
 
     #[test]

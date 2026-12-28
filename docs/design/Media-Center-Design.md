@@ -1019,7 +1019,7 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | Ticket | Depends on | Deliverable |
 |---|---|---|
 | MC-36 | MC-32 | Let Settings open the TV app at sign-in. Off after a new installation, and kept by an upgrade. |
-| MC-37 | MC-25 | Offer PowerDVD in Settings where it is installed, and `player.json` where it exists. The computer's own player is the default. |
+| MC-37 | MC-25 | Offer PowerDVD and VLC in Settings where they are installed, and `player.json` where it exists. The computer's own player is the default. |
 | MC-38 | MC-26 | Look up covers at The Movie Database for films without one, with the owner's own key. Apply only one exact match (EC-8), keep the key out of logs and addresses in errors, and fetch a cover again before six months are over. |
 | MC-39 | MC-31 | Put the licenses of Godot, Rust and every library into the package. |
 | MC-40 | MC-29 | Save a whole disc without its copy protection. MakeMKV does that step, so Media Center holds no code or keys for it (OS-4). |
