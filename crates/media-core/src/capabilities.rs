@@ -8,7 +8,26 @@ use local_games::Contents;
 
 use crate::home;
 use crate::launcher::player;
+use crate::makemkv::makemkv;
 use crate::roots::{Root, read_roots};
+
+/// What there is for discs.
+#[derive(Clone, Copy, Default)]
+pub struct Discs {
+    pub drive: bool,
+    pub player: bool,
+    pub makemkv: bool,
+}
+
+/// What the running service knows.
+#[derive(Clone, Copy)]
+pub struct Now {
+    /// Whether it hears the remote's Home button.
+    pub button: bool,
+    pub drive: bool,
+    /// Whether the program for the tag reader answers.
+    pub reader: bool,
+}
 
 /// What was found on this computer.
 struct Found<'a> {
@@ -17,23 +36,31 @@ struct Found<'a> {
     /// False when the owner chose a player that is not there.
     player: bool,
     home: bool,
+    discs: Discs,
     /// Whether this service hears the remote's Home button.
     button: bool,
+    reader: bool,
 }
 
-pub fn report(data: &Path, button: bool) -> CapabilityReport {
+pub fn report(data: &Path, now: Now) -> CapabilityReport {
     let found = Found {
         system: std::env::consts::OS,
         roots: read_roots(data).map_err(|error| error.to_string()),
         player: player(data).is_ok(),
         home: home::is_set_up(data),
-        button,
+        discs: Discs {
+            drive: now.drive,
+            player: matches!(player(data), Ok(Some(_))),
+            makemkv: matches!(makemkv(data), Ok(Some(_))),
+        },
+        button: now.button,
+        reader: now.reader,
     };
     describe(&found, |root| root.path.is_dir())
 }
 
 fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport {
-    use Status::{Available, NeedsSetup, Unsupported};
+    use Status::{Available, NeedsSetup, Unavailable, Unsupported};
     let mut capabilities = Vec::new();
     let mut add = |id: &str, label: &str, status: Status, reason: &str| {
         capabilities.push(Capability {
@@ -89,12 +116,35 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
         _ => Unsupported,
     };
     add("cartridge.read", "Read cartridges", cartridges, reason);
-    for (id, label) in [
-        ("play.disc", "Play discs"),
-        ("backup.disc", "Back up discs"),
-    ] {
-        add(id, label, Unsupported, "This version can't do that yet.");
-    }
+    let (status, reason) = match found.discs {
+        _ if found.system == "macos" => (
+            Unsupported,
+            "Disc drives can't be found on this system yet.",
+        ),
+        Discs { drive: false, .. } => (Unavailable, "No disc drive is connected."),
+        Discs { player: false, .. } => (NeedsSetup, "Choose a player in player.json."),
+        _ => (Available, ""),
+    };
+    add("play.disc", "Play discs", status, reason);
+    let (status, reason) = match found.discs {
+        _ if found.system == "macos" => (
+            Unsupported,
+            "Disc drives can't be found on this system yet.",
+        ),
+        Discs { makemkv: false, .. } => (NeedsSetup, "Install MakeMKV."),
+        Discs { drive: false, .. } => (Unavailable, "No disc drive is connected."),
+        _ if folders(found, &Contents::Movies, "movie", &is_there).0 != Available => (
+            NeedsSetup,
+            "Discs are saved in a movie folder from roots.json.",
+        ),
+        _ => (Available, ""),
+    };
+    add("backup.disc", "Save discs", status, reason);
+    let (status, reason) = match found.reader {
+        true => (Available, ""),
+        false => (NeedsSetup, "Zaparoo is not running on this computer."),
+    };
+    add("start.tag", "Start titles with tags", status, reason);
     CapabilityReport {
         system: found.system.into(),
         capabilities,
@@ -165,7 +215,9 @@ mod tests {
                     roots: Ok(vec![root(other, kept)]),
                     player: true,
                     home: true,
+                    discs: Discs::default(),
                     button: true,
+                    reader: true,
                 };
                 let report = describe(&found, |_| true);
                 assert_eq!(report.system, system);
@@ -189,7 +241,9 @@ mod tests {
             roots: Ok(vec![root("games", Contents::Gog)]),
             player: false,
             home: false,
+            discs: Discs::default(),
             button: false,
+            reader: false,
         };
         let report = describe(&found, |_| false);
         assert_eq!(status(&report, "play.gog"), Status::Unavailable);

@@ -12,7 +12,7 @@ const BUILT_IN: String = "themes/stadia.theme.json"
 ## Long enough to read what is starting.
 const NOTICE_SECONDS: float = 1.5
 const DESTINATIONS: Dictionary[String, String] = {
-	"open_disc": "Discs", "open_artifact": "Opening pictures",
+	"open_artifact": "Opening pictures",
 	"shuffle": "Shuffle", "show_sources": "Opening sources",
 }
 
@@ -23,6 +23,8 @@ var client: CoreClient = CoreClient.new()
 var library: LiveLibrary = LiveLibrary.new(client)
 var sheet: Sheet
 var cartridges: CartridgeSheets = CartridgeSheets.new(self)
+var discs: DiscSheets = DiscSheets.new(self)
+var tags: TagSheets = TagSheets.new(self)
 
 var _view: MediaThemeView
 ## The launch that this app made way for.
@@ -64,11 +66,14 @@ func open(data: String) -> void:
 	if _view.navigator == null:
 		return
 	cartridges.remember()
+	discs.remember()
+	await discs.follow_jobs()
 	library.updated.connect(_show_library)
 	client.changed.connect(_on_changed)
 	_view.moved.connect(_on_moved)
 	_view.requested.connect(_on_requested)
 	_on_moved()
+	await tags.follow(true)
 
 
 ## Remote keys go to the sheet while there is one.
@@ -140,13 +145,20 @@ func _on_changed(topics: Array[String]) -> void:
 		_come_to_front()
 	elif topics.has("launch.changed"):
 		_follow_game()
+	if topics.has("tag.used"):
+		await tags.follow()
+	if topics.is_empty() or topics.has("job.changed"):
+		await discs.follow_jobs()
 	if topics.is_empty() or topics.any(func(topic: String) -> bool: return topic in RELOADS):
 		await library.reload()
 		await cartridges.follow()
+		await discs.follow()
 
 
-## Windows keeps a new window behind the one in front, unless that one leaves.
-func _make_way() -> void:
+## Leaves the screen to a launch, and comes back when it is over. Windows keeps a new window behind the
+## one in front, unless that one leaves.
+func make_way_for(launch_id: String) -> void:
+	_playing = launch_id
 	await get_tree().create_timer(NOTICE_SECONDS).timeout
 	if not _playing.is_empty() and OS.get_name() == "Windows":
 		get_window().mode = Window.MODE_MINIMIZED
@@ -223,6 +235,8 @@ func _on_requested(request: Dictionary) -> void:
 		"add_sources":
 			await ask("Add your games", "List your Steam and GOG folders in this file. They show up "
 				+ "here within ten minutes.\n\n" + client.data.path_join("roots.json"), ["Close"])
+		"open_disc":
+			await discs.show()
 		"open_cartridges":
 			await cartridges.show()
 		"open_settings", "menu":
@@ -235,13 +249,27 @@ func _on_requested(request: Dictionary) -> void:
 
 
 ## Shows a sheet and returns the index of the chosen row, or -1 after Back.
-func ask(title: String, text: String, rows: Array[String]) -> int:
+func ask(title: String, text: String, rows: Array[String], shown: Callable = Callable()) -> int:
 	sheet = Sheet.new(title, text, rows)
+	if shown.is_valid():
+		shown.call(sheet)
 	_view.get_parent().add_child(sheet)
 	var choice: int = await sheet.closed
 	sheet = null
 	_view.take_focus()
 	return choice
+
+
+## Answers the open sheet with Back, for something that somebody did just now.
+func leave_sheet() -> void:
+	if sheet != null:
+		sheet.press("back")
+
+
+## The service's own explanation of why something did not work.
+func say_why(reply: Dictionary) -> void:
+	var answer: Dictionary = reply["body"] if reply["body"] is Dictionary else {}
+	noticed.emit(str(answer.get("message", "That did not work. Try again.")))
 
 
 ## Whether another program is in front.
@@ -278,8 +306,7 @@ func launch(body: Dictionary) -> void:
 				noticed.emit("%s may have started. Look for its window." % title)
 			_:
 				noticed.emit("Starting %s" % title)
-				_playing = answer["id"]
-				await _make_way()
+				await make_way_for(answer["id"])
 		return
 	match answer.get("code", ""):
 		"SOURCE_CHOICE":
@@ -368,6 +395,10 @@ func _settings() -> void:
 	if not selected.is_empty():
 		rows.append("Hide %s" % library.view.title_of(selected))
 		acts.append(_hide.bind(selected, true))
+		var about_tags: Dictionary[String, Callable] = await tags.rows(selected)
+		for row: String in about_tags:
+			rows.append(row)
+			acts.append(about_tags[row])
 	rows.append("Show hidden titles")
 	acts.append(_choose_hidden)
 	rows.append("What works on this computer")
@@ -464,6 +495,8 @@ static func _why_not(title: String, code: String) -> String:
 			return "%s does not say how it starts. Start it from its store." % title
 		"NO_PLAYER":
 			return "No player opens %s. Choose one in player.json." % title
+		"NO_DISC":
+			return "Put in the disc with %s first." % title
 		"NO_STEAM":
 			return "Steam could not be opened."
 		"WRONG_SYSTEM":

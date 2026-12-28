@@ -7,23 +7,31 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use backups::Backups;
 use broker::{Broker, Launcher};
 use cartridges::Cartridges;
+use discs::Discs;
 use home::Home;
 use library::{Library, LibraryError};
 use local_games::Clients;
-use loopback::Endpoint;
+use loopback::{Endpoint, Sessions};
+use server::Service;
+use tags::Tags;
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 
 mod appearance;
+mod backups;
 mod capabilities;
 mod cartridges;
+mod discs;
 mod home;
 mod launcher;
+mod makemkv;
 mod pictures;
 mod roots;
 mod server;
+mod tags;
 
 pub use cartridges::Drives;
 pub use home::{ask_home, put_in_front};
@@ -65,22 +73,31 @@ pub async fn run(
     }
     let library = Arc::new(Mutex::new(Library::open(data).await?));
     library.lock().await.first_profile().await?;
-    let broker = Broker::new(library.clone(), launcher).await?;
+    let broker = Arc::new(Broker::new(library.clone(), launcher).await?);
+    let tags = Arc::new(Tags::open(data)?);
     let themes = appearance::Themes::open(data)?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     let endpoint = Endpoint::new(listener.local_addr()?)?;
     endpoint.publish(&endpoint_file(data))?;
     let home = Arc::new(Home::new(data));
-    let cartridges = Arc::new(Cartridges::new(options.drives));
-    let router = server::router(
-        library.clone(),
-        broker,
+    let cartridges = Arc::new(Cartridges::new(options.drives.clone()));
+    let discs = Arc::new(Discs::new(options.drives));
+    let backups = Arc::new(Backups::new(data, library.clone(), discs.clone()));
+    // Before the first look for films, which would find a copy that was just put in its place.
+    backups.recover().await?;
+    let router = server::router(Service {
+        library: library.clone(),
+        broker: broker.clone(),
+        tags: tags.clone(),
         themes,
-        home.clone(),
-        cartridges.clone(),
+        home: home.clone(),
+        cartridges: cartridges.clone(),
+        discs: discs.clone(),
+        backups,
         endpoint,
-        data,
-    );
+        data: data.into(),
+        sessions: Sessions::default(),
+    });
     let show = async {
         if options.show_tv
             && let Err(error) = home.bring_up(&library).await
@@ -96,6 +113,8 @@ pub async fn run(
         result = axum::serve(listener, router) => result?,
         result = keep_up(data, &library) => result?,
         result = cartridges.watch(&library) => result?,
+        result = discs.watch(&library) => result?,
+        () = tags.watch(&library, &broker, &home) => {}
         () = show => {}
     }
     Ok(Some(()))

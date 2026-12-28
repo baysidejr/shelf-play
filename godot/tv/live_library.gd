@@ -13,7 +13,7 @@ var view: MediaLibraryView
 ## What a new theme starts with. It shares its parts with `view`.
 var projection: Dictionary
 ## The drives that are cartridges or could become one, and what the disc drive holds.
-var devices: Dictionary = {"disc": "empty", "cartridge": "empty", "drives": []}
+var devices: Dictionary = {"disc": "empty", "cartridge": "empty", "drives": [], "discDrives": []}
 
 var _client: CoreClient
 ## Titles whose details were read, or are being read, since the shelves were.

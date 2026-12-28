@@ -115,6 +115,23 @@ impl Library {
     }
 }
 
+impl Library {
+    /// Before the first look at the disc drives, no disc is known to be there.
+    pub async fn no_discs(&mut self) -> Result<()> {
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
+        let gone = sqlx::query(
+            "UPDATE installations SET available = 0 WHERE available = 1
+             AND source_id IN (SELECT id FROM sources WHERE provider = 'disc')",
+        )
+        .execute(&mut *tx)
+        .await?;
+        if gone.rows_affected() > 0 {
+            bump(&mut tx).await?;
+        }
+        Ok(tx.commit().await?)
+    }
+}
+
 async fn is_newest(db: &mut SqliteConnection, scan: &Scan) -> Result<bool> {
     let newest: Option<i64> = sqlx::query_scalar("SELECT scan FROM scan_roots WHERE root_ref = ?")
         .bind(&scan.root)
@@ -134,7 +151,11 @@ async fn next_scan(db: &mut SqliteConnection, root: &str) -> Result<i64> {
 }
 
 /// Returns the installation, and whether anything about it is new.
-async fn record(db: &mut SqliteConnection, root: &str, item: &Found) -> Result<(String, bool)> {
+pub(crate) async fn record(
+    db: &mut SqliteConnection,
+    root: &str,
+    item: &Found,
+) -> Result<(String, bool)> {
     let known: Option<String> =
         sqlx::query_scalar("SELECT id FROM sources WHERE provider = ? AND external_id = ?")
             .bind(item.provider.as_str())

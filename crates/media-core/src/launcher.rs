@@ -13,6 +13,7 @@ use local_games::{CannotPlay, Contents, Film, PlayTask, Seen, film, gog_task, sc
 use serde::Deserialize;
 
 use crate::cartridges::{Distrust, Drives, find};
+use crate::discs;
 use crate::roots::{Root, read_roots};
 
 /// A program that ends sooner may have opened the real game, or crashed.
@@ -38,6 +39,7 @@ impl Launcher for ThisComputer {
         // A sleeping drive can take seconds.
         tokio::task::spawn_blocking(move || match &copy.cartridge {
             Some(approved) => cartridge(&drives, approved),
+            None if copy.provider == Provider::Disc => disc(&data, &drives, &copy),
             None => start(&data, &copy),
         })
         .await
@@ -119,11 +121,21 @@ fn movie(data: &Path, root: &Root, copy: &Installed) -> Started {
         return Started::No("COPY_MISSING");
     };
     match player(data) {
-        Ok(Some(player)) => run(&player.program(&file)),
+        Ok(Some(player)) => run(&player.film(&file)),
         Ok(None) if kind == Film::File => match desktop::open_file(&file) {
             Ok(()) => Started::HandedOff,
             Err(_) => Started::No("NO_PLAYER"),
         },
+        Ok(None) | Err(_) => Started::No("NO_PLAYER"),
+    }
+}
+
+fn disc(data: &Path, drives: &Drives, copy: &Installed) -> Started {
+    let Some(film) = discs::find(drives, &copy.external_id) else {
+        return Started::No("NO_DISC");
+    };
+    match player(data) {
+        Ok(Some(player)) => run(&player.disc(&film.path, &film.device)),
         Ok(None) | Err(_) => Started::No("NO_PLAYER"),
     }
 }
@@ -136,23 +148,36 @@ pub struct Player {
     /// `{film}` stands for the file, or for the folder with a copy of a disc.
     #[serde(default = "just_the_film")]
     arguments: Vec<String>,
+    /// For a disc in a drive, when that needs others. `{drive}` stands for the drive.
+    disc_arguments: Option<Vec<String>>,
 }
 
 const FILM: &str = "{film}";
+const DRIVE: &str = "{drive}";
 
 fn just_the_film() -> Vec<String> {
     vec![FILM.into()]
 }
 
 impl Player {
-    fn program(&self, film: &Path) -> Program {
-        let arguments = self
-            .arguments
-            .iter()
-            .map(|argument| match argument.as_str() {
-                FILM => film.into(),
-                other => other.into(),
-            });
+    fn film(&self, film: &Path) -> Program {
+        self.program(&self.arguments, film, "")
+    }
+
+    fn disc(&self, folder: &Path, drive: &str) -> Program {
+        let arguments = self.disc_arguments.as_ref().unwrap_or(&self.arguments);
+        self.program(arguments, folder, drive)
+    }
+
+    fn program(&self, arguments: &[String], film: &Path, drive: &str) -> Program {
+        let arguments = arguments.iter().map(|argument| match argument.as_str() {
+            // Not every path is text.
+            FILM => film.into(),
+            other => other
+                .replace(FILM, &film.to_string_lossy())
+                .replace(DRIVE, drive)
+                .into(),
+        });
         Program {
             folder: self.program.parent().unwrap_or(Path::new("")).into(),
             path: self.program.clone(),
@@ -306,6 +331,21 @@ mod tests {
             movie(&data, &root, &copy),
             Started::No("COPY_MISSING")
         ));
+    }
+
+    #[test]
+    fn a_disc_can_need_other_arguments() {
+        let list = |chosen: serde_json::Value| {
+            let player: Player = serde_json::from_value(chosen).unwrap();
+            let Arguments::List(list) = player.disc(Path::new("E:/"), "E:").arguments else {
+                panic!("a list was given");
+            };
+            list
+        };
+        assert_eq!(list(serde_json::json!({"program": "player"})), ["E:/"]);
+        let own = serde_json::json!({"program": "player", "arguments": ["{film}"],
+            "discArguments": ["dvd:///{drive}/", "{film}"]});
+        assert_eq!(list(own), ["dvd:///E:/", "E:/"]);
     }
 
     #[test]

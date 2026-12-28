@@ -15,7 +15,7 @@ mod play;
 mod vdf;
 
 pub use cartridge::{Manifest, OnCartridge, Payload, cartridge_task, games_on};
-pub use movies::{Film, film, is_disc};
+pub use movies::{Film, film, film_in, is_disc};
 pub use pictures::Clients;
 pub use play::{CannotPlay, PlayTask, gog_task};
 

@@ -422,10 +422,10 @@ async fn settings(db: &mut SqliteConnection, profile: &Id) -> Result<Settings> {
 }
 
 /// The name that the JSON form of a value has.
-fn name(value: impl Serialize) -> Result<String> {
+pub(crate) fn name(value: impl Serialize) -> Result<String> {
     Ok(serde_json::from_value(serde_json::to_value(value)?)?)
 }
 
-fn stored<T: DeserializeOwned>(name: String) -> Result<T> {
+pub(crate) fn stored<T: DeserializeOwned>(name: String) -> Result<T> {
     Ok(serde_json::from_value(Value::String(name))?)
 }

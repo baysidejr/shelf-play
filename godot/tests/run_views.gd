@@ -20,6 +20,7 @@ func _initialize() -> void:
 			await _walk(theme, library)
 	await _check_paging()
 	_check_place()
+	_check_remote()
 	_check_late_pictures()
 	await _check_unreadable_pictures()
 	await _check_packages()
@@ -79,6 +80,22 @@ func _check_paging() -> void:
 
 
 ## AC-23: a history opens where the viewer left off, and says so when that event is gone.
+func _check_remote() -> void:
+	var key: InputEventKey = InputEventKey.new()
+	key.keycode = KEY_DOWN
+	key.pressed = true
+	var button: InputEventJoypadButton = InputEventJoypadButton.new()
+	button.button_index = JOY_BUTTON_DPAD_DOWN
+	button.pressed = true
+	var heard: Array[String] = []
+	for press: Array in [[key, 1000], [button, 1020], [key, 1040], [button, 1200], [key, 1300]]:
+		var event: InputEvent = press[0]
+		var now: int = press[1]
+		heard.append(MediaRemoteInput.read(event, now))
+	_expect(heard == (["down", "", "down", "down", "down"] as Array[String]),
+		"one press counts once: %s" % [heard])
+
+
 func _check_place() -> void:
 	for replaced: bool in [false, true]:
 		var projection: Dictionary = _read("fixtures/projections/mixed.json")

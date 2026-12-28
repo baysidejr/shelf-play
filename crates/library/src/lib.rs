@@ -21,15 +21,18 @@ mod appearance;
 mod browse;
 mod cartridges;
 mod events;
+mod jobs;
 mod launch;
 mod matches;
 mod pictures;
 mod scan;
+mod tags;
 mod upgrade;
 
 pub use browse::{Cursor, Filter, Page};
 pub use cartridges::{Approved, Cartridge, Planned};
 pub use events::Picture;
+pub use jobs::Job;
 pub use launch::{Installed, Origin, Refusal, Reserved, Settings};
 pub use matches::{Moved, Preference};
 pub use pictures::Shown;

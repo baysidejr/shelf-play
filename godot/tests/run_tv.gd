@@ -11,6 +11,7 @@ var _pictures: String = ""
 var _live: LiveHost
 var _view: MediaThemeView
 var _notices: Array[String] = []
+var _taps: int = 0
 
 
 func _initialize() -> void:
@@ -37,6 +38,8 @@ func _initialize() -> void:
 	await _hide_a_title()
 	await _replace_the_history()
 	await _use_a_cartridge()
+	await _play_a_disc()
+	await _use_a_tag()
 	await _leave_and_stay()
 	await _come_home()
 	await _live.client.close()
@@ -183,6 +186,93 @@ func _use_a_cartridge() -> void:
 	await _picture("cartridge")
 	_live.press("ok")
 	await _notice("Starting Orbit")
+
+
+## AC-5: Disc says what is missing, and Movies is a place of its own.
+func _play_a_disc() -> void:
+	_live._on_requested({"action": "open_disc"})
+	await _sheet("Disc")
+	_expect(_live.sheet.rows == (["Close"] as Array[String]), "an empty drive can do nothing")
+	_live.press("ok")
+	await _no_sheet()
+	_plug_in("taken-out", "inserted")
+	await _sheet("Harbor Lights")
+	await _picture("disc")
+	_live.press("ok")
+	await _notice("Starting Harbor Lights")
+	_expect(_live.library.view.text("device.disc", "", "") == "Ready", "the theme shows the disc")
+	var movies: Array = _live.library.view.items("library.movies", "", "")
+	_expect(movies.size() == 1 and movies[0]["title"] == "Harbor Lights", "the film is a title now")
+	await _save_the_disc()
+
+
+func _save_the_disc() -> void:
+	_live._on_requested({"action": "open_disc"})
+	await _sheet("Disc")
+	await _picture("disc-choices")
+	_expect(_live.sheet.rows[1] == "Save Harbor Lights on this computer", _live.sheet.rows[1])
+	_live.press("down")
+	_live.press("ok")
+	await _sheet("What do you want to save?")
+	_live.press("ok")
+	await _sheet("Save Harbor Lights?")
+	await _picture("save-a-disc")
+	_live.press("down")
+	_live.press("ok")
+	await _notice("Saving Harbor Lights. Disc shows how far it is.")
+	await _until("the copy is under way", func() -> bool:
+		return _live.discs._jobs.any(func(job: Dictionary) -> bool: return job["percent"] == 34.0))
+	_live._on_requested({"action": "open_disc"})
+	await _sheet("Disc")
+	_expect(_live.sheet.rows == (["Saving Harbor Lights: 34%", "Close"] as Array[String]),
+		"the drive is busy: %s" % [_live.sheet.rows])
+	await _picture("saving")
+	_live.press("back")
+	await _notice("Harbor Lights is saved. You find it under Movies.")
+	await _until("the saved film is a title too", func() -> bool:
+		return _live.library.view.items("library.movies", "", "").size() == 2)
+
+
+## AC-1, EC-4: the reader's program is a stand-in that says what these files hold.
+func _use_a_tag() -> void:
+	var title: String = "Beneath a Steel Sky"
+	_live.library.look_at("steel-sky")
+	await _choose_in_settings("Pair a tag with %s" % title)
+	await _sheet("Hold a tag to the reader")
+	await _picture("pair-a-tag")
+	_tap("added")
+	await _notice("That tag starts %s now." % title)
+	await _no_sheet()
+	_tap("removed")
+	_tap("added")
+	# Harbor Lights still plays, as far as anybody knows.
+	await _notice("Welcome back")
+	await _sheet("Start %s instead?" % title)
+	await _picture("another-tag")
+	_live.press("ok")
+	await _no_sheet()
+	_tap("removed")
+	_tap("added")
+	await _notice("Welcome back")
+	await _sheet("Start %s instead?" % title)
+	_live.press("down")
+	_live.press("ok")
+	await _notice("Starting %s" % title)
+	await _choose_in_settings("Forget the tags of %s" % title)
+	await _notice("Its tags start nothing any more.")
+	_tap("removed")
+	_tap("added")
+	await _notice("No title belongs to that tag yet. Settings pairs it with one.")
+
+
+func _tap(what: String) -> void:
+	_taps += 1
+	var path: String = _live.client.data.path_join("taps")
+	DirAccess.make_dir_recursive_absolute(path)
+	var file: FileAccess = FileAccess.open(path.path_join("draft"), FileAccess.WRITE)
+	file.store_string("tokens." + what)
+	file.close()
+	DirAccess.rename_absolute(path.path_join("draft"), path.path_join("%d.tap" % _taps))
 
 
 func _plug_in(from: String, to: String) -> void:

@@ -82,6 +82,22 @@ fn name(label: &str, path: &Path) -> String {
     folder.to_string_lossy().into_owned()
 }
 
+/// How much fits on the drive that a folder is on. `None` when the system does not say.
+pub fn free_space(folder: &Path) -> Option<u64> {
+    let folder = folder.canonicalize().ok()?;
+    let real = DiskRefreshKind::nothing().with_storage();
+    let disks = Disks::new_with_refreshed_list_specifics(real).ok()?;
+    disks
+        .iter()
+        .filter_map(|disk| {
+            let mount = disk.mount_point().canonicalize().ok()?;
+            Some((mount, disk.available_space()))
+        })
+        .filter(|(mount, _)| folder.starts_with(mount))
+        .max_by_key(|(mount, _)| mount.components().count())
+        .map(|(_, free)| free)
+}
+
 /// Asks the system to let go of a drive, or to open the tray of a disc drive. The system refuses while a
 /// program uses it, and on Windows it says so only by leaving the drive where it is.
 pub fn eject(path: &Path) -> io::Result<()> {

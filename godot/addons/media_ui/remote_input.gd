@@ -32,6 +32,28 @@ const BUTTONS: Dictionary[JoyButton, String] = {
 }
 
 
+## Some receivers report one press twice, as a key and as a controller button.
+const SAME_PRESS_MS: int = 80
+
+static var _last: String = ""
+static var _last_was_key: bool = false
+static var _last_at: int = 0
+
+
+## Like `name_of`, without the second report of a press.
+static func read(event: InputEvent, now: int = Time.get_ticks_msec()) -> String:
+	var input: String = name_of(event)
+	if input.is_empty():
+		return ""
+	var is_key: bool = event is InputEventKey
+	if input == _last and is_key != _last_was_key and now - _last_at < SAME_PRESS_MS:
+		return ""
+	_last = input
+	_last_was_key = is_key
+	_last_at = now
+	return input
+
+
 ## Returns an empty string for anything a theme does not use. Only directions repeat when held.
 static func name_of(event: InputEvent) -> String:
 	if event is InputEventKey:

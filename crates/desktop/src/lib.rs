@@ -6,9 +6,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
+mod discs;
 mod drives;
 
-pub use drives::{Volume, eject, volumes};
+pub use discs::{Disc, DiscDrive, DiscWatch};
+pub use drives::{Volume, eject, free_space, volumes};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Program {

@@ -42,22 +42,6 @@ const CARTRIDGE: &str = "SELECT c.id, s.work_id, s.id, c.device_ref, c.manifest_
     JOIN sources s ON s.id = p.source_id WHERE c.revoked_ms IS NULL";
 
 impl Library {
-    /// The title that a store sells under this ID, if the library has it.
-    pub async fn work_in_store(
-        &mut self,
-        provider: Provider,
-        external: &str,
-    ) -> Result<Option<Id>> {
-        let found: Option<String> = sqlx::query_scalar(
-            "SELECT work_id FROM sources WHERE provider = ? AND external_id = ?",
-        )
-        .bind(provider.as_str())
-        .bind(external)
-        .fetch_optional(&mut self.db)
-        .await?;
-        found.map(stored_id).transpose()
-    }
-
     /// The only game with this title. Whether it is the same one is for the owner to say.
     pub async fn game_called(&mut self, title: &str) -> Result<Option<(Id, String)>> {
         let rows =

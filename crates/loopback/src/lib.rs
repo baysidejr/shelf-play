@@ -35,19 +35,7 @@ impl Endpoint {
 
     /// Replaces the file in one step, so that a client never reads half of it.
     pub fn publish(&self, file: &Path) -> std::io::Result<()> {
-        let draft = file.with_extension("tmp");
-        match std::fs::remove_file(&draft) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-            _ => {}
-        }
-        let mut options = std::fs::File::options();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        options
-            .open(&draft)?
-            .write_all(&serde_json::to_vec(self)?)?;
-        std::fs::rename(draft, file)
+        write_private(file, &serde_json::to_vec(self)?)
     }
 
     /// A page can reach a loopback port, but it always sends an origin or, after DNS rebinding,
@@ -112,7 +100,22 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
     value.strip_prefix("Bearer ")
 }
 
-fn random_token() -> std::io::Result<String> {
+/// Replaces a file in one step. Only this user can read it.
+pub fn write_private(file: &Path, content: &[u8]) -> std::io::Result<()> {
+    let draft = file.with_extension("tmp");
+    match std::fs::remove_file(&draft) {
+        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let mut options = std::fs::File::options();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(&draft)?.write_all(content)?;
+    std::fs::rename(draft, file)
+}
+
+pub fn random_token() -> std::io::Result<String> {
     let mut bytes = [0; 32];
     getrandom::fill(&mut bytes).map_err(std::io::Error::other)?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())

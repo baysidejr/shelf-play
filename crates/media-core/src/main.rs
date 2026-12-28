@@ -46,13 +46,14 @@ async fn main() -> ExitCode {
 
 /// Two Home presses can both find no service. One of them becomes it, and the other then asks it.
 async fn serve(data: &Path, home: bool) -> Result<Option<()>, Failure> {
+    let drives = Drives::default();
     let options = Options {
-        drives: Drives::default(),
+        drives: drives.clone(),
         show_tv: home,
         home_button: true,
     };
     if !home {
-        return run(data, ThisComputer::new(data, Drives::default()), options).await;
+        return run(data, ThisComputer::new(data, drives.clone()), options).await;
     }
     for _ in 0..TRIES {
         if ask_home(data).await?.is_some() {
@@ -61,7 +62,7 @@ async fn serve(data: &Path, home: bool) -> Result<Option<()>, Failure> {
         }
         if let Some(done) = run(
             data,
-            ThisComputer::new(data, Drives::default()),
+            ThisComputer::new(data, drives.clone()),
             options.clone(),
         )
         .await?
