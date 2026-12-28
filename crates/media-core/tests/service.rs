@@ -531,3 +531,66 @@ fn stands_in_for_the_tv_app() {
     }
     fs::write(data.join("closed"), "").unwrap();
 }
+
+#[tokio::test]
+async fn settings_changes_the_folders_and_keeps_keys_to_itself() {
+    let tv = Tv::new("settings", two_stores).await;
+    tv.wait_for(4).await;
+    let folders = tv.get("/folders").await.1;
+    let first = &folders["folders"][0];
+    assert_eq!(
+        (&first["name"], &first["isThere"]),
+        (&json!("steam"), &json!(true))
+    );
+    assert_eq!(folders["folders"][2]["isThere"], false);
+
+    let films = tv.data.join("films");
+    write(&films.join("Heat (1995).mkv"), "a film");
+    let add = json!({ "path": films });
+    let added = answer(tv.request(Method::POST, "/folders").json(&add)).await;
+    assert_eq!(
+        (added.0, &added.1["contents"]),
+        (StatusCode::OK, &json!("movies"))
+    );
+    // It does not wait for the usual ten minutes.
+    let cards = tv.wait_for(5).await;
+    assert!(
+        cards.iter().any(|card| card["kind"] == "movie"),
+        "{cards:?}"
+    );
+    let again = answer(tv.request(Method::POST, "/folders").json(&add)).await;
+    assert_eq!(
+        (again.0, &again.1["code"]),
+        (StatusCode::CONFLICT, &json!("LISTED"))
+    );
+
+    let gone = answer(tv.request(Method::DELETE, "/folders/films")).await;
+    assert_eq!(gone.0, StatusCode::NO_CONTENT);
+    let movies = tv.get("/library?kind=movie").await.1;
+    assert_eq!(movies["cards"][0]["available"], false);
+    let gone = answer(tv.request(Method::DELETE, "/folders/films")).await;
+    assert_eq!(gone.0, StatusCode::NOT_FOUND);
+
+    let keys = r#"{"tmdb": "very-secret", "elevenlabs": "sound"}"#;
+    fs::write(tv.data.join("keys.json"), keys).unwrap();
+    let known = tv.get("/keys").await.1;
+    assert_eq!(
+        known,
+        json!([
+        {"name": "tmdb", "state": "kept"}, {"name": "anthropic", "state": "missing"}])
+    );
+    let body = json!({"key": 5});
+    let refused = answer(tv.request(Method::PUT, "/keys/anthropic").json(&body)).await;
+    assert_eq!(refused.0, StatusCode::BAD_REQUEST);
+    let none = answer(
+        tv.request(Method::PUT, "/keys/tmdb")
+            .json(&json!({"key": ""})),
+    )
+    .await;
+    assert_eq!(none.1["state"], "missing");
+    let text = fs::read_to_string(tv.data.join("keys.json")).unwrap();
+    assert!(
+        text.contains("sound") && !text.contains("very-secret"),
+        "{text}"
+    );
+}

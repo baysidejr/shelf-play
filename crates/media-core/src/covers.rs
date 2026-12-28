@@ -102,7 +102,7 @@ impl Covers {
             (Ok(Some(_)), _) => (Status::Available, ""),
             _ => (
                 Status::NeedsSetup,
-                "Put your own key for The Movie Database in keys.json.",
+                "Add your key for The Movie Database in Settings, under Online services.",
             ),
         }
     }

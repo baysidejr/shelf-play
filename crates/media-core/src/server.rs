@@ -8,6 +8,12 @@
 //! | `POST /v1/quit` | Close the TV app and this service, for an upgrade. Takes the secret too |
 //! | `GET /v1/bootstrap` | The profile, and where to start reading events |
 //! | `GET`, `PUT /v1/choices` | The player for films, and whether the TV app opens at sign-in |
+//! | `GET /v1/keys` | Which keys for services on the internet are there. Never the keys themselves |
+//! | `PUT /v1/keys/{name}` | Keep a key, or take it away, and ask its service whether it takes it |
+//! | `POST /v1/keys/{name}/check` | Ask the service again |
+//! | `GET`, `POST /v1/folders` | The folders with games and films, and add one |
+//! | `DELETE /v1/folders/{name}` | Take a folder off the list. Nothing in it changes |
+//! | `POST /v1/folders/look` | Look for new games and films now |
 //! | `GET /v1/capabilities` | What works on this computer, and why the rest does not |
 //! | `GET /v1/library` | A page of titles. Takes `kind`, `provider`, `available`, `hidden`, `query`, `cursor` and `limit` |
 //! | `GET /v1/recent` | What the profile played last |
@@ -63,11 +69,12 @@ use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
-    API_VERSION, ActivatePackage, Appearance, AppearanceView, BackupPlan, CapabilityReport,
-    Changes, ChoicesView, Choose, DeviceState, DevicesView, Diagnostics, DiscFilm, DriveGame,
-    Hello, HistoryPage, HomeResult, JobView, LaunchRequest, LaunchState, Problem,
-    RegisterCartridge, ShownTheme, StartBackup, StoreCountry, StoreName, StorePage, StoreSettings,
-    StoreShelf, TagNews, TagTarget, TagsView, VisitStore, WaitingPackage, WorkPage, WorkView,
+    API_VERSION, ActivatePackage, AddFolder, Appearance, AppearanceView, BackupPlan,
+    CapabilityReport, Changes, ChoicesView, Choose, DeviceState, DevicesView, Diagnostics,
+    DiscFilm, DriveGame, FolderView, FoldersView, Hello, HistoryPage, HomeResult, JobView, KeepKey,
+    KeyName, KeyState, KeyView, LaunchRequest, LaunchState, Problem, RegisterCartridge, ShownTheme,
+    StartBackup, StoreCountry, StoreName, StorePage, StoreSettings, StoreShelf, TagNews, TagTarget,
+    TagsView, VisitStore, WaitingPackage, WorkPage, WorkView,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -86,8 +93,9 @@ use crate::choices;
 use crate::covers::Covers;
 use crate::discs::{DiscError, Discs};
 use crate::home::{Home, HomeError};
+use crate::keys::Keys;
 use crate::log::Log;
-use crate::roots::read_roots;
+use crate::roots::{FolderError, add_folder, folders, read_roots, remove_folder};
 use crate::stores::{Look, Stores, VisitError, countries, country, usual_country};
 use crate::tags::{TagError, Tags};
 
@@ -98,9 +106,12 @@ const PAGE: usize = 50;
 const MOST_STORE_PAGES: u32 = 100;
 const RECENT: usize = 20;
 /// These wait for something else on purpose. The log says how long a launch took.
-const WAITS: [&str; 5] = [
+const WAITS: [&str; 8] = [
     "/v1/events",
+    "/v1/folders",
     "/v1/home",
+    "/v1/keys/{name}",
+    "/v1/keys/{name}/check",
     "/v1/launches",
     "/v1/store",
     "/v1/store/visits",
@@ -118,6 +129,9 @@ pub struct Service<L> {
     pub discs: Arc<Discs>,
     pub backups: Arc<Backups>,
     pub covers: Arc<Covers>,
+    pub keys: Keys,
+    /// Wakes the search for games and films.
+    pub look_now: Arc<Notify>,
     pub stores: Arc<Stores>,
     pub endpoint: Endpoint,
     pub data: PathBuf,
@@ -139,6 +153,12 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/capabilities", get(capabilities))
         .route("/v1/diagnostics", get(diagnostics))
         .route("/v1/choices", get(chosen).put(choose))
+        .route("/v1/keys", get(known_keys))
+        .route("/v1/keys/{name}", put(keep_key))
+        .route("/v1/keys/{name}/check", post(check_key))
+        .route("/v1/folders", get(approved_folders).post(approve_folder))
+        .route("/v1/folders/look", post(look_for_new))
+        .route("/v1/folders/{name}", delete(forget_folder))
         .route("/v1/library", get(browse))
         .route("/v1/recent", get(recent))
         .route("/v1/works/{id}", get(work))
@@ -298,6 +318,20 @@ impl From<VisitError> for Refused {
     }
 }
 
+impl From<FolderError> for Refused {
+    fn from(error: FolderError) -> Self {
+        let message = error.to_string();
+        let refused = |code| Self::new(StatusCode::CONFLICT, code, message);
+        match error {
+            FolderError::Gone => refused("NOT_THERE"),
+            FolderError::Listed => refused("LISTED"),
+            FolderError::Nothing => refused("NOTHING_FOUND"),
+            FolderError::Damaged => refused("NOT_SET_UP"),
+            FolderError::Io(error) => LibraryError::Io(error).into(),
+        }
+    }
+}
+
 impl From<TagError> for Refused {
     fn from(error: TagError) -> Self {
         let message = error.to_string();
@@ -415,6 +449,95 @@ async fn choose<L: Launcher + 'static>(
 }
 
 /// Checks that the caller may read the endpoint file, and speaks the same version.
+/// The owner can also edit this file, and only they can mend it.
+fn unreadable_keys(error: std::io::Error) -> Refused {
+    if error.kind() == std::io::ErrorKind::InvalidData {
+        let message = format!("{error}: this can't be read. Look for a missing comma or quote.");
+        return Refused::new(StatusCode::CONFLICT, "NOT_SET_UP", message);
+    }
+    LibraryError::Io(error).into()
+}
+
+async fn known_keys<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Reply<Vec<KeyView>> {
+    Ok(Json(service.keys.view().map_err(unreadable_keys)?))
+}
+
+async fn keep_key<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(name): Path<KeyName>,
+    body: Result<Json<KeepKey>, JsonRejection>,
+) -> Reply<KeyView> {
+    // The text of this error can quote the key.
+    let Json(KeepKey { key }) = body.map_err(|_| Refused::invalid("That is not a key."))?;
+    service.keys.keep(name, &key).map_err(unreadable_keys)?;
+    ask_about_key(&service, name).await
+}
+
+async fn check_key<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(name): Path<KeyName>,
+) -> Reply<KeyView> {
+    ask_about_key(&service, name).await
+}
+
+async fn ask_about_key<L>(service: &Service<L>, name: KeyName) -> Reply<KeyView> {
+    let state = service.keys.check(name).await.map_err(unreadable_keys)?;
+    if name == KeyName::Tmdb && state == KeyState::Works {
+        service.look_now.notify_one();
+    }
+    Ok(Json(KeyView { name, state }))
+}
+
+/// A sleeping drive can take seconds.
+async fn beside<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, FolderError> + Send + 'static,
+) -> Result<T, Refused> {
+    let done = tokio::task::spawn_blocking(work).await;
+    Ok(done.map_err(|error| LibraryError::Io(std::io::Error::other(error)))??)
+}
+
+async fn approved_folders<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Reply<FoldersView> {
+    Ok(Json(beside(move || folders(&service.data)).await?))
+}
+
+async fn approve_folder<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<AddFolder>, JsonRejection>,
+) -> Reply<FolderView> {
+    let Json(wanted) = body?;
+    let data = service.data.clone();
+    let added = beside(move || add_folder(&data, &wanted)).await?;
+    service.look_now.notify_one();
+    Ok(Json(added))
+}
+
+async fn forget_folder<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(name): Path<String>,
+) -> Result<StatusCode, Refused> {
+    let (data, wanted) = (service.data.clone(), name.clone());
+    if !beside(move || remove_folder(&data, &wanted)).await? {
+        return Err(Refused::not_found());
+    }
+    service.library.lock().await.root_gone(&name).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn look_for_new<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> StatusCode {
+    service.look_now.notify_one();
+    StatusCode::ACCEPTED
+}
+
 fn admit(endpoint: &Endpoint, hello: &Hello) -> Result<(), Refused> {
     if !endpoint.accepts(&hello.secret) {
         return Err(no_session());

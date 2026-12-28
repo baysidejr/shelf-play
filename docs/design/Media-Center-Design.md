@@ -497,7 +497,14 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/bootstrap` | None | Active profile, library generation, session epoch, event cursor, and the place that the game being played was started from. |
 | `GET /v1/capabilities` | None | The system, and the status of each thing the app can do with the reason when it does not work. |
 | `GET /v1/choices` | None | The players for films that are there, the chosen one, and whether the TV app opens at sign-in. |
-| `PUT /v1/choices` | Any of `player`, `opensAtSignIn`, `storeCountry` | Changes what it names. `NOT_THERE` when this computer does not have it. |
+| `PUT /v1/choices` | Any of `player`, `opensAtSignIn`, `storeCountry`, `largeText`, `reducedMotion` | Changes what it names. `NOT_THERE` when this computer does not have it. |
+| `GET /v1/keys` | None | For each online service whether there is a key, and whether the service took it. Never the key. |
+| `PUT /v1/keys/{name}` | The key, or an empty text to take it away | Keeps it in `keys.json` beside the owner's other keys, asks the service about it and says what it answered. |
+| `POST /v1/keys/{name}/check` | None | Asks the service again. |
+| `GET /v1/folders` | None | The approved folders with their paths, and those of Steam and GOG that are not approved yet. Only Settings asks for this. A theme never gets a path. |
+| `POST /v1/folders` | Path, and optionally what it holds | The new folder. `NOTHING_FOUND` when it holds no games or films. |
+| `DELETE /v1/folders/{name}` | Name | Takes it off the list. Its titles stay in the library, and can't start. No file changes. |
+| `POST /v1/folders/look` | None | Looks for new games and films now. |
 | `GET /v1/diagnostics` | None | Counters since the service started: starts, failures, taps, slow answers and problems. No titles, tags or paths. |
 | `GET /v1/library` | Optional kind, provider, available, query, opaque cursor, limit 1–5,000 | Stable page of WorkCards, generation and next cursor or null. |
 | `GET /v1/works/{id}` | Work ID | Metadata, source summaries, current availability, artwork IDs and optional history summary. |
@@ -1026,6 +1033,12 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | MC-43 | MC-42 | Open a store's own cart and checkout in a window that a controller can use (FR-33, EC-19). |
 | MC-44 | MC-42 | Choose the country for prices, and delete a store's sign-in, in Settings. |
 | MC-45 | MC-10 | Move with the left stick, and repeat a direction while it is held. |
+
+**MC-46 onward** come from the owner's list of December 28, 2026:
+
+| Ticket | Depends on | Deliverable |
+|---|---|---|
+| MC-46 | MC-37 | Give Settings a screen of its own with pages: look, folders, film player, keys for online services, store and this computer. |
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 

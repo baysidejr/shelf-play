@@ -147,7 +147,7 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
         Discs { drive: false, .. } => (Unavailable, "No disc drive is connected."),
         Discs { player: false, .. } => (
             NeedsSetup,
-            "Choose PowerDVD in Settings if you have it, or another player in player.json.",
+            "Choose a player that can open discs in Settings, under Film player.",
         ),
         _ => (Available, ""),
     };
@@ -161,7 +161,7 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
         Discs { drive: false, .. } => (Unavailable, "No disc drive is connected."),
         _ if folders(found, &Contents::Movies, "movie", &is_there).0 != Available => (
             NeedsSetup,
-            "Discs are saved in a movie folder from roots.json.",
+            "Discs are saved in a film folder. Add one in Settings, under Games and films.",
         ),
         _ => (Available, ""),
     };
@@ -198,7 +198,7 @@ fn folders(
         .filter(|root| root.contents == *contents)
         .peekable();
     if mine.peek().is_none() {
-        let reason = format!("No {name} folder is listed in roots.json.");
+        let reason = format!("Add a {name} folder in Settings, under Games and films.");
         return (Status::NeedsSetup, reason);
     }
     match mine.find(|root| !is_there(root)) {

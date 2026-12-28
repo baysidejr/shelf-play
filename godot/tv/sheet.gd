@@ -85,6 +85,13 @@ func _ready() -> void:
 	_buttons[chosen].grab_focus()
 
 
+## Marks what is chosen now, and starts there.
+func start_at(index: int) -> void:
+	if index >= 0 and index < rows.size():
+		chosen = index
+		_buttons[index].text = "%s  ✓" % rows[index]
+
+
 ## Replaces the text below the title. Only for a sheet that started with one.
 func say(text: String) -> void:
 	_text.text = text
