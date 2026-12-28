@@ -29,6 +29,11 @@
 //! | `POST /v1/devices/{id}/eject` | Let go of a drive |
 //! | `POST /v1/registrations` | Approve a game on a drive as a cartridge |
 //! | `DELETE /v1/registrations/{id}` | Take that back |
+//! | `GET /v1/tags` | Whether tags work now, and the titles that have some |
+//! | `POST /v1/tags/news` | What the last tap led to, once |
+//! | `PUT`, `DELETE /v1/tags/pairing` | Pair the next tag with a title, or don't |
+//! | `POST /v1/tags/pairing` | Take the tag, although it starts another title |
+//! | `DELETE /v1/works/{id}/tags` | Forget the tags of a title |
 //! | `POST /v1/theme/start` | The theme for a TV app that starts now, or null for the built-in one |
 //! | `POST /v1/theme/works` | That theme is on the screen |
 //! | `GET`, `PUT /v1/appearance` | How the profile's theme is chosen |
@@ -55,7 +60,7 @@ use contracts::{
     API_VERSION, ActivatePackage, Appearance, AppearanceView, BackupPlan, CapabilityReport,
     Changes, DeviceState, DevicesView, DiscFilm, DriveGame, Hello, HistoryPage, HomeResult,
     JobView, LaunchRequest, LaunchState, Problem, RegisterCartridge, ShownTheme, StartBackup,
-    WaitingPackage, WorkPage, WorkView,
+    TagNews, TagTarget, TagsView, WaitingPackage, WorkPage, WorkView,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -68,11 +73,12 @@ use tokio::sync::Mutex;
 
 use crate::appearance::{ThemeError, Themes};
 use crate::backups::{BackupError, Backups};
-use crate::capabilities::report;
+use crate::capabilities::{Now, report};
 use crate::cartridges::{CartridgeError, Cartridges};
 use crate::discs::{DiscError, Discs};
 use crate::home::{Home, HomeError};
 use crate::roots::read_roots;
+use crate::tags::{TagError, Tags};
 
 const MAX_BODY: usize = 64 * 1024;
 const MAX_KEY: usize = 100;
@@ -83,7 +89,8 @@ const LONGEST_WAIT: Duration = Duration::from_secs(20);
 
 pub struct Service<L> {
     pub library: Arc<Mutex<Library>>,
-    pub broker: Broker<L>,
+    pub broker: Arc<Broker<L>>,
+    pub tags: Arc<Tags>,
     pub themes: Themes,
     pub home: Arc<Home>,
     pub cartridges: Arc<Cartridges>,
@@ -126,6 +133,13 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/devices/{id}/eject", post(eject))
         .route("/v1/registrations", post(register))
         .route("/v1/registrations/{id}", delete(unregister))
+        .route("/v1/tags", get(tags))
+        .route("/v1/tags/news", post(tag_news))
+        .route(
+            "/v1/tags/pairing",
+            put(start_pairing).post(replace_tag).delete(stop_pairing),
+        )
+        .route("/v1/works/{id}/tags", delete(forget_tags))
         .route("/v1/theme/start", post(start_theme))
         .route("/v1/theme/works", post(theme_works))
         .route("/v1/appearance", get(appearance).put(change_appearance))
@@ -240,6 +254,17 @@ impl From<BackupError> for Refused {
     }
 }
 
+impl From<TagError> for Refused {
+    fn from(error: TagError) -> Self {
+        let message = error.to_string();
+        match error {
+            TagError::Library(error) => error.into(),
+            TagError::NotConnected => Self::new(StatusCode::CONFLICT, "NOT_SET_UP", message),
+            TagError::TooLate => Self::new(StatusCode::CONFLICT, "TOO_LATE", message),
+        }
+    }
+}
+
 impl From<ThemeError> for Refused {
     fn from(error: ThemeError) -> Self {
         match error {
@@ -350,8 +375,12 @@ async fn capabilities<L: Launcher + 'static>(
     let button = service.home.has_button();
     // A sleeping drive can take seconds.
     let drives = service.discs.view(&service.library).await?;
-    let drive = !drives.is_empty();
-    let report = tokio::task::spawn_blocking(move || report(&service.data, button, drive)).await;
+    let now = Now {
+        button,
+        drive: !drives.is_empty(),
+        reader: service.tags.is_connected(),
+    };
+    let report = tokio::task::spawn_blocking(move || report(&service.data, now)).await;
     Ok(Json(report.map_err(|error| {
         LibraryError::Io(std::io::Error::other(error))
     })?))
@@ -669,6 +698,54 @@ async fn eject<L: Launcher + 'static>(
         let ejected = service.cartridges.eject(&service.library, &drive);
         ejected.await?;
     }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn tags<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    Caller(profile): Caller,
+) -> Reply<TagsView> {
+    let view = service.tags.view(&service.library, &profile);
+    Ok(Json(view.await?))
+}
+
+async fn tag_news<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Json<Option<TagNews>> {
+    Json(service.tags.take_news().await)
+}
+
+async fn start_pairing<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<TagTarget>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(target) = body?;
+    service.tags.start_pairing(&service.library, target).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn replace_tag<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    Caller(profile): Caller,
+) -> Result<StatusCode, Refused> {
+    service.tags.replace(&service.library, &profile).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn stop_pairing<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> StatusCode {
+    service.tags.stop_pairing().await;
+    StatusCode::NO_CONTENT
+}
+
+async fn forget_tags<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    Caller(profile): Caller,
+    Path(work): Path<String>,
+) -> Result<StatusCode, Refused> {
+    let mut library = service.library.lock().await;
+    library.forget_tags(&profile, &id(work)?).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -435,6 +435,8 @@ While a game or movie owns the foreground, pause motion, release nonessential te
 
 **Zaparoo ownership.** Prefer a single launch authority. For notification mode, confirm that the paired Core installation can supply a stable tag identity and can avoid launching independently. Subscribe to fresh `tokens.added` and, where supported, `tokens.removed`. Never act on the “last scanned” value from a reconnect snapshot. Disarm a reader/token pair until removal. For readers without removal, apply a measured cooldown starting at 1,500 ms plus the active-session check. If event mode cannot be isolated, use one tested Zaparoo mapping to a registered local activation route instead. Disable the parallel listener. If neither mode is reliable, mark NFC unavailable and retain manual browsing.
 
+As built, `media-core` listens to Zaparoo on this computer. A tag can be paired when its number is readable and nothing is written on it, because Zaparoo runs what is written on a tag by itself. A mapping that the owner made in Zaparoo can't be seen from here. Tags that are reported in the first three seconds after a connection, or after a reader was plugged in, were already there and start nothing. Only a digest of the number is stored, made with a key in `tag.key`. In 100 taps with a stand-in for Zaparoo, 95 of them reached the player adapter within 12 ms.
+
 **Cartridge format.** Read a small UTF-8 `cartridge.json` containing `schemaVersion`, `cartridgeId`, `workId`, `editionId` and `payloadId`. The payload ID is a selector into a locally approved registration. It is never an executable string. Cap the manifest at 16 KiB. Check the current volume identity, recorded manifest digest, approved relative path, containment and executable identity on every mount and before launch. A change requires explicit review. Resolve drive letters and mount points dynamically. On surprise removal stop pending work, warn, preserve metadata and leave existing processes under OS control. Test safe ejection separately on every supported filesystem.
 
 As built, the volume is told apart by the serial number of its file system on Windows and by its UUID on Linux. A cartridge holds a GOG game or a folder with a program, at the top of the drive or in a folder called `Games`. Approving one writes `cartridge.json` and records its digest, the program's digest and how the program is started. All of these are checked when the drive is connected and again right before a start. Files are not read while a drive just stays connected, so that it can go to sleep.
@@ -499,6 +501,10 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/devices/{id}/backup` | Drive ID | The title, the space that a copy needs, and the folders it can go to with their free space. |
 | `POST /v1/backups` | Drive ID, `film` or `disc`, the folder and an idempotency key | 202 with the job. Only the TV app's own sheet asks for this. |
 | `GET /v1/jobs`, `POST /v1/jobs/{id}/cancel` and `DELETE /v1/jobs/{id}` | Job ID | The jobs, a cancellation, or an ended job cleared away with its leftovers. Publishing can return `TOO_LATE`. |
+| `GET /v1/tags` | None | Whether the reader's program answers, and how many tags each title has. |
+| `POST /v1/tags/news` | None | What the last tap led to, once: started, paired, or a question for the owner. |
+| `PUT`, `POST` and `DELETE /v1/tags/pairing` | Work ID and optional source ID to begin | The next tap pairs that tag, a tag of another title is taken over, or pairing stops. |
+| `DELETE /v1/works/{id}/tags` | Work ID | Its tags start nothing any more. |
 | `POST /v1/registrations` | Drive ID, game ID and optional work ID | The drive is a cartridge. Only the TV app's own sheet asks for this. |
 | `DELETE /v1/registrations/{id}` | Cartridge ID | It starts nothing any more. Its title and history stay. |
 | `GET /v1/recent` | None | The titles last played. |
@@ -949,6 +955,8 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 
 **M2 status, December 2026.** MC-10 to MC-16 are built. `godot/tests/run_routes.gd` follows every way through both themes, on all eleven sample libraries and at both TV sizes, with the arrows, OK and Back. Play starts the same games in both themes. The themes have no modal of their own, so the "no focus escapes a modal" part of AC-8 waits for the host's sheets in M3. `godot/tests/run_contrast.gd` measures each text against the pixels behind it. The lowest it found is 4.53 to 1. Text is always light, so a theme's light surface color is darkened until text on it is readable. The round trip in AC-13 runs with a scripted AI client and a scripted designer. The installer and the history library are tested on their own, and the TV app reaches them in M3. A person still has to build the screens by hand, and a real AI model has to try the same.
+
+**M4 status, December 2026.** MC-25 to MC-30 are built. Drives, discs, MakeMKV and Zaparoo were stand-ins in all tests, so the trials with real hardware are listed in [Questions](../questions.md).
 
 ### Qualification and open decisions
 

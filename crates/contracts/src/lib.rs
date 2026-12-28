@@ -8,6 +8,7 @@ mod job;
 mod launch;
 mod projection;
 mod service;
+mod tag;
 
 pub use appearance::{
     ActivatePackage, Appearance, AppearanceView, ShownTheme, ThemeMode, WaitingPackage,
@@ -27,3 +28,4 @@ pub use service::{
     API_VERSION, Change, Changes, Hello, HistoryPage, HomeResult, Problem, Profile, Snapshot,
     WorkPage, WorkView,
 };
+pub use tag::{TagNews, TagResult, TagTarget, TaggedTitle, TagsView};

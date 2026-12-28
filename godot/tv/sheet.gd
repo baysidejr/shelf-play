@@ -98,7 +98,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouse:
 		return
 	get_viewport().set_input_as_handled()
-	press(MediaRemoteInput.name_of(event))
+	press(MediaRemoteInput.read(event))
 
 
 func _close(choice: int) -> void:

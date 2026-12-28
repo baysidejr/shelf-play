@@ -151,7 +151,7 @@ func press(input: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	var input: String = MediaRemoteInput.name_of(event)
+	var input: String = MediaRemoteInput.read(event)
 	if navigator != null and not input.is_empty():
 		get_viewport().set_input_as_handled()
 		press(input)

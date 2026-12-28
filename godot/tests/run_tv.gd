@@ -11,6 +11,7 @@ var _pictures: String = ""
 var _live: LiveHost
 var _view: MediaThemeView
 var _notices: Array[String] = []
+var _taps: int = 0
 
 
 func _initialize() -> void:
@@ -38,6 +39,7 @@ func _initialize() -> void:
 	await _replace_the_history()
 	await _use_a_cartridge()
 	await _play_a_disc()
+	await _use_a_tag()
 	await _leave_and_stay()
 	await _come_home()
 	await _live.client.close()
@@ -229,6 +231,48 @@ func _save_the_disc() -> void:
 	await _notice("Harbor Lights is saved. You find it under Movies.")
 	await _until("the saved film is a title too", func() -> bool:
 		return _live.library.view.items("library.movies", "", "").size() == 2)
+
+
+## AC-1, EC-4: the reader's program is a stand-in that says what these files hold.
+func _use_a_tag() -> void:
+	var title: String = "Beneath a Steel Sky"
+	_live.library.look_at("steel-sky")
+	await _choose_in_settings("Pair a tag with %s" % title)
+	await _sheet("Hold a tag to the reader")
+	await _picture("pair-a-tag")
+	_tap("added")
+	await _notice("That tag starts %s now." % title)
+	await _no_sheet()
+	_tap("removed")
+	_tap("added")
+	# Harbor Lights still plays, as far as anybody knows.
+	await _notice("Welcome back")
+	await _sheet("Start %s instead?" % title)
+	await _picture("another-tag")
+	_live.press("ok")
+	await _no_sheet()
+	_tap("removed")
+	_tap("added")
+	await _notice("Welcome back")
+	await _sheet("Start %s instead?" % title)
+	_live.press("down")
+	_live.press("ok")
+	await _notice("Starting %s" % title)
+	await _choose_in_settings("Forget the tags of %s" % title)
+	await _notice("Its tags start nothing any more.")
+	_tap("removed")
+	_tap("added")
+	await _notice("No title belongs to that tag yet. Settings pairs it with one.")
+
+
+func _tap(what: String) -> void:
+	_taps += 1
+	var path: String = _live.client.data.path_join("taps")
+	DirAccess.make_dir_recursive_absolute(path)
+	var file: FileAccess = FileAccess.open(path.path_join("draft"), FileAccess.WRITE)
+	file.store_string("tokens." + what)
+	file.close()
+	DirAccess.rename_absolute(path.path_join("draft"), path.path_join("%d.tap" % _taps))
 
 
 func _plug_in(from: String, to: String) -> void:

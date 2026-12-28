@@ -9,10 +9,13 @@ use std::time::Duration;
 
 use broker::{Launcher, Started};
 use desktop::{Disc, DiscDrive, Volume};
+use futures_util::SinkExt;
 use library::{Installed, Library};
 use media_core::{Drives, Options, endpoint_file, run};
 use packaging::Kind;
 use serde_json::{Value, json};
+use tokio::net::TcpListener;
+use tokio_tungstenite::tungstenite::Message;
 
 #[derive(Clone, Default)]
 struct Recorder(Arc<Mutex<Vec<String>>>);
@@ -136,6 +139,25 @@ fn plays_makemkv() {
     }
 }
 
+/// Stands in for Zaparoo: says what the numbered files in a folder hold, as soon as they appear.
+async fn plays_zaparoo(listener: TcpListener, taps: PathBuf) {
+    let (stream, _) = listener.accept().await.unwrap();
+    let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+    let mut number = 1;
+    loop {
+        let file = taps.join(format!("{number}.tap"));
+        while !file.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let method = fs::read_to_string(file).unwrap();
+        let token = json!({"type": "ntag", "uid": "04a1b2c3", "text": "", "readerId": "r1",
+            "scanTime": "2026-12-28T04:00:00Z"});
+        let news = json!({"jsonrpc": "2.0", "method": method, "params": token});
+        socket.send(Message::text(news.to_string())).await.unwrap();
+        number += 1;
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Godot"]
 async fn somebody_uses_the_tv_app() {
@@ -143,6 +165,10 @@ async fn somebody_uses_the_tv_app() {
     let data = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     fs::create_dir_all(&data).unwrap();
     fill(&data).await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    fs::write(data.join("tags.json"), json!({ "port": port }).to_string()).unwrap();
+    let zaparoo = tokio::spawn(plays_zaparoo(listener, data.join("taps")));
     let started = Recorder::default();
     let service = tokio::spawn({
         let (data, started) = (data.clone(), started.clone());
@@ -206,15 +232,17 @@ async fn somebody_uses_the_tv_app() {
     assert!(!text.contains("SCRIPT ERROR"), "{text}");
 
     let started = started.0.lock().unwrap().clone();
-    let ([games @ .., cartridge, disc], 5) = (started.as_slice(), started.len()) else {
+    let ([games @ .., cartridge, disc, tag], 6) = (started.as_slice(), started.len()) else {
         panic!("{started:?}");
     };
     assert_eq!(games, ["12", "12", "21"]);
+    assert_eq!(tag, "12");
     assert!(cartridge.starts_with("c-"), "{cartridge}");
     assert_eq!(disc.len(), 64, "{disc}");
     let themes: Value =
         serde_json::from_slice(&fs::read(data.join("appearance/themes.json")).unwrap()).unwrap();
     assert_eq!(themes["column"]["current"]["works"], true);
     service.abort();
+    zaparoo.abort();
     let _ = fs::remove_dir_all(&data);
 }

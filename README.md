@@ -72,6 +72,10 @@ its usual place, name it in `.library/backup.json`:
 {"program": "D:/Tools/MakeMKV/makemkvcon64.exe"}
 ```
 
+With an NFC reader and [Zaparoo](https://zaparoo.org) on this computer, a tag on a case can start its title, also
+while the TV app is closed. Select the title, open Settings and choose Pair a tag. Use tags with nothing written on
+them. If Zaparoo doesn't listen on port 7497, put `{"port": 1234}` with its port in `.library/tags.json`.
+
 To install a theme or a history, put its file in
 `.library/inbox` and choose it in Settings, which also lists what works on this computer.
 

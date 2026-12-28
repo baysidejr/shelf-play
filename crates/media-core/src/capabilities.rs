@@ -19,6 +19,16 @@ pub struct Discs {
     pub makemkv: bool,
 }
 
+/// What the running service knows.
+#[derive(Clone, Copy)]
+pub struct Now {
+    /// Whether it hears the remote's Home button.
+    pub button: bool,
+    pub drive: bool,
+    /// Whether the program for the tag reader answers.
+    pub reader: bool,
+}
+
 /// What was found on this computer.
 struct Found<'a> {
     system: &'a str,
@@ -29,20 +39,22 @@ struct Found<'a> {
     discs: Discs,
     /// Whether this service hears the remote's Home button.
     button: bool,
+    reader: bool,
 }
 
-pub fn report(data: &Path, button: bool, drive: bool) -> CapabilityReport {
+pub fn report(data: &Path, now: Now) -> CapabilityReport {
     let found = Found {
         system: std::env::consts::OS,
         roots: read_roots(data).map_err(|error| error.to_string()),
         player: player(data).is_ok(),
         home: home::is_set_up(data),
         discs: Discs {
-            drive,
+            drive: now.drive,
             player: matches!(player(data), Ok(Some(_))),
             makemkv: matches!(makemkv(data), Ok(Some(_))),
         },
-        button,
+        button: now.button,
+        reader: now.reader,
     };
     describe(&found, |root| root.path.is_dir())
 }
@@ -128,6 +140,11 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
         _ => (Available, ""),
     };
     add("backup.disc", "Save discs", status, reason);
+    let (status, reason) = match found.reader {
+        true => (Available, ""),
+        false => (NeedsSetup, "Zaparoo is not running on this computer."),
+    };
+    add("start.tag", "Start titles with tags", status, reason);
     CapabilityReport {
         system: found.system.into(),
         capabilities,
@@ -200,6 +217,7 @@ mod tests {
                     home: true,
                     discs: Discs::default(),
                     button: true,
+                    reader: true,
                 };
                 let report = describe(&found, |_| true);
                 assert_eq!(report.system, system);
@@ -225,6 +243,7 @@ mod tests {
             home: false,
             discs: Discs::default(),
             button: false,
+            reader: false,
         };
         let report = describe(&found, |_| false);
         assert_eq!(status(&report, "play.gog"), Status::Unavailable);

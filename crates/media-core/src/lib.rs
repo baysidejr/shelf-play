@@ -16,6 +16,7 @@ use library::{Library, LibraryError};
 use local_games::Clients;
 use loopback::{Endpoint, Sessions};
 use server::Service;
+use tags::Tags;
 use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 
@@ -30,6 +31,7 @@ mod makemkv;
 mod pictures;
 mod roots;
 mod server;
+mod tags;
 
 pub use cartridges::Drives;
 pub use home::{ask_home, put_in_front};
@@ -71,7 +73,8 @@ pub async fn run(
     }
     let library = Arc::new(Mutex::new(Library::open(data).await?));
     library.lock().await.first_profile().await?;
-    let broker = Broker::new(library.clone(), launcher).await?;
+    let broker = Arc::new(Broker::new(library.clone(), launcher).await?);
+    let tags = Arc::new(Tags::open(data)?);
     let themes = appearance::Themes::open(data)?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     let endpoint = Endpoint::new(listener.local_addr()?)?;
@@ -84,7 +87,8 @@ pub async fn run(
     backups.recover().await?;
     let router = server::router(Service {
         library: library.clone(),
-        broker,
+        broker: broker.clone(),
+        tags: tags.clone(),
         themes,
         home: home.clone(),
         cartridges: cartridges.clone(),
@@ -110,6 +114,7 @@ pub async fn run(
         result = keep_up(data, &library) => result?,
         result = cartridges.watch(&library) => result?,
         result = discs.watch(&library) => result?,
+        () = tags.watch(&library, &broker, &home) => {}
         () = show => {}
     }
     Ok(Some(()))

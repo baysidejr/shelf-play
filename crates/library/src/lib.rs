@@ -26,6 +26,7 @@ mod launch;
 mod matches;
 mod pictures;
 mod scan;
+mod tags;
 mod upgrade;
 
 pub use browse::{Cursor, Filter, Page};
