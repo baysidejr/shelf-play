@@ -1,0 +1,114 @@
+//! The drives that are connected, and letting go of them.
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use sysinfo::{DiskRefreshKind, Disks};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Volume {
+    /// Stays the same when the drive gets another letter or folder.
+    pub id: String,
+    pub path: PathBuf,
+    /// What the owner calls it.
+    pub name: String,
+}
+
+/// Drives with a file system that can be told apart again later. Leaves out the one with the system.
+pub fn volumes() -> Vec<Volume> {
+    let disks = match Disks::new_with_refreshed_list_specifics(DiskRefreshKind::nothing()) {
+        Ok(disks) => disks,
+        Err(error) => {
+            eprintln!("The drives could not be listed: {error}");
+            return Vec::new();
+        }
+    };
+    disks
+        .iter()
+        .filter(|disk| !is_system(disk.mount_point()))
+        .filter_map(|disk| {
+            let path = disk.mount_point();
+            Some(Volume {
+                id: identity(disk)?,
+                path: path.to_owned(),
+                name: name(disk.name().to_string_lossy().trim(), path),
+            })
+        })
+        .collect()
+}
+
+#[cfg(windows)]
+fn identity(disk: &sysinfo::Disk) -> Option<String> {
+    // The serial number that formatting gave it.
+    disk.id().map(|id| format!("volume-{id:08x}"))
+}
+
+/// The system's own number for it changes with every connection, so this looks for the lasting one.
+#[cfg(target_os = "linux")]
+fn identity(disk: &sysinfo::Disk) -> Option<String> {
+    let device = Path::new(disk.name()).canonicalize().ok()?;
+    std::fs::read_dir("/dev/disk/by-uuid")
+        .ok()?
+        .flatten()
+        .find(|link| link.path().canonicalize().is_ok_and(|path| path == device))
+        .map(|link| format!("volume-{}", link.file_name().to_string_lossy()))
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn identity(_: &sysinfo::Disk) -> Option<String> {
+    None
+}
+
+fn is_system(path: &Path) -> bool {
+    if cfg!(windows) {
+        let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        path.starts_with(format!("{system}\\"))
+    } else {
+        path == Path::new("/") || path.starts_with("/boot") || path.starts_with("/etc")
+    }
+}
+
+fn name(label: &str, path: &Path) -> String {
+    if cfg!(windows) {
+        let letter = path.to_string_lossy();
+        let letter = letter.trim_end_matches('\\');
+        return match label {
+            "" => letter.to_owned(),
+            _ => format!("{label} ({letter})"),
+        };
+    }
+    let folder = path.file_name().unwrap_or(path.as_os_str());
+    folder.to_string_lossy().into_owned()
+}
+
+/// Asks the system to let go of a drive, or to open the tray of a disc drive. The system refuses while a
+/// program uses it, and on Windows it says so only by leaving the drive where it is.
+pub fn eject(path: &Path) -> io::Result<()> {
+    let mut command = if cfg!(windows) {
+        // The same as Eject in Explorer.
+        let script = "$drive = (New-Object -ComObject Shell.Application).Namespace(17).ParseName($env:SHELF_PLAY_DRIVE)
+            if (-not $drive) { exit 1 }
+            $drive.InvokeVerb('Eject')
+            Start-Sleep -Seconds 3";
+        let mut command = Command::new("powershell.exe");
+        command.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+        command.env("SHELF_PLAY_DRIVE", path);
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+        command
+    } else if cfg!(target_os = "macos") {
+        let mut command = Command::new("diskutil");
+        command.arg("eject").arg(path);
+        command
+    } else {
+        let mut command = Command::new("eject");
+        command.arg(path);
+        command
+    };
+    if crate::quiet(&mut command).status()?.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other("the system did not let go of the drive"))
+    }
+}

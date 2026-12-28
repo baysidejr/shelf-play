@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use media_core::{Failure, Options, ThisComputer, ask_home, put_in_front, run};
+use media_core::{Drives, Failure, Options, ThisComputer, ask_home, put_in_front, run};
 
 const TRIES: u32 = 100;
 const PAUSE: Duration = Duration::from_millis(100);
@@ -47,18 +47,25 @@ async fn main() -> ExitCode {
 /// Two Home presses can both find no service. One of them becomes it, and the other then asks it.
 async fn serve(data: &Path, home: bool) -> Result<Option<()>, Failure> {
     let options = Options {
+        drives: Drives::default(),
         show_tv: home,
         home_button: true,
     };
     if !home {
-        return run(data, ThisComputer::new(data), options).await;
+        return run(data, ThisComputer::new(data, Drives::default()), options).await;
     }
     for _ in 0..TRIES {
         if ask_home(data).await?.is_some() {
             put_in_front().await;
             return Ok(Some(()));
         }
-        if let Some(done) = run(data, ThisComputer::new(data), options).await? {
+        if let Some(done) = run(
+            data,
+            ThisComputer::new(data, Drives::default()),
+            options.clone(),
+        )
+        .await?
+        {
             return Ok(Some(done));
         }
         tokio::time::sleep(PAUSE).await;

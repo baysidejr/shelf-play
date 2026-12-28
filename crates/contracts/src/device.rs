@@ -1,0 +1,67 @@
+use domain::Id;
+use serde::{Deserialize, Serialize};
+
+use crate::DeviceState;
+
+/// What is connected to this computer. Holds no paths and no serial numbers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DevicesView {
+    pub disc: DeviceState,
+    pub cartridge: DeviceState,
+    pub drives: Vec<Drive>,
+}
+
+/// A drive that is a cartridge, or could become one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Drive {
+    /// Another one after every connection, so that nothing happens to a drive that was swapped.
+    pub id: Id,
+    pub name: String,
+    /// `empty` for a drive that is no cartridge.
+    pub state: DeviceState,
+    /// The game that the owner approved.
+    pub cartridge: Option<CartridgeSummary>,
+    /// Why it needs a review.
+    pub reason: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CartridgeSummary {
+    pub id: Id,
+    pub work_id: Id,
+    pub source_id: Id,
+    pub title: String,
+}
+
+/// A game on a drive that the owner can approve.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DriveGame {
+    pub id: Id,
+    pub title: String,
+    /// The same release is in the library already.
+    pub work_id: Option<Id>,
+    /// A title with the same name, which may be the same game.
+    pub alike: Option<TitleMatch>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TitleMatch {
+    pub work_id: Id,
+    pub title: String,
+}
+
+/// The owner approved one game on one drive.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RegisterCartridge {
+    pub drive_id: Id,
+    pub game_id: Id,
+    /// The title it belongs to. Without this the game gets a title of its own.
+    #[serde(default)]
+    pub work_id: Option<Id>,
+}

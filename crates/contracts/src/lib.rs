@@ -2,6 +2,7 @@
 
 mod appearance;
 mod capability;
+mod device;
 mod fixture;
 mod launch;
 mod projection;
@@ -11,6 +12,7 @@ pub use appearance::{
     ActivatePackage, Appearance, AppearanceView, ShownTheme, ThemeMode, WaitingPackage,
 };
 pub use capability::{Capability, CapabilityReport, Status};
+pub use device::{CartridgeSummary, DevicesView, Drive, DriveGame, RegisterCartridge, TitleMatch};
 pub use fixture::{ArtFallback, DeviceState, Devices, Fixture, FixtureError, LaunchAdapter};
 pub use launch::{Anchor, Choice, LaunchReceipt, LaunchRequest, LaunchState};
 pub use projection::{

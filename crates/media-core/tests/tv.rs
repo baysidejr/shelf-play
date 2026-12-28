@@ -8,8 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use broker::{Launcher, Started};
+use desktop::Volume;
 use library::{Installed, Library};
-use media_core::{Options, endpoint_file, run};
+use media_core::{Drives, Options, endpoint_file, run};
 use packaging::Kind;
 use serde_json::{Value, json};
 
@@ -66,6 +67,10 @@ async fn fill(data: &Path) {
     let manifest =
         r#""AppState" { "appid" "12" "name" "Steel" "StateFlags" "4" "installdir" "Steel" }"#;
     fs::write(steam.join("appmanifest_12.acf"), manifest).unwrap();
+    // A drive that is not connected yet, with a game that has the name of another one.
+    let orbit = data.join("unplugged/Games/Orbit");
+    fs::create_dir_all(&orbit).unwrap();
+    fs::write(orbit.join("orbit.exe"), "a program").unwrap();
     let roots = json!([
         {"name": "gog", "path": data.join("gog"), "contents": "gog"},
         {"name": "steam", "path": data.join("steam"), "contents": "steam"},
@@ -115,7 +120,22 @@ async fn somebody_uses_the_tv_app() {
     let started = Recorder::default();
     let service = tokio::spawn({
         let (data, started) = (data.clone(), started.clone());
-        async move { run(&data, started, Options::default()).await }
+        async move {
+            let plugged = data.join("plugged");
+            let drives = Drives::new(move || {
+                let red = plugged.is_dir().then(|| Volume {
+                    id: "volume-1".into(),
+                    path: plugged.clone(),
+                    name: "Red".into(),
+                });
+                red.into_iter().collect()
+            });
+            let options = Options {
+                drives,
+                ..Options::default()
+            };
+            run(&data, started, options).await
+        }
     });
     while !endpoint_file(&data).exists() {
         assert!(!service.is_finished(), "the service stopped");
@@ -148,7 +168,12 @@ async fn somebody_uses_the_tv_app() {
     assert!(output.status.success(), "{text}");
     assert!(!text.contains("SCRIPT ERROR"), "{text}");
 
-    assert_eq!(*started.0.lock().unwrap(), ["12", "12", "21"]);
+    let started = started.0.lock().unwrap().clone();
+    let ([games @ .., cartridge], 4) = (started.as_slice(), started.len()) else {
+        panic!("{started:?}");
+    };
+    assert_eq!(games, ["12", "12", "21"]);
+    assert!(cartridge.starts_with("c-"), "{cartridge}");
     let themes: Value =
         serde_json::from_slice(&fs::read(data.join("appearance/themes.json")).unwrap()).unwrap();
     assert_eq!(themes["column"]["current"]["works"], true);

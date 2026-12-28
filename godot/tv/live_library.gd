@@ -4,6 +4,7 @@ extends Node
 
 ## The shelves, or something about the selected title, changed.
 signal updated
+signal _finished
 
 const PAGE: int = 100
 const RECENT: int = 3
@@ -11,6 +12,8 @@ const RECENT: int = 3
 var view: MediaLibraryView
 ## What a new theme starts with. It shares its parts with `view`.
 var projection: Dictionary
+## The drives that are cartridges or could become one, and what the disc drive holds.
+var devices: Dictionary = {"disc": "empty", "cartridge": "empty", "drives": []}
 
 var _client: CoreClient
 ## Titles whose details were read, or are being read, since the shelves were.
@@ -24,10 +27,11 @@ func _init(client: CoreClient) -> void:
 	_fill([], [])
 
 
-## Reads all shelves. Calls that come in meanwhile lead to one more round.
+## Reads all shelves and drives. Calls that come in meanwhile lead to one more round, and wait for it.
 func reload() -> void:
 	if _reading:
 		_again = true
+		await _finished
 		return
 	_reading = true
 	_again = true
@@ -35,12 +39,15 @@ func reload() -> void:
 		_again = false
 		var cards: Variant = await _all_cards()
 		var recent: Dictionary = await _client.read("/recent")
-		if cards == null or recent["status"] != 200:
+		var found: Dictionary = await _client.read("/devices")
+		if cards == null or recent["status"] != 200 or found["status"] != 200:
 			break
+		devices = found["body"]
 		_fill(cards, recent["body"])
 		_asked.clear()
 		updated.emit()
 	_reading = false
+	_finished.emit()
 
 
 ## Reads a title's details and history, unless they are up to date.
@@ -108,7 +115,6 @@ func _fill(cards: Array, played: Array) -> void:
 		# The old ones do until the new ones are here, so that nothing on the screen flickers.
 		"details": projection.get("details", {}),
 		"histories": projection.get("histories", {}),
-		# Disc drives and cartridges are not connected yet.
-		"devices": {"disc": "empty", "cartridge": "empty"},
+		"devices": {"disc": devices["disc"], "cartridge": devices["cartridge"]},
 	}
 	view = MediaLibraryView.new(projection)

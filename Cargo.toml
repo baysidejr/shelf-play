@@ -37,3 +37,7 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = "deny"
+
+# Checks of large programs would take most of the time of the tests otherwise.
+[profile.dev.package.sha2]
+opt-level = 3

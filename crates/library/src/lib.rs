@@ -19,6 +19,7 @@ use tokio::sync::watch;
 
 mod appearance;
 mod browse;
+mod cartridges;
 mod events;
 mod launch;
 mod matches;
@@ -27,6 +28,7 @@ mod scan;
 mod upgrade;
 
 pub use browse::{Cursor, Filter, Page};
+pub use cartridges::{Approved, Cartridge, Planned};
 pub use events::Picture;
 pub use launch::{Installed, Origin, Refusal, Reserved, Settings};
 pub use matches::{Moved, Preference};

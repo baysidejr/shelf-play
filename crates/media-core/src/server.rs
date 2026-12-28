@@ -17,6 +17,11 @@
 //! | `POST /v1/launches` | Start a title. Needs an `Idempotency-Key` header |
 //! | `POST /v1/preferences` | Start this copy from now on, without asking |
 //! | `GET /v1/launches/{id}` | What became of a launch |
+//! | `GET /v1/devices` | Drives that are cartridges, or could become one |
+//! | `GET /v1/devices/{id}/games` | The games on a drive |
+//! | `POST /v1/devices/{id}/eject` | Let go of a drive |
+//! | `POST /v1/registrations` | Approve a game on a drive as a cartridge |
+//! | `DELETE /v1/registrations/{id}` | Take that back |
 //! | `POST /v1/theme/start` | The theme for a TV app that starts now, or null for the built-in one |
 //! | `POST /v1/theme/works` | That theme is on the screen |
 //! | `GET`, `PUT /v1/appearance` | How the profile's theme is chosen |
@@ -34,15 +39,15 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
-    API_VERSION, ActivatePackage, Appearance, AppearanceView, CapabilityReport, Changes, Hello,
-    HistoryPage, HomeResult, LaunchRequest, Problem, ShownTheme, WaitingPackage, WorkPage,
-    WorkView,
+    API_VERSION, ActivatePackage, Appearance, AppearanceView, CapabilityReport, Changes,
+    DeviceState, DevicesView, DriveGame, Hello, HistoryPage, HomeResult, LaunchRequest,
+    LaunchState, Problem, RegisterCartridge, ShownTheme, WaitingPackage, WorkPage, WorkView,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -55,7 +60,9 @@ use tokio::sync::Mutex;
 
 use crate::appearance::{ThemeError, Themes};
 use crate::capabilities::report;
+use crate::cartridges::{CartridgeError, Cartridges};
 use crate::home::{Home, HomeError};
+use crate::roots::read_roots;
 
 const MAX_BODY: usize = 64 * 1024;
 const MAX_KEY: usize = 100;
@@ -69,6 +76,7 @@ struct Service<L> {
     broker: Broker<L>,
     themes: Themes,
     home: Arc<Home>,
+    cartridges: Arc<Cartridges>,
     endpoint: Endpoint,
     data: PathBuf,
     sessions: Sessions<Id>,
@@ -82,6 +90,7 @@ pub fn router<L: Launcher + 'static>(
     broker: Broker<L>,
     themes: Themes,
     home: Arc<Home>,
+    cartridges: Arc<Cartridges>,
     endpoint: Endpoint,
     data: &FilePath,
 ) -> Router {
@@ -90,6 +99,7 @@ pub fn router<L: Launcher + 'static>(
         broker,
         themes,
         home,
+        cartridges,
         endpoint,
         data: data.into(),
         sessions: Sessions::default(),
@@ -109,6 +119,11 @@ pub fn router<L: Launcher + 'static>(
         .route("/v1/launches", post(launch))
         .route("/v1/preferences", post(prefer))
         .route("/v1/launches/{id}", get(launched))
+        .route("/v1/devices", get(devices))
+        .route("/v1/devices/{id}/games", get(drive_games))
+        .route("/v1/devices/{id}/eject", post(eject))
+        .route("/v1/registrations", post(register))
+        .route("/v1/registrations/{id}", delete(unregister))
         .route("/v1/theme/start", post(start_theme))
         .route("/v1/theme/works", post(theme_works))
         .route("/v1/appearance", get(appearance).put(change_appearance))
@@ -178,6 +193,20 @@ impl From<LibraryError> for Refused {
                 eprintln!("media-core: {error}");
                 let message = "The library could not be used.";
                 Self::new(StatusCode::INTERNAL_SERVER_ERROR, "LIBRARY", message)
+            }
+        }
+    }
+}
+
+impl From<CartridgeError> for Refused {
+    fn from(error: CartridgeError) -> Self {
+        let message = error.to_string();
+        match error {
+            CartridgeError::Library(error) => error.into(),
+            CartridgeError::Gone => Self::new(StatusCode::CONFLICT, "DEVICE_CHANGED", message),
+            CartridgeError::InUse => Self::new(StatusCode::CONFLICT, "BUSY", message),
+            CartridgeError::CannotPlay | CartridgeError::Drive(_) => {
+                Self::new(StatusCode::UNPROCESSABLE_ENTITY, "DEVICE", message)
             }
         }
     }
@@ -478,19 +507,20 @@ async fn launch<L: Launcher + 'static>(
         _ => Origin::Remote,
     };
     // Finishes even if the client goes away. It learns the result by asking again.
-    let work = async move {
-        service
-            .broker
-            .launch(&profile, &key, origin, &request)
-            .await
-    };
+    let broker = service.clone();
+    let work = async move { broker.broker.launch(&profile, &key, origin, &request).await };
     let answer = tokio::spawn(work).await.map_err(|_| {
         let message = "The service failed. Ask again with the same key.";
         Refused::new(StatusCode::INTERNAL_SERVER_ERROR, "INTERNAL", message)
     })??;
     let conflict = |code, message: &str| Refused::new(StatusCode::CONFLICT, code, message);
     Err(match answer {
-        Ok(receipt) => return Ok((StatusCode::ACCEPTED, Json(receipt)).into_response()),
+        Ok(receipt) => {
+            if receipt.state == LaunchState::Failed {
+                service.cartridges.check_soon();
+            }
+            return Ok((StatusCode::ACCEPTED, Json(receipt)).into_response());
+        }
         Err(Refusal::NoSuchWork) => Refused::not_found(),
         Err(Refusal::KeyReused) => conflict("KEY_REUSED", "This key belongs to another request."),
         Err(Refusal::Choose(choices)) => {
@@ -552,6 +582,74 @@ async fn launched<L: Launcher + 'static>(
 ) -> Reply<contracts::LaunchReceipt> {
     let mut library = service.library.lock().await;
     Ok(Json(library.launch(&profile, &id(launch)?).await?))
+}
+
+async fn devices<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    Caller(profile): Caller,
+) -> Reply<DevicesView> {
+    let roots = read_roots(&service.data).unwrap_or_default();
+    let known: Vec<PathBuf> = roots.into_iter().map(|root| root.path).collect();
+    let drives = service
+        .cartridges
+        .drives(&service.library, &profile, &known);
+    let drives = drives.await?;
+    let any = |state| drives.iter().any(|drive| drive.state == state);
+    let cartridge = [DeviceState::Ready, DeviceState::NeedsReview];
+    Ok(Json(DevicesView {
+        disc: DeviceState::Empty,
+        cartridge: cartridge
+            .into_iter()
+            .find(|state| any(*state))
+            .unwrap_or(DeviceState::Empty),
+        drives,
+    }))
+}
+
+async fn drive_games<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(drive): Path<String>,
+) -> Reply<Vec<DriveGame>> {
+    let drive = id(drive)?;
+    let games = service.cartridges.games(&service.library, &drive);
+    Ok(Json(games.await?))
+}
+
+async fn eject<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(drive): Path<String>,
+) -> Result<StatusCode, Refused> {
+    let drive = id(drive)?;
+    let ejected = service.cartridges.eject(&service.library, &drive);
+    ejected.await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Only the TV app's own sheet asks for this, after the owner agreed.
+async fn register<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<RegisterCartridge>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(asked) = body?;
+    let done = service.cartridges.register(&service.library, &asked);
+    done.await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn unregister<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(cartridge): Path<String>,
+) -> Result<StatusCode, Refused> {
+    let cartridge = id(cartridge)?;
+    let mut library = service.library.lock().await;
+    library.revoke_cartridge(&cartridge).await?;
+    drop(library);
+    service.cartridges.look(&service.library, true).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

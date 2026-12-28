@@ -8,6 +8,7 @@ use sqlx::sqlite::{SqliteConnection, SqliteRow};
 use sqlx::{Connection, Row};
 
 use crate::browse::provider;
+use crate::cartridges::{Approved, approval};
 use crate::{Library, LibraryError, Result, announce, now, stored_id};
 
 /// What asked for a launch.
@@ -34,6 +35,8 @@ pub struct Installed {
     pub external_id: String,
     pub root_ref: String,
     pub relative_path: String,
+    /// Only for a cartridge, and only while the owner trusts it.
+    pub cartridge: Option<Approved>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -139,6 +142,7 @@ impl Library {
             external_id: row.try_get(2)?,
             root_ref: row.try_get(3)?,
             relative_path: row.try_get(4)?,
+            cartridge: approval(&mut tx, &source).await?,
         };
         let id: String = sqlx::query_scalar("SELECT 'run-' || lower(hex(randomblob(16)))")
             .fetch_one(&mut *tx)

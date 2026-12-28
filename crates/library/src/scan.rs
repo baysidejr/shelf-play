@@ -75,11 +75,13 @@ impl Library {
         if !is_newest(&mut tx, &scan).await? {
             return Ok(Outcome::Stale);
         }
-        let available: Vec<String> =
-            sqlx::query_scalar("SELECT id FROM installations WHERE root_ref = ? AND available = 1")
-                .bind(&scan.root)
-                .fetch_all(&mut *tx)
-                .await?;
+        let available: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM installations WHERE root_ref = ? AND available = 1
+                 AND cartridge_id IS NULL",
+        )
+        .bind(&scan.root)
+        .fetch_all(&mut *tx)
+        .await?;
         let mut changed = false;
         for gone in available.iter().filter(|id| !scan.seen.contains(*id)) {
             sqlx::query("UPDATE installations SET available = 0 WHERE id = ?")
@@ -100,7 +102,8 @@ impl Library {
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await?;
         next_scan(&mut tx, root).await?;
         let gone = sqlx::query(
-            "UPDATE installations SET available = 0 WHERE root_ref = ? AND available = 1",
+            "UPDATE installations SET available = 0 WHERE root_ref = ? AND available = 1
+                 AND cartridge_id IS NULL",
         )
         .bind(root)
         .execute(&mut *tx)
@@ -212,7 +215,7 @@ async fn add(db: &mut SqliteConnection, item: &Found) -> Result<String> {
 }
 
 /// The same copy gets the same ID in every library, so that nothing depends on the scan order.
-fn new_id(prefix: &str, parts: &[&str]) -> Result<Id> {
+pub(crate) fn new_id(prefix: &str, parts: &[&str]) -> Result<Id> {
     let digest = packaging::digest(parts.join("\0").as_bytes())?;
     Id::try_from(format!("{prefix}-{}", &digest[..40]))
         .map_err(|error| LibraryError::Io(std::io::Error::other(error)))

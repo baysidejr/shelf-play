@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use broker::{Broker, Launcher};
+use cartridges::Cartridges;
 use home::Home;
 use library::{Library, LibraryError};
 use local_games::Clients;
@@ -17,12 +18,14 @@ use tokio::sync::Mutex;
 
 mod appearance;
 mod capabilities;
+mod cartridges;
 mod home;
 mod launcher;
 mod pictures;
 mod roots;
 mod server;
 
+pub use cartridges::Drives;
 pub use home::{ask_home, put_in_front};
 pub use launcher::ThisComputer;
 pub use pictures::PictureFinder;
@@ -38,8 +41,9 @@ pub fn endpoint_file(data: &Path) -> PathBuf {
     data.join("core.endpoint.json")
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Options {
+    pub drives: Drives,
     /// Brings up the TV app as well.
     pub show_tv: bool,
     /// Answers the remote's Home button. Only one program on a computer can.
@@ -67,11 +71,13 @@ pub async fn run(
     let endpoint = Endpoint::new(listener.local_addr()?)?;
     endpoint.publish(&endpoint_file(data))?;
     let home = Arc::new(Home::new(data));
+    let cartridges = Arc::new(Cartridges::new(options.drives));
     let router = server::router(
         library.clone(),
         broker,
         themes,
         home.clone(),
+        cartridges.clone(),
         endpoint,
         data,
     );
@@ -89,6 +95,7 @@ pub async fn run(
     tokio::select! {
         result = axum::serve(listener, router) => result?,
         result = keep_up(data, &library) => result?,
+        result = cartridges.watch(&library) => result?,
         () = show => {}
     }
     Ok(Some(()))

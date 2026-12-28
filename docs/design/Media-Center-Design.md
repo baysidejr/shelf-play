@@ -437,6 +437,8 @@ While a game or movie owns the foreground, pause motion, release nonessential te
 
 **Cartridge format.** Read a small UTF-8 `cartridge.json` containing `schemaVersion`, `cartridgeId`, `workId`, `editionId` and `payloadId`. The payload ID is a selector into a locally approved registration. It is never an executable string. Cap the manifest at 16 KiB. Check the current volume identity, recorded manifest digest, approved relative path, containment and executable identity on every mount and before launch. A change requires explicit review. Resolve drive letters and mount points dynamically. On surprise removal stop pending work, warn, preserve metadata and leave existing processes under OS control. Test safe ejection separately on every supported filesystem.
 
+As built, the volume is told apart by the serial number of its file system on Windows and by its UUID on Linux. A cartridge holds a GOG game or a folder with a program, at the top of the drive or in a folder called `Games`. Approving one writes `cartridge.json` and records its digest, the program's digest and how the program is started. All of these are checked when the drive is connected and again right before a start. Files are not read while a drive just stays connected, so that it can go to sleep.
+
 **Disc backup workflow.** Use a supported external adapter such as MakeMKV for media the owner is authorized to back up. Probe capabilities for full-disc backup and title export separately. If only one works, explain the difference. Never silently convert a requested full backup into one title. Use an explicit owner confirmation identifying drive, content, format, destination and estimated space. Enforce one job per drive and one reserved destination. This design contains no decryption or access-control bypass logic.
 
 | Job state | Persisted decision and next step |
@@ -488,10 +490,12 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `POST /v1/launches` | LaunchRequest and idempotency key | 202 with receipt for accepted handoff. 409 contains typed choices when selection is needed, or what is being played. Naming that launch in `insteadOf` leaves it behind. |
 | `GET /v1/launches/{id}` | Receipt ID | Current state, reason, session certainty and restore target. |
 | `GET /v1/devices` | None | Current devices, capabilities and insertion generations. No raw tag values. |
-| `POST /v1/devices/{id}/actions` | Current generation, action `play`, `eject` or `backup`, optional confirmed plan ID | 202 with launch or job receipt. Drive locks and stale generation fail explicitly. |
+| `GET /v1/devices/{id}/games` | Drive ID | The games on a drive that the owner can approve, and the titles that they may belong to. |
+| `POST /v1/devices/{id}/eject` | Drive ID | The drive can be unplugged. A drive has another ID after every connection, so an old one answers `DEVICE_CHANGED`. |
 | `POST /v1/backup-plans` | Device ID, generation, mode, approved destination ID | Expiring plan ID, required capacity estimate and trusted confirmation summary. |
 | `GET /v1/jobs/{id}` and `POST /v1/jobs/{id}/cancel` | Job ID | Job snapshot or accepted cancellation. Publishing can return `TOO_LATE`. |
-| `POST /v1/registrations` | Owner-approved pending device or tag handle, work ID and optional source ID | Binding receipt. Pairing occurs only in a local system sheet. |
+| `POST /v1/registrations` | Drive ID, game ID and optional work ID | The drive is a cartridge. Only the TV app's own sheet asks for this. |
+| `DELETE /v1/registrations/{id}` | Cartridge ID | It starts nothing any more. Its title and history stay. |
 | `GET /v1/recent` | None | The titles last played. |
 | `POST /v1/preferences` | Source ID | Remembers which copy Play starts. |
 | `GET /v1/packages` | None | Kind, file name and digest of each package in the inbox. |

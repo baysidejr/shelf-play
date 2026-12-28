@@ -8,10 +8,11 @@ use std::time::{Duration, Instant};
 use broker::{End, Launcher, Started};
 use desktop::{Arguments, Program};
 use domain::Provider;
-use library::Installed;
-use local_games::{CannotPlay, Contents, Film, Seen, film, gog_task, scan};
+use library::{Approved, Installed};
+use local_games::{CannotPlay, Contents, Film, PlayTask, Seen, film, gog_task, scan};
 use serde::Deserialize;
 
+use crate::cartridges::{Distrust, Drives, find};
 use crate::roots::{Root, read_roots};
 
 /// A program that ends sooner may have opened the real game, or crashed.
@@ -19,21 +20,28 @@ const TOO_SOON: Duration = Duration::from_secs(20);
 
 pub struct ThisComputer {
     data: PathBuf,
+    drives: Drives,
 }
 
 impl ThisComputer {
-    pub fn new(data: &Path) -> Self {
-        Self { data: data.into() }
+    pub fn new(data: &Path, drives: Drives) -> Self {
+        Self {
+            data: data.into(),
+            drives,
+        }
     }
 }
 
 impl Launcher for ThisComputer {
     async fn start(&self, copy: &Installed) -> Started {
-        let (data, copy) = (self.data.clone(), copy.clone());
+        let (data, drives, copy) = (self.data.clone(), self.drives.clone(), copy.clone());
         // A sleeping drive can take seconds.
-        tokio::task::spawn_blocking(move || start(&data, &copy))
-            .await
-            .unwrap_or(Started::Unknown)
+        tokio::task::spawn_blocking(move || match &copy.cartridge {
+            Some(approved) => cartridge(&drives, approved),
+            None => start(&data, &copy),
+        })
+        .await
+        .unwrap_or(Started::Unknown)
     }
 }
 
@@ -79,6 +87,10 @@ fn gog(root: &Root, copy: &Installed) -> Started {
         Err(CannotPlay::Missing) => return Started::No("COPY_MISSING"),
         Err(CannotPlay::Unclear) => return Started::No("NOT_SUPPORTED"),
     };
+    play(task)
+}
+
+fn play(task: PlayTask) -> Started {
     let program = Program {
         path: task.program,
         folder: task.folder,
@@ -87,6 +99,18 @@ fn gog(root: &Root, copy: &Installed) -> Started {
     match (run(&program), task.is_launcher) {
         (Started::Running(_), true) => Started::HandedOff,
         (started, _) => started,
+    }
+}
+
+/// Checks everything that the owner approved right before the start.
+fn cartridge(drives: &Drives, approved: &Approved) -> Started {
+    match find(drives, approved) {
+        Ok(task) if cfg!(not(windows)) && task.program.extension() == Some("exe".as_ref()) => {
+            Started::No("WRONG_SYSTEM")
+        }
+        Ok(task) => play(task),
+        Err(Distrust::Missing) => Started::No("COPY_MISSING"),
+        Err(Distrust::Changed) => Started::No("CARTRIDGE_CHANGED"),
     }
 }
 
@@ -203,6 +227,7 @@ mod tests {
             external_id: "21".into(),
             root_ref: "games".into(),
             relative_path: "Steel".into(),
+            cartridge: None,
         };
         (root, copy)
     }
@@ -251,6 +276,7 @@ mod tests {
             external_id: "films/Harbor".into(),
             root_ref: "films".into(),
             relative_path: "Harbor".into(),
+            cartridge: None,
         };
         // No program opens a folder by itself.
         assert!(matches!(
