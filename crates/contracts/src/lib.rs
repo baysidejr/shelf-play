@@ -27,7 +27,8 @@ pub use fixture::{ArtFallback, DeviceState, Devices, Fixture, FixtureError, Laun
 pub use job::{BackupMode, BackupPlan, Destination, JobState, JobView, StartBackup};
 pub use launch::{Anchor, Choice, LaunchReceipt, LaunchRequest, LaunchState};
 pub use projection::{
-    EditionSummary, Highlight, HistoryView, Place, Projection, SourceSummary, WorkCard, WorkDetail,
+    EditionSummary, EventPicture, Highlight, HistoryView, Place, Projection, SourceSummary,
+    WorkCard, WorkDetail,
 };
 pub use service::{
     API_VERSION, Change, Changes, Hello, HistoryPage, HomeResult, Problem, Profile, Snapshot,

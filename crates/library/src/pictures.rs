@@ -53,7 +53,7 @@ impl Library {
         Ok(tx.commit().await?)
     }
 
-    fn copy(&self, file: &Path) -> Result<Option<Asset>> {
+    pub(crate) fn copy(&self, file: &Path) -> Result<Option<Asset>> {
         let staging = self.root.join("staging-pictures");
         remove(&staging)?;
         fs::create_dir_all(&staging)?;

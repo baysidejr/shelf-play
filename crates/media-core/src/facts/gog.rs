@@ -5,11 +5,9 @@ use library::{Asked, Library};
 use serde::Deserialize;
 use tokio::sync::Mutex;
 
-use super::{
-    Facts, GENRES, LARGEST, PAUSE, description, filled, keep, known, numbered, percent, year,
-};
+use super::{Facts, GENRES, LARGEST, PAUSE, description, filled, keep, numbered, percent, year};
 use crate::Failure;
-use crate::stores::{Unread, read, titles};
+use crate::stores::{Unread, known, read, titles};
 
 #[derive(Debug, Deserialize)]
 struct Game {

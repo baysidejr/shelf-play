@@ -345,6 +345,8 @@ A published revision is immutable. Activate by appending the snapshot and moving
 
 **Written by Claude.** The owner can ask for the history of one game, or of all that have none. `crates/media-core/src/claude.rs` sends the title and the names of its stores to Claude with the owner's own key, and lets it search the web. The answer has a fixed shape. An event stays only when one of its sources is a page that the searches of that same answer returned, and when it passes the rules for every history. The rest is left out, and the owner sees how much. The result is a draft in `timelines/` in the library folder until the owner publishes it. Nothing is asked again without the owner, because every answer costs money.
 
+**Found pictures.** `crates/media-core/src/event_pictures` looks for a picture for each event whose author gave it none. It takes the box of a game or expansion that GOG or Steam sold on the day of the event, then the picture that a source page names for links to it (`og:image`), then a screenshot of the game from its store. No two events of a history get the same one. The library keeps its own copy with the address and a credit, outside the history, because other people's pictures can't be shared under the license of the timelines. Anyone can write a history, so its addresses are not trusted: only HTTPS to names that lead to public addresses, checked again at every redirect, with limits on time and size, and the file must be a picture. The owner can turn it off.
+
 `crates/library` publishes. The old order is that of the newest revision that still had the event. Revision numbers belong to the library, not to the author's workspace, and are never reused. Whoever publishes names the active revision they saw, and a history that changed since is refused. A game has one history, so another history for the same game is refused by name. The library names pictures by their content, because two authors can use one file name for different pictures. The TV app reaches this in M3, when `media-core` exists.
 
 ### Content contract and selection
@@ -499,7 +501,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/bootstrap` | None | Active profile, library generation, session epoch, event cursor, and the place that the game being played was started from. |
 | `GET /v1/capabilities` | None | The system, and the status of each thing the app can do with the reason when it does not work. |
 | `GET /v1/choices` | None | The players for films that are there, the chosen one, and whether the TV app opens at sign-in. |
-| `PUT /v1/choices` | Any of `player`, `opensAtSignIn`, `storeCountry`, `largeText`, `reducedMotion`, `sounds`, `storeFacts`, `scraper` | Changes what it names. `NOT_THERE` when this computer does not have it. |
+| `PUT /v1/choices` | Any of `player`, `opensAtSignIn`, `storeCountry`, `largeText`, `reducedMotion`, `sounds`, `storeFacts`, `scraper`, `timelinePictures` | Changes what it names. `NOT_THERE` when this computer does not have it. |
 | `GET /v1/keys` | None | For each online service whether there is a key, and whether the service took it. Never the key. |
 | `PUT /v1/keys/{name}` | The key, or an empty text to take it away | Keeps it in `keys.json` beside the owner's other keys, asks the service about it and says what it answered. |
 | `POST /v1/keys/{name}/check` | None | Asks the service again. |
@@ -516,7 +518,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/diagnostics` | None | Counters since the service started: starts, failures, taps, slow answers and problems. No titles, tags or paths. |
 | `GET /v1/library` | Optional kind, provider, available, query, opaque cursor, limit 1–5,000 | Stable page of WorkCards, generation and next cursor or null. |
 | `GET /v1/works/{id}` | Work ID | Metadata, source summaries, current availability, artwork IDs and optional history summary. |
-| `GET /v1/works/{id}/history` | Work ID | Active revision with highlights, full text, position and last-read event. Null is a successful empty state. |
+| `GET /v1/works/{id}/history` | Work ID | Active revision with highlights, full text, position and last-read event, and the pictures that this computer found for events. Null is a successful empty state. |
 | `POST /v1/works/{id}/facts` | Work ID | Asks the stores and the chosen extra source about this game again. |
 | `PUT /v1/works/{id}/hidden` | Whether to hide it | Takes a title off the shelves, or puts it back. Its history and progress stay. |
 | `POST /v1/history/{id}/progress` | Revision and event ID | Last-read anchor, read count and total for active revision. |
@@ -648,6 +650,7 @@ Use a local SQLite database owned by the Rust process. The companion `schemas/li
 | `assets` and `work_assets` | Asset ID, unique digest, type, byte count, work and role | Store bytes by digest on disk. Artwork and thumbnails can be regenerated. Personal artifacts cannot be evicted like cache entries. |
 | `histories` | `id TEXT`, `work_id TEXT UNIQUE`, `active_revision INTEGER?` | Only game works. The active pointer references a snapshot for that story. |
 | `history_revisions` | History ID, work ID, integer revision, creation time, validated snapshot JSON | Immutable, includes ordered chapters, event IDs, sources, artifacts and targets. Keep revision and content separate. |
+| `event_pictures` | History ID, event ID, when somebody looked, asset, address and credit | Found by this computer, so it is no part of a revision and never exported or shared. Without an asset it says that nobody had one. |
 | `history_progress` | Profile, history, event, seen revision and last-seen time | One row per seen event. Derive completion by intersection with current event IDs. |
 | `jobs` | ID, kind, source, key, state, percent, details, error, update time | Jobs survive TV restarts. Store destination reservations and completion markers. Validate transitions in Rust. |
 | `launch_intents` | ID, profile, request key and digest, origin, selected IDs, state, semantic anchor JSON | Enforce same-work constraints. Keep one receipt per profile and key. Unknown outcomes require reconciliation. |
@@ -1068,6 +1071,7 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | MC-53 | MC-52 | Sounds for every theme: when it appears, for moving, an edge, OK, Back and Play. `tools/make-sounds.py` makes them from sums of waves, so nothing is a recording. The owner can turn them down or off, and files in the library's `sounds` folder go first. |
 | MC-54 | MC-53 | Box art is always whole. A cover shrinks to fit its box in every theme and in the store, its own soft colors fill the rest, and titles stand beside or below it. Only wide scenes behind a page are cropped. When Claude does not take a request for a timeline, the TV says why. |
 | MC-55 | MC-54 | Information about games: year, description, genres, makers and ratings from the pages of GOG and Steam, kept for each copy, on the Details page of every theme. IGDB or TheGamesDB is an extra that the owner can choose in Settings, with a key of their own. |
+| MC-56 | MC-55 | A picture for each event of a timeline, found by each computer for itself in the stores and on the pages that the event names, kept in the library with a credit, and never shared with the timeline. |
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 

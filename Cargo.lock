@@ -2294,6 +2294,7 @@ dependencies = [
  "futures-util",
  "history-model",
  "httpdate",
+ "imagesize",
  "installer",
  "library",
  "local-games",

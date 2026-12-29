@@ -14,6 +14,7 @@ use broker::{Broker, Launcher};
 use cartridges::Cartridges;
 use covers::Covers;
 use discs::Discs;
+use event_pictures::EventPictures;
 use facts::Facts;
 use home::Home;
 use keys::Keys;
@@ -38,6 +39,7 @@ mod choices;
 mod claude;
 mod covers;
 mod discs;
+mod event_pictures;
 mod facts;
 mod github;
 mod home;
@@ -55,6 +57,7 @@ mod timelines;
 
 pub use cartridges::Drives;
 pub use covers::FilmSite;
+pub use event_pictures::{PictureSites, Reach};
 pub use facts::FactSites;
 pub use home::{ask_home, ask_to_quit, put_in_front, tell_tv_app};
 pub use launcher::ThisComputer;
@@ -126,6 +129,8 @@ pub struct Options {
     /// Where facts about games come from.
     pub fact_sites: FactSites,
     pub store_sites: StoreSites,
+    /// Where pictures for the events of histories come from.
+    pub picture_sites: PictureSites,
     pub claude_site: ClaudeSite,
     pub shared_site: SharedSite,
     /// The program that shows the stores' own pages, with its first arguments, instead of the usual one.
@@ -176,6 +181,7 @@ pub async fn run(
         &options.fact_sites,
     ));
     let facts = Facts::new(data, options.fact_sites, keys.clone())?;
+    let event_pictures = Arc::new(EventPictures::new(data, options.picture_sites)?);
     let shared = Shared::new(
         data.join("timelines"),
         options.shared_site,
@@ -212,6 +218,7 @@ pub async fn run(
         keys,
         timelines: timelines.clone(),
         look_now: look_now.clone(),
+        event_pictures: event_pictures.clone(),
         stores,
         endpoint,
         data: data.into(),
@@ -243,6 +250,7 @@ pub async fn run(
         () = tags.watch(&library, &broker, &home) => {}
         () = timelines.work() => {}
         () = timelines.look_for_shared() => {}
+        () = event_pictures.work(&library, &log) => {}
         () = show => {}
     }
     Ok(Some(()))

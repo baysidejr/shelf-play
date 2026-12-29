@@ -94,6 +94,7 @@ use crate::cartridges::{CartridgeError, Cartridges};
 use crate::choices;
 use crate::covers::Covers;
 use crate::discs::{DiscError, Discs};
+use crate::event_pictures::EventPictures;
 use crate::home::{Home, HomeError};
 use crate::keys::Keys;
 use crate::log::Log;
@@ -140,6 +141,7 @@ pub struct Service<L> {
     pub timelines: Arc<Timelines>,
     /// Wakes the search for games and films.
     pub look_now: Arc<Notify>,
+    pub event_pictures: Arc<EventPictures>,
     pub stores: Arc<Stores>,
     pub endpoint: Endpoint,
     pub data: PathBuf,
@@ -473,12 +475,16 @@ async fn choose<L: Launcher + 'static>(
 ) -> Result<StatusCode, Refused> {
     let Json(wanted) = body?;
     let asks_others = wanted.store_facts.is_some() || wanted.scraper.is_some();
-    let look_now = service.look_now.clone();
+    let wants_pictures = wanted.timeline_pictures == Some(true);
+    let (look_now, event_pictures) = (service.look_now.clone(), service.event_pictures.clone());
     let done = tokio::task::spawn_blocking(move || choices::choose(&service.data, &wanted)).await;
     match done.map_err(std::io::Error::other).flatten() {
         Ok(()) => {
             if asks_others {
                 look_now.notify_one();
+            }
+            if wants_pictures {
+                event_pictures.look_soon();
             }
             Ok(StatusCode::NO_CONTENT)
         }

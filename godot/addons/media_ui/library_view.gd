@@ -137,6 +137,11 @@ func event(id: String) -> Dictionary:
 	return _events.get(id, {})
 
 
+## The picture that this computer found for an event, as `assetId` and `credit`. Empty if there is none.
+func found_picture(work: String, event_id: String) -> Dictionary:
+	return _histories.get(history_of(work), {}).get("pictures", {}).get(event_id, {})
+
+
 func chapter_of(work: String, event_id: String) -> String:
 	for chapter: Dictionary in _chapters(work):
 		var events: Array = chapter["events"]
@@ -192,6 +197,10 @@ func items(bind: String, work: String, event_id: String, filter: String = "all")
 			for artifact: Dictionary in event(event_id).get("artifacts", []):
 				found.append({"key": artifact["id"], "title": artifact["caption"], "subtitle": "",
 					"art": artifact["assetId"]})
+			var picture: Dictionary = found_picture(work, event_id)
+			if not picture.is_empty():
+				found.append({"key": "found-picture", "title": picture["credit"], "subtitle": "",
+					"art": picture["assetId"]})
 	return MediaItems.new(found)
 
 

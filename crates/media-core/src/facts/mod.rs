@@ -9,14 +9,13 @@ use std::time::Duration;
 use contracts::Scraper;
 use domain::{About, Origin, Provider};
 use library::{Asked, Library, Unknown};
-use reqwest::{Client, StatusCode, redirect::Policy};
+use reqwest::{Client, redirect::Policy};
 use tokio::sync::Mutex;
 
 use crate::Failure;
 use crate::choices;
 use crate::keys::Keys;
 use crate::log::Log;
-use crate::stores::Unread;
 
 mod gog;
 pub mod igdb;
@@ -144,14 +143,6 @@ async fn keep(
         })
         .collect();
     Ok(library.lock().await.keep_facts(origin, &answers).await?)
-}
-
-/// A game that a site does not know is an answer too.
-fn known<T>(answer: Result<T, Unread>) -> Result<Option<T>, Unread> {
-    match answer {
-        Err(Unread::Http(error)) if error.status() == Some(StatusCode::NOT_FOUND) => Ok(None),
-        answer => answer.map(Some),
-    }
 }
 
 /// When two games fit, only the owner knows which one it is.

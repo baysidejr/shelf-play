@@ -49,6 +49,8 @@ pub struct ChoicesView {
     pub store_facts: bool,
     /// Fills the gaps that the stores leave.
     pub scraper: Scraper,
+    /// Whether events of histories get pictures from the pages that they name and from the stores.
+    pub timeline_pictures: bool,
 }
 
 /// Changes what it names, and leaves the rest.
@@ -72,4 +74,6 @@ pub struct Choose {
     pub store_facts: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scraper: Option<Scraper>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeline_pictures: Option<bool>,
 }

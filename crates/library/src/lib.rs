@@ -20,6 +20,7 @@ use tokio::sync::watch;
 mod appearance;
 mod browse;
 mod cartridges;
+mod event_pictures;
 mod events;
 mod facts;
 mod jobs;
@@ -33,6 +34,7 @@ mod upgrade;
 
 pub use browse::{Cursor, Filter, PAGE_LIMIT, Page};
 pub use cartridges::{Approved, Cartridge, Planned};
+pub use event_pictures::{Illustrated, Illustration};
 pub use events::Picture;
 pub use facts::{Asked, Unknown};
 pub use jobs::Job;
@@ -337,6 +339,7 @@ impl Library {
         let story = load(&mut tx, &history, revision).await?;
         let mut view = HistoryView::new(&story);
         view.place = place(&mut tx, &history, &story, profile).await?;
+        view.pictures = event_pictures::pictures(&mut tx, &history, &story).await?;
         Ok(Some(Reading {
             history,
             revision,

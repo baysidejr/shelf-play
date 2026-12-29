@@ -19,6 +19,7 @@ desktop.workspace = true
 domain.workspace = true
 history-model.workspace = true
 httpdate = "1.0.4"
+imagesize = { version = "0.15", default-features = false, features = ["jpeg", "png", "webp"] }
 installer.workspace = true
 library.workspace = true
 local-games.workspace = true
