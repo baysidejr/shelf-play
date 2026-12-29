@@ -466,7 +466,7 @@
           "kind": "text",
           "rect": [
             80,
-            260,
+            232,
             860,
             176
           ],
@@ -476,11 +476,23 @@
           "anchor": "bottom"
         },
         {
+          "id": "facts",
+          "kind": "text",
+          "rect": [
+            80,
+            416,
+            860,
+            36
+          ],
+          "bind": "selection.facts",
+          "fontSize": 24
+        },
+        {
           "id": "summary",
           "kind": "text",
           "rect": [
             80,
-            452,
+            460,
             860,
             96
           ],

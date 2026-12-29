@@ -16,7 +16,9 @@ use broker::{Launcher, Started};
 use desktop::{Disc, DiscDrive, Volume};
 use futures_util::SinkExt;
 use library::{Installed, Library};
-use media_core::{ClaudeSite, Drives, FilmSite, Options, StoreSites, endpoint_file, run};
+use media_core::{
+    ClaudeSite, Drives, FactSites, FilmSite, Options, StoreSites, endpoint_file, run,
+};
 use packaging::Kind;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -251,7 +253,42 @@ async fn plays_the_services() -> String {
             StatusCode::UNAUTHORIZED
         }
     };
+    // GOG and Steam know Steel Sky, and IGDB knows no game at all.
+    let game = async |UrlPath(id): UrlPath<String>| {
+        if id != "21" {
+            return Err(StatusCode::NOT_FOUND);
+        }
+        Ok(Json(json!({
+            "description": "Robert Foster is an innocent outsider in a vast city where people live and work in tall
+                towers, while the rich lie underground. Alone, save for a robot circuit board, he has to find out
+                who had him brought there. All the social problems of Union City are coming to a boil. It is one
+                person against the machine, and against time.<ul><li>A comic book</li></ul>",
+            "_embedded": {
+                "product": {"title": "Steel Sky", "globalReleaseDate": "1994-04-11T00:00:00+02:00"},
+                "developers": [{"name": "Harbor Games"}], "publishers": [{"name": "Pier Software"}],
+                "tags": [{"name": "Adventure", "level": 1}, {"name": "Sci-fi", "level": 2}],
+                "features": [{"name": "Single-player"}]}})))
+    };
+    let ratings = async || {
+        Json(json!({"products": [{"id": "21", "reviewsRating": 43, "reviewsCount": 9663}]}))
+    };
+    let steam = async || {
+        Json(json!({"response": {"store_items": [{"appid": 12,
+            "reviews": {"summary_filtered": {"review_count": 1200, "percent_positive": 91}}}]}}))
+    };
     let router = Router::new()
+        .route("/games/{id}", get(game))
+        .route("/ratings", get(ratings))
+        .route("/steam", get(steam))
+        .route(
+            "/tags",
+            get(async || Json(json!({"response": {"tags": []}}))),
+        )
+        .route(
+            "/token",
+            post(async || Json(json!({"access_token": "pass"}))),
+        )
+        .route("/igdb/{what}", post(async || Json(json!([]))))
         .route("/configuration", get(films))
         .route("/v1/models", get(models))
         .route("/v1/messages", post(claude::messages));
@@ -331,6 +368,15 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
                 film_site: FilmSite {
                     api: services.clone(),
                     pictures: services.clone(),
+                },
+                fact_sites: FactSites {
+                    gog_games: format!("{services}/games"),
+                    gog_catalog: format!("{services}/ratings"),
+                    steam_details: format!("{services}/steam"),
+                    steam_tags: format!("{services}/tags"),
+                    igdb_token: format!("{services}/token"),
+                    igdb: format!("{services}/igdb"),
+                    the_games_db: services.clone(),
                 },
                 claude_site: ClaudeSite(services),
                 shared_site,

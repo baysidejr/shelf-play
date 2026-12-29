@@ -9,7 +9,7 @@ use broker::{Launcher, Started};
 use contracts::HomeResult;
 use library::{Installed, Library};
 use loopback::Endpoint;
-use media_core::{ClaudeSite, Drives, Failure, Options, ask_home, endpoint_file, run};
+use media_core::{ClaudeSite, Drives, FactSites, Failure, Options, ask_home, endpoint_file, run};
 use reqwest::{Client, Method, RequestBuilder, StatusCode};
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
@@ -116,11 +116,26 @@ impl Tv {
     }
 }
 
+/// Tests ask nobody on the internet about games.
+fn silent_facts() -> FactSites {
+    let nobody = "http://127.0.0.1:9".to_owned();
+    FactSites {
+        gog_games: nobody.clone(),
+        gog_catalog: nobody.clone(),
+        steam_details: nobody.clone(),
+        steam_tags: nobody.clone(),
+        igdb_token: nobody.clone(),
+        igdb: nobody.clone(),
+        the_games_db: nobody,
+    }
+}
+
 /// The computer that runs the tests can have drives of its own.
 fn no_drives() -> Options {
     Options {
         drives: Drives::new(Vec::new),
         shared_site: collection::nobody(),
+        fact_sites: silent_facts(),
         ..Options::default()
     }
 }
@@ -608,7 +623,8 @@ async fn settings_changes_the_folders_and_keeps_keys_to_itself() {
         known,
         json!([
         {"name": "tmdb", "state": "kept"}, {"name": "anthropic", "state": "missing"},
-        {"name": "github", "state": "missing"}])
+        {"name": "github", "state": "missing"}, {"name": "igdb", "state": "missing"},
+        {"name": "thegamesdb", "state": "missing"}])
     );
     let body = json!({"key": 5});
     let refused = answer(tv.request(Method::PUT, "/keys/anthropic").json(&body)).await;

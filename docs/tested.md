@@ -1,6 +1,6 @@
 # What was really tried
 
-As of December 28, 2026. Automated tests cover the rules. This page says on which systems and devices anything ran,
+As of December 29, 2026. Automated tests cover the rules. This page says on which systems and devices anything ran,
 so that nobody takes a stand-in for the real thing.
 
 ## Systems
@@ -27,6 +27,8 @@ so that nobody takes a stand-in for the real thing.
 | Film player | A sample program. PowerDVD 24 opened a film full screen on your PC, started by hand. VLC played two there full screen and closed itself, started from Media Center. Media Center came back both times. |
 | The Movie Database | A small server that answers as its documentation describes. The real one gave the right covers for two films on your PC. |
 | GOG and Steam as stores | Small servers with made-up games, and a page with a cart, a list and a payment field on another site. The real lists, prices and pictures were read on December 28, and the store window put a game into a guest cart at each store, on Linux. Nothing was bought and nobody signed in. |
+| GOG and Steam for information about games | Small servers. The real ones gave the years, ratings and descriptions of four games on December 29. |
+| IGDB and TheGamesDB | Small servers that answer as their documentation describes. The real ones were never asked, because that needs a key. |
 | An AI that designs a theme | Scripted clients |
 
 What is left for a person is in [Questions](questions.md).
@@ -56,4 +58,5 @@ above. Paths are below `crates`, and names ending in `.gd` are in `godot/tests`.
 | AC-26 | `library/src/upgrade.rs`, `setup/tests/upgrade.rs` |
 | AC-30 | `media-core/src/stores/tests.rs`, `run_tv.gd` |
 | AC-31 | `store-window/tests/window.rs`, on Linux and on your PC with Windows |
+| AC-32 | `media-core/src/facts/tests.rs`, `run_tv.gd` |
 | AC-28, AC-29 | Not met yet. [Measurements](measurements.md) has the first numbers, from a computer that can't show whether the targets are met. |

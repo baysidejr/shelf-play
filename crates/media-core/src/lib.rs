@@ -14,6 +14,7 @@ use broker::{Broker, Launcher};
 use cartridges::Cartridges;
 use covers::Covers;
 use discs::Discs;
+use facts::Facts;
 use home::Home;
 use keys::Keys;
 use library::{Library, LibraryError};
@@ -37,6 +38,7 @@ mod choices;
 mod claude;
 mod covers;
 mod discs;
+mod facts;
 mod github;
 mod home;
 mod keys;
@@ -53,6 +55,7 @@ mod timelines;
 
 pub use cartridges::Drives;
 pub use covers::FilmSite;
+pub use facts::FactSites;
 pub use home::{ask_home, ask_to_quit, put_in_front, tell_tv_app};
 pub use launcher::ThisComputer;
 pub use pictures::PictureFinder;
@@ -120,6 +123,8 @@ pub struct Options {
     pub home_button: bool,
     /// Where covers of films come from, once the owner has a key.
     pub film_site: FilmSite,
+    /// Where facts about games come from.
+    pub fact_sites: FactSites,
     pub store_sites: StoreSites,
     pub claude_site: ClaudeSite,
     pub shared_site: SharedSite,
@@ -168,7 +173,9 @@ pub async fn run(
         &options.film_site.api,
         &claude_site,
         &options.shared_site.api,
+        &options.fact_sites,
     ));
+    let facts = Facts::new(data, options.fact_sites, keys.clone())?;
     let shared = Shared::new(
         data.join("timelines"),
         options.shared_site,
@@ -225,7 +232,7 @@ pub async fn run(
     };
     tokio::select! {
         result = axum::serve(listener, router) => result?,
-        result = keep_up(data, &library, &covers, &timelines, &look_now, &log) => result?,
+        result = keep_up(data, &library, &covers, &facts, &timelines, &look_now, &log) => result?,
         result = cartridges.watch(&library) => result?,
         result = discs.watch(&library) => result?,
         // Leaves a moment for the reply, and for the TV app to close.
@@ -246,6 +253,7 @@ async fn keep_up(
     data: &Path,
     library: &Mutex<Library>,
     covers: &Covers,
+    facts: &Facts,
     timelines: &Timelines,
     look_now: &Notify,
     log: &Log,
@@ -269,15 +277,16 @@ async fn keep_up(
             Err(error) => log.problem("roots.json", &error),
         }
         library.lock().await.forget_old_events().await?;
-        // A large library needs more than one turn for its first covers.
+        // A large library needs more than one turn for its first covers and facts.
         let missing = pictures.missing();
         let covers_then_rest = async {
-            let _ = timeout_at(next, covers.look(library, &missing, log)).await;
+            let covers = timeout_at(next, covers.look(library, &missing, log));
+            let _ = tokio::join!(covers, timeout_at(next, facts.look(library, log)));
             sleep_until(next).await;
         };
         tokio::select! {
             () = covers_then_rest => {}
-            // Settings changed the folders or a key.
+            // Settings changed the folders, a key or who is asked.
             () = look_now.notified() => {}
         }
     }

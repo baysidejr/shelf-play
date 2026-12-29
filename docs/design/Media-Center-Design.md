@@ -499,7 +499,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/bootstrap` | None | Active profile, library generation, session epoch, event cursor, and the place that the game being played was started from. |
 | `GET /v1/capabilities` | None | The system, and the status of each thing the app can do with the reason when it does not work. |
 | `GET /v1/choices` | None | The players for films that are there, the chosen one, and whether the TV app opens at sign-in. |
-| `PUT /v1/choices` | Any of `player`, `opensAtSignIn`, `storeCountry`, `largeText`, `reducedMotion`, `sounds` | Changes what it names. `NOT_THERE` when this computer does not have it. |
+| `PUT /v1/choices` | Any of `player`, `opensAtSignIn`, `storeCountry`, `largeText`, `reducedMotion`, `sounds`, `storeFacts`, `scraper` | Changes what it names. `NOT_THERE` when this computer does not have it. |
 | `GET /v1/keys` | None | For each online service whether there is a key, and whether the service took it. Never the key. |
 | `PUT /v1/keys/{name}` | The key, or an empty text to take it away | Keeps it in `keys.json` beside the owner's other keys, asks the service about it and says what it answered. |
 | `POST /v1/keys/{name}/check` | None | Asks the service again. |
@@ -517,6 +517,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/library` | Optional kind, provider, available, query, opaque cursor, limit 1–5,000 | Stable page of WorkCards, generation and next cursor or null. |
 | `GET /v1/works/{id}` | Work ID | Metadata, source summaries, current availability, artwork IDs and optional history summary. |
 | `GET /v1/works/{id}/history` | Work ID | Active revision with highlights, full text, position and last-read event. Null is a successful empty state. |
+| `POST /v1/works/{id}/facts` | Work ID | Asks the stores and the chosen extra source about this game again. |
 | `PUT /v1/works/{id}/hidden` | Whether to hide it | Takes a title off the shelves, or puts it back. Its history and progress stay. |
 | `POST /v1/history/{id}/progress` | Revision and event ID | Last-read anchor, read count and total for active revision. |
 | `GET /v1/assets/{id}` | Variant `thumb`, `card`, `hero` or `original` | Authenticated local bytes with content type, size and cache validator. Bounded byte ranges for media. |
@@ -718,6 +719,11 @@ Each ID names a product obligation. MUST is required for the identified capabili
 - FR-31: The Store MUST show GOG and Steam together, GOG alone and Steam alone, with the same shelves, layout and controls for each.
 - FR-32: A game that both stores sell MUST appear once with both prices, and an uncertain match MUST stay apart.
 - FR-33: A controller alone MUST be enough to put a game into a store's cart and to get through its checkout. The payment itself MUST stay on the pages of the store or bank.
+
+### Information about games
+
+- FR-34: Year, description, genres, makers and ratings of a game MUST come from the public pages of its own store, without a key or AI, and stay readable offline.
+- FR-35: Another source MUST be off until the owner chooses it, only fill what the stores leave open, and be skipped when a title fits more than one game.
 
 ## Non-Functional Requirements
 
@@ -933,6 +939,12 @@ Given a stand-in store with a cart, a text field, a list and a payment field on 
 When somebody uses only the buttons of a controller  
 Then the game is in the cart, every field can be filled in, the pay button can be pressed, and the TV app comes back afterwards.
 
+### AC-32: Know what a game is (FR-34, FR-35)
+
+Given a game from both stores and stand-ins for GOG, Steam, IGDB and TheGamesDB  
+When the stores have answered, then the owner chooses an extra source and enters its key  
+Then the game's page shows one year, both ratings and a description, the extra source only fills gaps, and its key is in no answer or log.
+
 ## Edge Cases
 
 - EC-1: The NFC API redacts the stable identifier or also launches media → Disallow event mode. Qualify a mapping-only path or show setup required.
@@ -1055,6 +1067,7 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | MC-52 | MC-51 | Every theme that comes with the app can be chosen by name in Settings and shows right away, without leaving Settings or losing the place. |
 | MC-53 | MC-52 | Sounds for every theme: when it appears, for moving, an edge, OK, Back and Play. `tools/make-sounds.py` makes them from sums of waves, so nothing is a recording. The owner can turn them down or off, and files in the library's `sounds` folder go first. |
 | MC-54 | MC-53 | Box art is always whole. A cover shrinks to fit its box in every theme and in the store, its own soft colors fill the rest, and titles stand beside or below it. Only wide scenes behind a page are cropped. When Claude does not take a request for a timeline, the TV says why. |
+| MC-55 | MC-54 | Information about games: year, description, genres, makers and ratings from the pages of GOG and Steam, kept for each copy, on the Details page of every theme. IGDB or TheGamesDB is an extra that the owner can choose in Settings, with a key of their own. |
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 

@@ -334,13 +334,25 @@
           "bind": "selection.backdrop"
         },
         {
+          "id": "facts",
+          "kind": "text",
+          "rect": [
+            784,
+            160,
+            1056,
+            36
+          ],
+          "bind": "selection.facts",
+          "fontSize": 24
+        },
+        {
           "id": "summary",
           "kind": "text",
           "rect": [
             784,
-            168,
+            202,
             1056,
-            120
+            84
           ],
           "bind": "selection.summary",
           "fontSize": 30

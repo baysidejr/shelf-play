@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use domain::{Chapter, Id, Library, Provider, Story, Work, WorkKind};
+use domain::{About, Chapter, Id, Library, Provider, Story, Work, WorkKind};
 use serde::{Deserialize, Serialize};
 
 use crate::{Devices, Fixture, FixtureError};
@@ -24,6 +24,9 @@ pub struct WorkCard {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkDetail {
     pub summary: Option<String>,
+    /// What stores and other collections say about it. Absent until one of them was asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<About>,
     /// Wide artwork. Without it the cover backs `selection.backdrop`.
     pub backdrop_id: Option<Id>,
     /// Backs `selection.next` while this work is selected.
@@ -174,6 +177,7 @@ fn detail(library: &Library, order: &[&Id], work: &Work) -> WorkDetail {
         .collect();
     WorkDetail {
         summary: work.summary.clone(),
+        about: work.about.clone(),
         backdrop_id: None,
         next_id: next(library, order, &work.id),
         editions: library

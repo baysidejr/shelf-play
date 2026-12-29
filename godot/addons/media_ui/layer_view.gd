@@ -192,8 +192,8 @@ func _draw() -> void:
 		"caption":
 			_draw_text(value, font_size(24), style.regular, style.muted, side)
 		_:
-			var is_summary: bool = data.get("bind") == "selection.summary"
-			_draw_text(value, font_size(34), style.regular if is_summary else style.bold, style.ink, side)
+			var is_plain: bool = data.get("bind") in ["selection.summary", "selection.facts"]
+			_draw_text(value, font_size(34), style.regular if is_plain else style.bold, style.ink, side)
 
 
 ## Each key in a circle or a pill, and what it does.

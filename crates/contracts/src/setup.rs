@@ -10,6 +10,10 @@ pub enum KeyName {
     Anthropic,
     /// Where people share timelines.
     Github,
+    /// Facts about games. Its key is the ID and the secret of an app at Twitch, with a colon between them.
+    Igdb,
+    /// Facts about games.
+    TheGamesDb,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

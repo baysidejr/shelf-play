@@ -6,7 +6,7 @@ use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use contracts::{ChoicesView, Choose, FilmPlayer, Sounds};
+use contracts::{ChoicesView, Choose, FilmPlayer, Scraper, Sounds};
 use serde::{Deserialize, Serialize};
 
 use crate::stores::{Country, country};
@@ -26,6 +26,10 @@ struct Kept {
     reduced_motion: bool,
     #[serde(default)]
     sounds: Sounds,
+    #[serde(default)]
+    no_store_facts: bool,
+    #[serde(default)]
+    scraper: Scraper,
 }
 
 fn kept(data: &Path) -> Result<Kept> {
@@ -55,6 +59,12 @@ pub fn film_player(data: &Path) -> Result<FilmPlayer> {
     })
 }
 
+/// Whether the stores are asked about games, and who else.
+pub fn facts(data: &Path) -> Result<(bool, Scraper)> {
+    let kept = kept(data)?;
+    Ok((!kept.no_store_facts, kept.scraper))
+}
+
 pub fn view(data: &Path) -> Result<ChoicesView> {
     let mut players = vec![FilmPlayer::System];
     players.extend(power_dvd().map(|_| FilmPlayer::PowerDvd));
@@ -74,6 +84,8 @@ pub fn view(data: &Path) -> Result<ChoicesView> {
         large_text: kept.large_text,
         reduced_motion: kept.reduced_motion,
         sounds: kept.sounds,
+        store_facts: !kept.no_store_facts,
+        scraper: kept.scraper,
     })
 }
 
@@ -97,11 +109,18 @@ pub fn choose(data: &Path, wanted: &Choose) -> Result<()> {
         };
         keep(data, &kept)?;
     }
-    if wanted.large_text.is_some() || wanted.reduced_motion.is_some() || wanted.sounds.is_some() {
+    let is_kept_here = wanted.large_text.is_some()
+        || wanted.reduced_motion.is_some()
+        || wanted.sounds.is_some()
+        || wanted.store_facts.is_some()
+        || wanted.scraper.is_some();
+    if is_kept_here {
         let mut kept = kept(data)?;
         kept.large_text = wanted.large_text.unwrap_or(kept.large_text);
         kept.reduced_motion = wanted.reduced_motion.unwrap_or(kept.reduced_motion);
         kept.sounds = wanted.sounds.unwrap_or(kept.sounds);
+        kept.no_store_facts = wanted.store_facts.map_or(kept.no_store_facts, |on| !on);
+        kept.scraper = wanted.scraper.unwrap_or(kept.scraper);
         keep(data, &kept)?;
     }
     if let Some(opens) = wanted.opens_at_sign_in {
@@ -310,6 +329,15 @@ mod tests {
         let now = view(&data).unwrap();
         assert!(now.sounds == Sounds::Off && now.large_text);
         assert_eq!(now.player, FilmPlayer::Own);
+        assert_eq!(facts(&data).unwrap(), (true, Scraper::Off));
+        let more = Choose {
+            store_facts: Some(false),
+            scraper: Some(Scraper::Igdb),
+            ..Choose::default()
+        };
+        super::choose(&data, &more).unwrap();
+        assert_eq!(facts(&data).unwrap(), (false, Scraper::Igdb));
+        assert_eq!(view(&data).unwrap().sounds, Sounds::Off);
         assert_eq!(fs::read(data.join("player.json")).unwrap(), b"{}");
         fs::remove_dir_all(data).unwrap();
     }

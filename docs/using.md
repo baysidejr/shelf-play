@@ -42,10 +42,11 @@ closes Settings.
 |---|---|
 | Look | The theme, how often it changes, larger text, less motion and sounds |
 | Games and films | Your folders, a search for new titles, and hidden titles |
-| This title | Get, write or share its timeline, hide it, or pair a tag with it |
+| This title | Get, write or share its timeline, read about it, hide it, or pair a tag with it |
+| Game information | Where descriptions, years, genres and ratings come from, and one more source if you want it |
 | Timelines | The history of a game: shared by others, written by Claude or from a file |
 | Film player | The player for films and discs, and where covers come from |
-| Online services | Your keys for The Movie Database, Claude and GitHub, and whether they work |
+| Online services | Your keys for The Movie Database, Claude, GitHub, IGDB and TheGamesDB, and whether they work |
 | Store | The country for prices, and signing out |
 | This computer | Opening at the start, what works here, and trying out the remote |
 
@@ -112,6 +113,26 @@ really found. Claude can still get something wrong, so look at the sources of wh
 **Write timelines for all games** does the same for every game without one. It says first how many games that are, and
 about what they cost once you have had one written. You can stop it at any time. Media Center sends the name of each
 game and whether you have it from GOG or Steam, and nothing else about you.
+
+## Game information
+
+A game's page shows its year, rating, developer and genres above its description. Media Center reads them from the public
+pages of the store that the game came from, GOG or Steam. That needs no key and no AI. A game that you have in both
+stores shows both ratings. Everything is kept on this computer, so it also shows without the internet, and
+it is asked again after a month. **About** the game, under **This title**, shows all of it, and **Ask again** gets it right away.
+
+The stores know their own products. DOOM 3 shows 2012 there, because that is when the edition they sell came out.
+
+One more source can fill in what the stores don't say, and helps with games that are from neither store. It is off
+until you choose it under **Game information**:
+
+| Source | What it needs |
+|---|---|
+| [IGDB](https://www.igdb.com) | A client ID and a client secret, from an application in the [Twitch developer console](https://dev.twitch.tv/console/apps). |
+| [TheGamesDB](https://thegamesdb.net) | A key of your own. Ask for one in [their forum](https://forums.thegamesdb.net). |
+
+Enter the key under **Online services**. The chosen source then gets the store number or the title of each game, and nothing
+else about you. When a title fits more than one game there, Media Center leaves it alone instead of guessing.
 
 ## Games and films
 
