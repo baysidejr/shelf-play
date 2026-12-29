@@ -19,7 +19,7 @@ use tokio::time::timeout_at;
 mod country;
 mod gog;
 mod steam;
-mod titles;
+pub(crate) mod titles;
 mod visits;
 
 pub use country::{Country, countries, country, usual_country};
@@ -77,7 +77,7 @@ impl Default for StoreSites {
 }
 
 #[derive(Debug, thiserror::Error)]
-enum Unread {
+pub(crate) enum Unread {
     #[error(transparent)]
     Http(#[from] reqwest::Error),
     #[error(transparent)]
@@ -163,7 +163,7 @@ fn is_same(one: &Found, other: &Found) -> bool {
 }
 
 /// Of a time in seconds since 1970.
-fn year_of(seconds: i64) -> i32 {
+pub(crate) fn year_of(seconds: i64) -> i32 {
     // Days since the start of a March, so that the day of a leap year comes last.
     let days = seconds.div_euclid(24 * 60 * 60) + 719_468;
     let era = days.div_euclid(146_097);
@@ -297,7 +297,7 @@ fn best<'a>(game: &Found, candidates: &'a [Found]) -> Option<&'a Found> {
 }
 
 /// Reads at most `largest` bytes. The address can hold what somebody typed, so it stays out of every error.
-async fn read(
+pub(crate) async fn read(
     request: reqwest::RequestBuilder,
     largest: usize,
 ) -> Result<(String, Vec<u8>), Unread> {

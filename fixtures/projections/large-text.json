@@ -127,6 +127,35 @@
     },
     "steel-sky": {
       "summary": "Robert Foster escapes his captors and returns to Union City with his robot friend Joey.",
+      "about": {
+        "description": "Robert Foster escapes his captors and returns to Union City with his robot friend Joey.",
+        "year": 1994,
+        "developers": [
+          "Revolution Software"
+        ],
+        "publishers": [
+          "Virgin Interactive"
+        ],
+        "genres": [
+          "Adventure",
+          "Point-and-click",
+          "Sci-fi"
+        ],
+        "modes": [
+          "Single-player"
+        ],
+        "age": "ESRB Teen",
+        "ratings": [
+          {
+            "origin": "gog",
+            "percent": 86,
+            "count": 9663
+          }
+        ],
+        "origins": [
+          "gog"
+        ]
+      },
       "backdropId": null,
       "nextId": "orbit",
       "editions": [

@@ -11,6 +11,8 @@ use std::time::Duration;
 use contracts::{KeyName, KeyState, KeyView};
 use reqwest::{Client, StatusCode};
 
+use crate::facts::{FactSites, igdb};
+
 /// Windows hides the end of a name, so a new text file can get a second one.
 const FILES: [&str; 2] = ["keys.json", "keys.json.txt"];
 
@@ -95,11 +97,17 @@ pub struct Keys {
 }
 
 impl Keys {
-    pub fn new(data: &Path, films: &str, claude: &str, github: &str) -> Self {
+    pub fn new(data: &Path, films: &str, claude: &str, github: &str, facts: &FactSites) -> Self {
         let addresses = [
             (KeyName::Tmdb, format!("{films}/configuration")),
             (KeyName::Anthropic, format!("{claude}/v1/models?limit=1")),
             (KeyName::Github, format!("{github}/user")),
+            (KeyName::Igdb, facts.igdb_token.clone()),
+            // This one counts as one of the thousand or so requests of a month.
+            (
+                KeyName::TheGamesDb,
+                format!("{}/Platforms/ByPlatformID?id=1", facts.the_games_db),
+            ),
         ];
         Self {
             data: data.into(),
@@ -109,8 +117,15 @@ impl Keys {
     }
 
     pub fn view(&self) -> Result<Vec<KeyView>> {
-        let names = [KeyName::Tmdb, KeyName::Anthropic, KeyName::Github].into_iter();
+        let names = [
+            KeyName::Tmdb,
+            KeyName::Anthropic,
+            KeyName::Github,
+            KeyName::Igdb,
+            KeyName::TheGamesDb,
+        ];
         names
+            .into_iter()
             .map(|name| {
                 let state = match self.key(name)? {
                     None => KeyState::Missing,
@@ -156,10 +171,17 @@ impl Keys {
                 .header("x-api-key", key)
                 .header("anthropic-version", "2023-06-01"),
             KeyName::Github => request.bearer_auth(key),
+            KeyName::Igdb => match igdb::sign_in(&client, &self.addresses[&name], key) {
+                Some(request) => request,
+                None => return KeyState::Refused,
+            },
+            KeyName::TheGamesDb => request.query(&[("apikey", key)]),
         };
         match request.send().await.map(|answer| answer.status()) {
             Ok(status) if status.is_success() => KeyState::Works,
             Ok(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) => KeyState::Refused,
+            // What Twitch says about an ID that it does not know.
+            Ok(StatusCode::BAD_REQUEST) if name == KeyName::Igdb => KeyState::Refused,
             // Something in it can't even be sent.
             Err(error) if error.is_builder() => KeyState::Refused,
             _ => KeyState::Silent,
@@ -182,6 +204,8 @@ fn place(name: KeyName) -> (&'static str, &'static str) {
         KeyName::Tmdb => ("tmdb", "tmdb.txt"),
         KeyName::Anthropic => ("anthropic", "anthropic.txt"),
         KeyName::Github => ("github", "github.txt"),
+        KeyName::Igdb => ("igdb", "igdb.txt"),
+        KeyName::TheGamesDb => ("thegamesdb", "thegamesdb.txt"),
     }
 }
 

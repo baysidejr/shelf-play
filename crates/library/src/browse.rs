@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::sqlite::{SqliteConnection, SqliteRow};
 use sqlx::{Connection, QueryBuilder, Row, Sqlite};
 
+use crate::facts::about;
 use crate::scan::bump;
 use crate::{Library, LibraryError, Result, stored_id};
 
@@ -149,7 +150,8 @@ impl Library {
         let Some(row) = query.build().fetch_optional(&mut *tx).await? else {
             return Ok(None);
         };
-        let summary = sqlx::query_scalar("SELECT summary FROM works WHERE id = ?")
+        let about = about(&mut tx, work).await?;
+        let summary: Option<String> = sqlx::query_scalar("SELECT summary FROM works WHERE id = ?")
             .bind(work.as_str())
             .fetch_one(&mut *tx)
             .await?;
@@ -197,7 +199,8 @@ impl Library {
         .fetch_optional(&mut *tx)
         .await?;
         let detail = WorkDetail {
-            summary,
+            summary: summary.or_else(|| about.as_ref()?.description.clone()),
+            about,
             backdrop_id: backdrop.map(stored_id).transpose()?,
             next_id: next(&mut tx, work, profile).await?,
             editions,

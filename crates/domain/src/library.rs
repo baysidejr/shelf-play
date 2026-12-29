@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Id;
+use crate::{About, Id};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -54,6 +54,8 @@ pub struct Work {
     pub sort_title: String,
     pub summary: Option<String>,
     pub art_id: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<About>,
 }
 
 /// A release of a work.
@@ -266,6 +268,7 @@ mod tests {
             sort_title: name.into(),
             summary: None,
             art_id: None,
+            about: None,
         };
         Library {
             works: vec![work("b"), work("a")],

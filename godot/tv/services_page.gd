@@ -26,6 +26,17 @@ const SERVICES: Dictionary[String, Dictionary] = {
 		"hint": "Only for sharing your own timelines. The key is free.",
 		"where": "Get a token (classic) at github.com/settings/tokens and tick only public_repo. The owner of game-timelines can use a fine-grained one with Contents set to read and write.",
 	},
+	"igdb": {
+		"label": "IGDB",
+		"hint": "Knows most games, with ratings from critics. The key is free.",
+		"where": "Turn on two-factor sign-in at twitch.tv. Then register an app of your own at dev.twitch.tv/console, with http://localhost as its address. It gets a Client ID and a Client Secret.",
+		"parts": ["Client ID", "Client Secret"],
+	},
+	"thegamesdb": {
+		"label": "TheGamesDB",
+		"hint": "Made by volunteers. A key has a number of requests for each month.",
+		"where": "Ask for a key at forums.thegamesdb.net.",
+	},
 }
 
 
@@ -70,9 +81,13 @@ func _open(key: Dictionary) -> void:
 
 
 func _enter(service: Dictionary, path: String) -> void:
-	var text: String = await _host.settings.ask_for_key("Your key for %s" % service["label"])
-	if not text.is_empty():
-		await _keep(service, path, text)
+	var parts: Array[String] = []
+	for part: String in service.get("parts", ["key"]):
+		var text: String = await _host.settings.ask_for_key("Your %s for %s" % [part, service["label"]])
+		if text.is_empty():
+			return
+		parts.append(text.strip_edges())
+	await _keep(service, path, ":".join(parts))
 
 
 func _keep(service: Dictionary, path: String, text: String) -> void:

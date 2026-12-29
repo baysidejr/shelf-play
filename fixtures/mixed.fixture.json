@@ -25,7 +25,18 @@
         "title": "Beneath a Steel Sky",
         "sortTitle": "beneath a steel sky",
         "summary": "Robert Foster escapes his captors and returns to Union City with his robot friend Joey.",
-        "artId": "steel-sky-art"
+        "artId": "steel-sky-art",
+        "about": {
+          "description": "Robert Foster escapes his captors and returns to Union City with his robot friend Joey.",
+          "year": 1994,
+          "developers": ["Revolution Software"],
+          "publishers": ["Virgin Interactive"],
+          "genres": ["Adventure", "Point-and-click", "Sci-fi"],
+          "modes": ["Single-player"],
+          "age": "ESRB Teen",
+          "ratings": [{"origin": "gog", "percent": 86, "count": 9663}],
+          "origins": ["gog"]
+        }
       },
       {
         "id": "orbit",

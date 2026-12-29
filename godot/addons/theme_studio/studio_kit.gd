@@ -33,7 +33,7 @@ const KINDS: Dictionary = {
 		],
 		"preset": ["heading", "title-plate", "caption", "hints"],
 		"bind": [
-			"selection.title", "selection.summary", "history.title", "event.title", "event.body",
+			"selection.title", "selection.summary", "selection.facts", "history.title", "event.title", "event.body",
 			"clock.time", "controls.hints",
 		],
 	},

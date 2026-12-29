@@ -412,9 +412,9 @@
           "kind": "text",
           "rect": [
             80,
-            320,
+            304,
             1100,
-            160
+            168
           ],
           "preset": "heading",
           "bind": "selection.title",
@@ -422,11 +422,23 @@
           "anchor": "bottom"
         },
         {
+          "id": "facts",
+          "kind": "text",
+          "rect": [
+            80,
+            480,
+            1100,
+            36
+          ],
+          "bind": "selection.facts",
+          "fontSize": 24
+        },
+        {
           "id": "summary",
           "kind": "text",
           "rect": [
             80,
-            496,
+            524,
             1100,
             76
           ],

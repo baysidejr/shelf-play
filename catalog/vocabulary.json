@@ -23,6 +23,7 @@
     "selection.backdrop": "Wide artwork for the selected work. A plain surface when there is none.",
     "selection.title": "Title of the selected work.",
     "selection.summary": "Short description of the selected work.",
+    "selection.facts": "One line about the selected game: its year, ratings, maker and genres. Empty when nobody said anything. Two lines of room are enough.",
     "selection.story": "Title and size of the selected work's history.",
     "selection.next": "Title of the suggested next work.",
     "device.disc": "What the disc drive holds.",
