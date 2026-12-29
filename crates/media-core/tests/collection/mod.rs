@@ -21,8 +21,12 @@ pub const KEY: &str = "github-key";
 pub struct Repository {
     /// Text by path, such as `timelines/orbit-steam-11.json`.
     pub files: BTreeMap<String, String>,
-    /// Whether the owner of the key may change it.
+    /// Whether GitHub says that the key may change it.
     pub is_ours: bool,
+    /// Whether the key is of the owner of the repository.
+    pub is_owner: bool,
+    /// The key is good, but it may change nothing.
+    pub is_read_only: bool,
     /// The path and body of every write.
     pub writes: Vec<(String, Value)>,
 }
@@ -78,12 +82,16 @@ async fn api(
     }
     assert!(headers.contains_key(header::USER_AGENT), "GitHub wants one");
     let mut shared = shared.lock().unwrap();
+    if method != Method::GET && shared.is_read_only {
+        return StatusCode::FORBIDDEN.into_response();
+    }
     if method != Method::GET {
         let body = serde_json::from_slice(&body).unwrap();
         shared.writes.push((path.clone(), body));
     }
     let sha = |sha: &str| json!({"sha": sha, "html_url": "https://github.com/a/change"});
     let answer = match path.as_str() {
+        "user" if shared.is_owner => json!({"login": "People", "id": 7}),
         "user" => json!({"login": "somebody", "id": 7}),
         "repos/people/timelines" => json!({"permissions": {"push": shared.is_ours}}),
         "repos/people/timelines/forks" => json!({"full_name": "somebody/timelines"}),
@@ -97,7 +105,9 @@ async fn api(
         _ if path.ends_with("/git/trees") => sha("new-tree"),
         _ if path.ends_with("/git/commits") => sha("new"),
         _ if path.ends_with("/git/refs") || path.ends_with("/merge-upstream") => json!({}),
-        "repos/people/timelines/git/refs/heads/main" if shared.is_ours => json!({}),
+        "repos/people/timelines/git/refs/heads/main" if shared.is_ours || shared.is_owner => {
+            json!({})
+        }
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
     axum::Json(answer).into_response()

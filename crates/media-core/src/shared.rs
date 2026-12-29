@@ -57,8 +57,18 @@ pub enum SharedError {
     Library(#[from] LibraryError),
     #[error("GitHub needs a key first. Enter it under Online services.")]
     NoKey,
-    #[error("GitHub refuses your key, or it may not do this. Look under Online services.")]
+    #[error("GitHub doesn't know your key. Enter it again under Online services.")]
     Refused,
+    /// For somebody whose timeline needs a pull request.
+    #[error(
+        "Your GitHub key may not do this. It has to be a token (classic) with public_repo ticked."
+    )]
+    Forbidden,
+    /// For somebody who may change the repository.
+    #[error(
+        "Your GitHub key may not change game-timelines. On GitHub, set its Contents to read and write."
+    )]
+    MayNotChange,
     #[error("The shared timelines can't be reached. Is this computer online?")]
     Silent,
     #[error("GitHub did not take it. Try again later.")]
@@ -625,10 +635,9 @@ pub fn replace(file: &Path, text: &[u8]) -> std::io::Result<()> {
 impl SharedError {
     pub fn of_status(status: StatusCode) -> Self {
         match status {
+            StatusCode::UNAUTHORIZED => Self::Refused,
             // For a key that may not see something, GitHub says that it is not there.
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => {
-                Self::Refused
-            }
+            StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => Self::Forbidden,
             _ => Self::NotTaken,
         }
     }

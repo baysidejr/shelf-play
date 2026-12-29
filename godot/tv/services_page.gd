@@ -24,7 +24,7 @@ const SERVICES: Dictionary[String, Dictionary] = {
 	"github": {
 		"label": "GitHub",
 		"hint": "Only for sharing your own timelines. The key is free.",
-		"where": "Get a token (classic) at github.com/settings/tokens and tick only public_repo.",
+		"where": "Get a token (classic) at github.com/settings/tokens and tick only public_repo. The owner of game-timelines can use a fine-grained one with Contents set to read and write.",
 	},
 	"igdb": {
 		"label": "IGDB",

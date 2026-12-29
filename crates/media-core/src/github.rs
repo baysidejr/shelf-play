@@ -49,11 +49,28 @@ impl<'a> GitHub<'a> {
         }
     }
 
-    pub async fn add(&self, mut files: Vec<NewFile>) -> Result<Added, SharedError> {
+    pub async fn add(&self, files: Vec<NewFile>) -> Result<Added, SharedError> {
         let me = self.read("/user").await?;
         let name = text(&me["login"])?;
         let there = self.read(&format!("/repos/{}", self.repository)).await?;
-        let may_change = there["permissions"]["push"] == true;
+        // What GitHub says here is about the person or about the key, depending on the kind of key. The owner
+        // may always change it, and can't make a copy of it.
+        let owner = self.repository.split('/').next().unwrap_or_default();
+        let may_change = there["permissions"]["push"] == true || name.eq_ignore_ascii_case(owner);
+        let result = self.change(&me, name, may_change, files).await;
+        result.map_err(|error| match error {
+            SharedError::Forbidden if may_change => SharedError::MayNotChange,
+            error => error,
+        })
+    }
+
+    async fn change(
+        &self,
+        me: &Value,
+        name: &str,
+        may_change: bool,
+        mut files: Vec<NewFile>,
+    ) -> Result<Added, SharedError> {
         let place = if may_change {
             self.repository.to_owned()
         } else {

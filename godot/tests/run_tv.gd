@@ -431,6 +431,7 @@ func _share_a_timeline() -> void:
 	await _picture("shared-timelines")
 	await _choose_in_settings("Share the timeline of Orbit")
 	await _sheet("GitHub needs a key")
+	await _picture("github-key")
 	_live.press("ok")
 	await _until("the keyboard is open", func() -> bool: return _live.settings.keys.visible)
 	await process_frame
