@@ -53,7 +53,7 @@ flowchart TD
   Core --> Apps["Game clients and players"]
 ```
 
-The TV player, preview and Studio canvas share one component registry and renderer. Preview substitutes a fixture implementation of the runtime interface. An authoring process never needs credentials to the live service. A finished theme crosses the boundary only through the installer. The bundled recovery screen is trusted product UI available even if every package fails.
+The TV player, preview and Studio canvas share one component registry and renderer. Godot draws them with OpenGL (its Compatibility renderer), because the pages are flat and need none of the features that take Vulkan. On the owner's everyday PC, Vulkan hung in the AMD graphics driver. Preview substitutes a fixture implementation of the runtime interface. An authoring process never needs credentials to the live service. A finished theme crosses the boundary only through the installer. The bundled recovery screen is trusted product UI available even if every package fails.
 
 | Unit | Responsibility and lifetime | Boundary |
 |---|---|---|

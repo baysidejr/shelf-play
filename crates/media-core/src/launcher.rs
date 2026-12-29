@@ -124,7 +124,7 @@ fn movie(data: &Path, root: &Root, copy: &Installed) -> Started {
         return Started::No("COPY_MISSING");
     };
     match player(data) {
-        Ok(Some(player)) => run(&player.film(&file)),
+        Ok(Some(player)) => player.run(&player.film(&file)),
         Ok(None) if kind == Film::File => match desktop::open_file(&file) {
             Ok(()) => Started::HandedOff,
             Err(_) => Started::No("NO_PLAYER"),
@@ -138,7 +138,7 @@ fn disc(data: &Path, drives: &Drives, copy: &Installed) -> Started {
         return Started::No("NO_DISC");
     };
     match player(data) {
-        Ok(Some(player)) => run(&player.disc(&film.path, &film.device)),
+        Ok(Some(player)) => player.run(&player.disc(&film.path, &film.device)),
         Ok(None) | Err(_) => Started::No("NO_PLAYER"),
     }
 }
@@ -153,18 +153,37 @@ pub struct Player {
     arguments: Vec<String>,
     /// For a disc in a drive, when that needs others. `{drive}` stands for the drive.
     disc_arguments: Option<Vec<String>>,
+    /// It never hands the film to a window that is open already, so its end is the end of the film.
+    #[serde(skip)]
+    stays: bool,
 }
 
 const FILM: &str = "{film}";
 const DRIVE: &str = "{drive}";
 /// Stands for the address that VLC wants for a disc or its copy, and for a film just its file.
 const VLC_ADDRESS: &str = "{address}";
+#[cfg(not(target_os = "macos"))]
+const VLC: [&str; 4] = [
+    "--fullscreen",
+    "--play-and-exit",
+    // The owner can ask VLC to use one window for everything.
+    "--no-one-instance",
+    VLC_ADDRESS,
+];
+/// VLC refuses to start with an option that it doesn't know, and it has none for this here.
+#[cfg(target_os = "macos")]
+const VLC: [&str; 3] = ["--fullscreen", "--play-and-exit", VLC_ADDRESS];
 
 fn just_the_film() -> Vec<String> {
     vec![FILM.into()]
 }
 
 impl Player {
+    fn run(&self, program: &Program) -> Started {
+        let shortest = if self.stays { Duration::ZERO } else { TOO_SOON };
+        run_for(program, shortest)
+    }
+
     fn film(&self, film: &Path) -> Program {
         self.program(&self.arguments, film, "")
     }
@@ -230,14 +249,14 @@ pub fn player(data: &Path) -> std::io::Result<Option<Player>> {
             program: power_dvd().ok_or(ErrorKind::NotFound)?,
             arguments: just_the_film(),
             disc_arguments: None,
+            stays: false,
         },
         // It closes when the film is over, so that the TV app comes back.
         FilmPlayer::Vlc => Player {
             program: vlc().ok_or(ErrorKind::NotFound)?,
-            arguments: ["--fullscreen", "--play-and-exit", VLC_ADDRESS]
-                .map(Into::into)
-                .into(),
+            arguments: VLC.map(Into::into).into(),
             disc_arguments: None,
+            stays: cfg!(not(target_os = "macos")),
         },
         FilmPlayer::Own => serde_json::from_slice(&std::fs::read(data.join("player.json"))?)?,
     };
@@ -248,6 +267,11 @@ pub fn player(data: &Path) -> std::io::Result<Option<Player>> {
 }
 
 fn run(program: &Program) -> Started {
+    run_for(program, TOO_SOON)
+}
+
+/// A program that ends before `shortest` may have handed over to another one.
+fn run_for(program: &Program, shortest: Duration) -> Started {
     let mut child = match desktop::start(program) {
         Ok(child) => child,
         Err(error) if desktop::needs_administrator(&error) => {
@@ -260,7 +284,7 @@ fn run(program: &Program) -> Started {
     let (tell, end) = tokio::sync::oneshot::channel();
     // A thread of its own, because a game can run for days.
     std::thread::spawn(move || {
-        let known = child.wait().is_ok() && began.elapsed() >= TOO_SOON;
+        let known = child.wait().is_ok() && began.elapsed() >= shortest;
         // Nobody listens once this service closes.
         let _ = tell.send(if known { End::Over } else { End::Unclear });
     });
@@ -377,9 +401,17 @@ mod tests {
         let Started::Running(end) = movie(&data, &root, &copy) else {
             panic!("it did not start");
         };
-        end.await.unwrap();
+        // The owner's own player may hand the film over, and this one ends at once.
+        assert_eq!(end.await, Ok(End::Unclear));
         let film = fs::read_to_string(data.join("played")).unwrap();
         assert_eq!(Path::new(&film), root.path.join("Harbor"));
+
+        let mut stays: Player = serde_json::from_value(chosen).unwrap();
+        stays.stays = true;
+        let Started::Running(end) = stays.run(&stays.film(&root.path)) else {
+            panic!("it did not start");
+        };
+        assert_eq!(end.await, Ok(End::Over));
 
         fs::remove_file(&program).unwrap();
         assert!(matches!(
@@ -434,6 +466,7 @@ mod tests {
             program: "vlc.exe".into(),
             arguments: vec![VLC_ADDRESS.into(), FILM.into()],
             disc_arguments: None,
+            stays: true,
         };
         let film = Path::new("C:/Films").join("Harbor (2001)/Harbor.mp4");
         let Arguments::List(list) = vlc.film(&film).arguments else {
