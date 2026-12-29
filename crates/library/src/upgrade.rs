@@ -23,6 +23,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/7-cartridges.sql"),
     include_str!("../migrations/8-facts.sql"),
     include_str!("../migrations/9-event-pictures.sql"),
+    include_str!("../migrations/10-look-again.sql"),
 ];
 
 /// The version of the library that this program makes.

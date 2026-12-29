@@ -76,6 +76,7 @@ async fn stand_in() -> (PictureSites, Arc<Quick<Vec<String>>>) {
                 "gone" => return StatusCode::NOT_FOUND.into_response(),
                 "plain" => return Html("<p>No picture here.").into_response(),
                 "sign" => "/art/site-logo.jpg",
+                "advert" => "/art/str_generic_post.jpg",
                 "small" => "/art/small.jpg",
                 "text" => "/art/text",
                 _ => "/art/studio.jpg",
@@ -89,7 +90,7 @@ async fn stand_in() -> (PictureSites, Arc<Quick<Vec<String>>>) {
         async move |Part(name): Part<String>| {
             asks.lock().unwrap().push(name.clone());
             let bytes = match name.as_str() {
-                "small.jpg" => jpeg(&name, 80, 60),
+                "small.jpg" => jpeg(&name, 240, 180),
                 "text" => b"no picture".to_vec(),
                 _ => jpeg(&name, 800, 450),
             };
@@ -210,6 +211,7 @@ async fn every_event_gets_the_closest_picture() {
         ("2017-11", "expansion", page("plain")),
         ("2019", "patch", page("gone")),
         ("2020", "award", page("sign")),
+        ("2020", "award", page("advert")),
         ("2021", "award", page("text")),
     ];
     let room = Room::new("gog", sites, (Provider::Gog, "7"), &events).await;
@@ -223,6 +225,7 @@ async fn every_event_gets_the_closest_picture() {
         "Box art from GOG", // Its text names the expansion.
         "Screenshot from GOG",
         "-", // Nothing is left, and the picture on its page is the sign of the site.
+        "-",
         "-",
     ];
     assert_eq!(room.credits().await, expected);

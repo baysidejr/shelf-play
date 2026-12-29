@@ -33,8 +33,9 @@ const SETTLE: Duration = Duration::from_secs(3);
 /// Pages get their pictures later sometimes.
 const FRESH: i64 = 30 * 24 * 60 * 60 * 1_000;
 const LARGEST: usize = 16 * 1024 * 1024;
-/// Smaller ones look bad on a TV, and are signs and buttons most of the time.
-const SMALLEST: (usize, usize) = (300, 200);
+/// The short and the long side. Smaller ones look bad on a TV, and are signs and buttons most of the time.
+/// The covers of old games are often only this large.
+const SMALLEST: (usize, usize) = (200, 380);
 
 /// Which pages can be read for their pictures.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -319,7 +320,8 @@ fn ending(picture: &[u8]) -> Option<&'static str> {
         _ => return None,
     };
     let size = imagesize::blob_size(picture).ok()?;
-    let is_large = size.width >= SMALLEST.0 && size.height >= SMALLEST.1;
+    let is_large =
+        size.width.min(size.height) >= SMALLEST.0 && size.width.max(size.height) >= SMALLEST.1;
     let is_a_strip = size.width > size.height * 3 || size.height > size.width * 2;
     (is_large && !is_a_strip).then_some(ending)
 }
