@@ -90,7 +90,8 @@ the same, such as for a copy from another store.
 
 To share one of yours, choose **Share the timeline** there, or **Share all your timelines** under **Timelines**. This
 needs a free GitHub account and a key: make a [token (classic)](https://github.com/settings/tokens) that has only
-`public_repo` ticked, and enter it under **Online services**. Others get your timeline once it is accepted there.
+`public_repo` ticked, and enter it under **Online services**. The owner of that
+repository can use a fine-grained token for it instead, with Contents set to read and write. Others get your timeline once it is accepted there.
 Everybody can use it for any purpose, and your GitHub name stands next to it.
 
 Media Center gets the list of all timelines and looks for your games in it on this computer. GitHub only sees which

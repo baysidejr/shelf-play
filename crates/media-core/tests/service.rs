@@ -832,11 +832,10 @@ async fn shared_timelines_come_by_themselves_and_stay_up_to_date() {
 }
 
 /// Gives Steel Sky a history of the owner's own, and shares it.
-async fn share_steel_sky(name: &str, is_ours: bool) -> (collection::Shared, Value) {
-    let repository = collection::Repository {
-        is_ours,
-        ..Default::default()
-    };
+async fn share_steel_sky(
+    name: &str,
+    repository: collection::Repository,
+) -> (collection::Shared, Value) {
     let (github, site) = collection::plays_github(repository).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
@@ -872,11 +871,14 @@ async fn share_steel_sky(name: &str, is_ours: bool) -> (collection::Shared, Valu
     let refused = share().await;
     assert_eq!(refused.0, StatusCode::BAD_GATEWAY);
     let message = refused.1["message"].as_str().unwrap();
-    assert!(message.contains("refuses your key"), "{message}");
+    assert!(message.contains("doesn't know your key"), "{message}");
     assert!(github.lock().unwrap().writes.is_empty());
     let keys = r#"{"anthropic": "claude-key", "github": "github-key"}"#;
     fs::write(tv.data.join("keys.json"), keys).unwrap();
     let shared = share().await;
+    if github.lock().unwrap().is_read_only {
+        return (github, shared.1);
+    }
     assert_eq!(shared.0, StatusCode::OK, "{}", shared.1);
     let view = tv.get("/timelines").await.1["collection"].clone();
     assert_eq!((&view["own"], &view["inUse"]), (&json!([]), &json!(1)));
@@ -884,9 +886,44 @@ async fn share_steel_sky(name: &str, is_ours: bool) -> (collection::Shared, Valu
     (github, shared.1)
 }
 
+fn ours() -> collection::Repository {
+    collection::Repository {
+        is_ours: true,
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn the_owner_shares_whatever_github_says_about_the_key() {
+    let repository = collection::Repository {
+        is_owner: true,
+        ..Default::default()
+    };
+    let (github, shared) = share_steel_sky("share-owner", repository).await;
+    assert_eq!(shared["waits"], false);
+    assert_eq!(github.lock().unwrap().writes.len(), 3, "without a copy");
+}
+
+#[tokio::test]
+async fn a_key_that_may_not_share_says_what_it_needs() {
+    for (name, is_owner, needs) in [
+        ("read-only-owner", true, "Contents to read and write"),
+        ("read-only-other", false, "public_repo"),
+    ] {
+        let repository = collection::Repository {
+            is_owner,
+            is_read_only: true,
+            ..Default::default()
+        };
+        let (_, refused) = share_steel_sky(name, repository).await;
+        let message = refused["message"].as_str().unwrap();
+        assert!(message.contains(needs), "{message}");
+    }
+}
+
 #[tokio::test]
 async fn the_owner_of_the_collection_adds_a_timeline_at_once() {
-    let (github, shared) = share_steel_sky("share-ours", true).await;
+    let (github, shared) = share_steel_sky("share-ours", ours()).await;
     assert_eq!(
         shared,
         json!({"count": 1, "address": "https://github.com/a/change", "waits": false})
@@ -913,7 +950,7 @@ async fn the_owner_of_the_collection_adds_a_timeline_at_once() {
 
 #[tokio::test]
 async fn everybody_else_makes_a_pull_request() {
-    let (github, shared) = share_steel_sky("share-theirs", false).await;
+    let (github, shared) = share_steel_sky("share-theirs", collection::Repository::default()).await;
     assert_eq!(
         (&shared["address"], &shared["waits"]),
         (&json!("https://github.com/a/request"), &json!(true))
