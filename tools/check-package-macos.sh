@@ -47,8 +47,6 @@ pkill -f "$app/Contents/MacOS" || true
 wait "$tv" || true
 
 echo "Theme Studio opens from its own app"
-# macOS learns about apps in the usual folder by itself, and not in this one.
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
 open "$studio"
 for _ in {1..300}; do
   pgrep -f "MacOS/media-center .*--studio" >/dev/null && break
