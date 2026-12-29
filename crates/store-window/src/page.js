@@ -9,6 +9,12 @@
   const NUDGE = 48;
   const TRIES = 12;
   const tell = (news) => window.ipc.postMessage(JSON.stringify(news));
+  // Keys go straight to the window with a word that only this script knows. Nothing that a page can replace
+  // may touch it, so this takes the way there before the page runs, and puts the text together itself.
+  const post = window.chrome?.webview
+    ? window.chrome.webview.postMessage.bind(window.chrome.webview)
+    : window.webkit.messageHandlers.ipc.postMessage.bind(window.webkit.messageHandlers.ipc);
+  const press = (input) => post('{"press":["' + input + '","WORD"]}');
 
   let current = null;
   let at = null;
@@ -219,9 +225,9 @@
     } else if (event.key === 'Enter' && !isTyped(element) && current) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      tell({press: 'ok'});
+      press('ok');
     } else if (event.key === 'BrowserBack' || event.key === 'Escape') {
-      tell({press: 'back'});
+      press('back');
     }
   }, true);
   addEventListener('scroll', draw, {capture: true, passive: true});

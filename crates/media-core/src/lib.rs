@@ -192,6 +192,10 @@ pub async fn run(
         library.clone(),
         log.clone(),
     );
+    #[cfg(unix)]
+    if let Err(error) = keys::close(data) {
+        log.problem("the keys", &error);
+    }
     let timelines = Arc::new(Timelines::open(
         data,
         &claude_site,

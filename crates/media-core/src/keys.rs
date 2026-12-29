@@ -42,6 +42,24 @@ fn parse(file: &str, text: &str) -> Result<BTreeMap<String, Option<String>>> {
     })
 }
 
+/// Lets nobody but the owner read the files with keys, also those from an editor or an older version.
+#[cfg(unix)]
+pub fn close(data: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let alone = NAMES.map(|name| place(name).1);
+    let alone = alone
+        .iter()
+        .flat_map(|file| [(*file).to_owned(), format!("{file}.txt")]);
+    for file in FILES.map(str::to_owned).into_iter().chain(alone) {
+        match fs::set_permissions(data.join(file), fs::Permissions::from_mode(0o600)) {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// Puts a key into `keys.json`, and leaves the others as they are. An empty key takes away what was there,
 /// in all files. Changes nothing when a file can't be read, because the owner's other keys are in it.
 pub fn keep(data: &Path, name: &str, alone: &str, new: &str) -> Result<()> {
@@ -60,9 +78,7 @@ pub fn keep(data: &Path, name: &str, alone: &str, new: &str) -> Result<()> {
             continue;
         }
         keys.insert(name.into(), Some(wanted.into()));
-        let draft = data.join("keys.tmp");
-        fs::write(&draft, serde_json::to_vec_pretty(&keys)?)?;
-        fs::rename(draft, data.join(file))?;
+        loopback::write_private(&data.join(file), &serde_json::to_vec_pretty(&keys)?)?;
     }
     for file in [alone.to_owned(), format!("{alone}.txt")] {
         if data.join(&file).exists() {
@@ -85,6 +101,13 @@ fn read(file: &Path) -> Result<Option<String>> {
     }
 }
 
+const NAMES: [KeyName; 5] = [
+    KeyName::Tmdb,
+    KeyName::Anthropic,
+    KeyName::Github,
+    KeyName::Igdb,
+    KeyName::TheGamesDb,
+];
 const ANSWER: Duration = Duration::from_secs(15);
 
 /// Knows for each key whether its service takes it.
@@ -117,14 +140,7 @@ impl Keys {
     }
 
     pub fn view(&self) -> Result<Vec<KeyView>> {
-        let names = [
-            KeyName::Tmdb,
-            KeyName::Anthropic,
-            KeyName::Github,
-            KeyName::Igdb,
-            KeyName::TheGamesDb,
-        ];
-        names
+        NAMES
             .into_iter()
             .map(|name| {
                 let state = match self.key(name)? {
@@ -261,6 +277,18 @@ mod tests {
         keep(&data, "tmdb", "tmdb.txt", "new").unwrap();
         assert_eq!(read("tmdb"), Some("new".into()));
         assert_eq!(read("elevenlabs"), Some("sound".into()));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |name: &str| fs::metadata(data.join(name)).unwrap().permissions().mode();
+            assert_eq!(mode("keys.json") & 0o777, 0o600);
+            let open = fs::Permissions::from_mode(0o644);
+            fs::set_permissions(data.join("keys.json"), open).unwrap();
+            close(&data).unwrap();
+            for name in ["keys.json", "keys.json.txt", "tmdb.txt"] {
+                assert_eq!(mode(name) & 0o777, 0o600, "{name}");
+            }
+        }
         keep(&data, "tmdb", "tmdb.txt", "").unwrap();
         assert_eq!(read("tmdb"), None, "none of the files brings it back");
         fs::remove_dir_all(data).unwrap();
