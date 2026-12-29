@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# The same version as tools/install-godot.sh.
+# The same version as tools/install-godot.sh and godot/export_presets.cfg.
 version=4.8-stable
 sha512=1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307
 case "$(uname -s)-$(uname -m)" in
@@ -87,13 +87,34 @@ fi
 
 godot="$(tools/install-godot.sh)"
 "$godot" --headless --path godot --import
-"$godot" --headless --path godot --export-pack pack "$PWD/$files/media-center.pck"
+if [[ $system == windows ]]; then
+  # Also gives the program its icon. The preset names the file that runs it.
+  "$godot" --headless --path godot --export-release windows "$(cygpath --mixed --absolute "$bin/media-center.exe")"
+  [[ -f "$bin/media-center.exe" && -f "$files/media-center.pck" ]] || exit 1
+else
+  "$godot" --headless --path godot --export-pack pack "$PWD/$files/media-center.pck"
+fi
+icons=tools/installers/icons
 if [[ $system == macos ]]; then
   unzip -q -o -j "$templates/$player" "macos_template.app/Contents/MacOS/godot_macos_release.*" -d "$templates"
   lipo -create "$templates"/godot_macos_release.{arm64,x86_64} -output "$bin/media-center"
   sed "s/@VERSION@/$shown/" tools/installers/Info.plist >"$app/Contents/Info.plist"
+  cp "$icons/media-center.icns" "$files/"
+  # An app for its own place in the Applications folder. It only asks the other one to open Theme Studio.
+  studio="$folder/Theme Studio.app"
+  mkdir -p "$studio/Contents/MacOS" "$studio/Contents/Resources"
+  sed "s/@VERSION@/$shown/" tools/installers/theme-studio.plist >"$studio/Contents/Info.plist"
+  cp "$icons/theme-studio.icns" "$studio/Contents/Resources/"
+  clang -Os -Wall -Werror -arch arm64 -arch x86_64 tools/installers/theme-studio.c \
+    -o "$studio/Contents/MacOS/theme-studio"
 else
-  cp "$templates/$player" "$bin/media-center$exe"
+  mkdir "$files/icons"
+  if [[ $system == windows ]]; then
+    cp "$icons"/*.ico "$files/icons/"
+  else
+    cp "$icons"/*.png "$files/icons/"
+    cp "$templates/$player" "$bin/media-center"
+  fi
 fi
 chmod +x "$bin/media-center$exe"
 cp -R themes fixtures stories "$files/"
@@ -125,6 +146,7 @@ case $system in
     # Macs with Apple's processors start nothing without a signature. This one names nobody, so macOS still asks
     # the owner about the app the first time.
     codesign --force --deep --sign - "$app"
+    codesign --force --sign - "$studio"
     ln -s /Applications "$folder/Applications"
     # The virus scanner of macOS sometimes holds the image for a moment.
     for try in 1 2 3; do

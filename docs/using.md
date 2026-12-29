@@ -8,11 +8,11 @@ no paid signature, so Windows and macOS warn about them the first time.
 | System | How to install it |
 |---|---|
 | Windows 10 or 11 | Open `media-center-windows.exe`. If Windows says that it protected your PC, choose **More info**, then **Run anyway**. |
-| macOS 11 or newer | Open `media-center-macos.dmg` and drag Media Center to Applications. Open it once, then choose **Open Anyway** in **System Settings** under **Privacy & Security**. |
+| macOS 11 or newer | Open `media-center-macos.dmg` and drag both apps to Applications. Open each once, then choose **Open Anyway** in **System Settings** under **Privacy & Security**. |
 | Linux, such as Ubuntu 24.04 or newer | Unpack `media-center-linux.tar.gz` and run `media-center-setup` in it. The store window needs WebKitGTK 4.1. |
 
-Then open Media Center from the start menu, or from Applications on a Mac. Theme Studio is in the start menu too. On a
-Mac, run `open -n -a "Media Center" --args -- --studio` in Terminal.
+Then open Media Center from the start menu, or from Applications on a Mac. Theme Studio is there too, with the blue
+icon. On a Mac, drag both apps to Applications, because Theme Studio needs Media Center.
 
 To upgrade, do the same with a newer file. On Windows and Linux the version before stays on the computer, together
 with a copy of the library from before the upgrade. To remove Media Center from Windows, use the list of installed apps

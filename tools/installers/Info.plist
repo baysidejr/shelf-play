@@ -10,6 +10,8 @@
 	<string>Media Center</string>
 	<key>CFBundleDisplayName</key>
 	<string>Media Center</string>
+	<key>CFBundleIconFile</key>
+	<string>media-center</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleInfoDictionaryVersion</key>

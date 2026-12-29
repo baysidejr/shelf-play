@@ -45,6 +45,11 @@ setup=("$room/unpacked/media-center-setup$exe" --programs "$room/programs" --dat
 "${setup[@]}"
 installed=("$room"/programs/versions/*/)
 installed="${installed[0]%/}"
+if [[ -z "$exe" ]]; then
+  for name in media-center theme-studio; do
+    grep -qrx "Icon=$installed/icons/$name.png" "$XDG_DATA_HOME/applications" || fail "$name has no icon in the menu"
+  done
+fi
 
 echo "The window of the stores is there, and finds everything that it is made of"
 result=0
@@ -103,6 +108,11 @@ if [[ -n "$exe" ]]; then
       || { cat "$room/installer.log"; fail "The installer failed"; }
   done
   [[ -f "$menu" ]] || { cat "$room/installer.log"; fail "It is not in the start menu"; }
+  for name in media-center:"Media Center" theme-studio:"Theme Studio"; do
+    link="$(cygpath --windows "$(dirname "$menu")/${name#*:}.lnk")"
+    icon="$(powershell.exe -NoProfile -Command "(New-Object -ComObject WScript.Shell).CreateShortcut('$link').IconLocation")"
+    [[ "$icon" == *"\\icons\\${name%%:*}.ico,0"* ]] || fail "${name#*:} has the icon $icon"
+  done
   compgen -G "$usual/versions/*/media-center.exe" >/dev/null || fail "The programs are not there"
   MSYS2_ARG_CONV_EXCL='*' "$usual/unins000.exe" "${silent[@]}"
   # The uninstaller goes on for a moment in a copy of itself.
