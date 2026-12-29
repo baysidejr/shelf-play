@@ -42,5 +42,6 @@ pub use store::{
 };
 pub use tag::{TagNews, TagResult, TagTarget, TaggedTitle, TagsView};
 pub use timeline::{
-    DraftView, KeepTimeline, TimelineState, TimelineView, TimelinesView, WriteTimelines,
+    CheckedCollection, CollectionState, CollectionView, DraftView, KeepTimeline, ShareTimelines,
+    SharedTimelines, TimelineState, TimelineView, TimelinesView, WriteTimelines,
 };

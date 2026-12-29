@@ -95,10 +95,11 @@ pub struct Keys {
 }
 
 impl Keys {
-    pub fn new(data: &Path, films: &str, claude: &str) -> Self {
+    pub fn new(data: &Path, films: &str, claude: &str, github: &str) -> Self {
         let addresses = [
             (KeyName::Tmdb, format!("{films}/configuration")),
             (KeyName::Anthropic, format!("{claude}/v1/models?limit=1")),
+            (KeyName::Github, format!("{github}/user")),
         ];
         Self {
             data: data.into(),
@@ -108,7 +109,7 @@ impl Keys {
     }
 
     pub fn view(&self) -> Result<Vec<KeyView>> {
-        let names = [KeyName::Tmdb, KeyName::Anthropic].into_iter();
+        let names = [KeyName::Tmdb, KeyName::Anthropic, KeyName::Github].into_iter();
         names
             .map(|name| {
                 let state = match self.key(name)? {
@@ -139,7 +140,11 @@ impl Keys {
     }
 
     async fn ask(&self, name: KeyName, key: &str) -> KeyState {
-        let Ok(client) = Client::builder().timeout(ANSWER).build() else {
+        let Ok(client) = Client::builder()
+            .timeout(ANSWER)
+            .user_agent("media-center")
+            .build()
+        else {
             return KeyState::Silent;
         };
         let request = client.get(&self.addresses[&name]);
@@ -150,6 +155,7 @@ impl Keys {
             KeyName::Anthropic => request
                 .header("x-api-key", key)
                 .header("anthropic-version", "2023-06-01"),
+            KeyName::Github => request.bearer_auth(key),
         };
         match request.send().await.map(|answer| answer.status()) {
             Ok(status) if status.is_success() => KeyState::Works,
@@ -175,6 +181,7 @@ fn place(name: KeyName) -> (&'static str, &'static str) {
     match name {
         KeyName::Tmdb => ("tmdb", "tmdb.txt"),
         KeyName::Anthropic => ("anthropic", "anthropic.txt"),
+        KeyName::Github => ("github", "github.txt"),
     }
 }
 

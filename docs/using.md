@@ -42,10 +42,10 @@ closes Settings.
 |---|---|
 | Look | The theme, how often it changes, larger text, less motion and sounds |
 | Games and films | Your folders, a search for new titles, and hidden titles |
-| This title | Write its timeline, hide it, or pair a tag with it |
-| Timelines | The history of a game, written by Claude or from a file |
+| This title | Get, write or share its timeline, hide it, or pair a tag with it |
+| Timelines | The history of a game: shared by others, written by Claude or from a file |
 | Film player | The player for films and discs, and where covers come from |
-| Online services | Your keys for The Movie Database and Claude, and whether they work |
+| Online services | Your keys for The Movie Database, Claude and GitHub, and whether they work |
 | Store | The country for prices, and signing out |
 | This computer | Opening at the start, what works here, and trying out the remote |
 
@@ -75,7 +75,30 @@ that Steam shows. On Linux, the window needs WebKitGTK: `sudo apt install libweb
 
 ## Timelines
 
-A timeline tells the history of a game, event by event. Claude can write one for you:
+A timeline tells the history of a game, event by event.
+
+### Shared timelines
+
+People share timelines at [game-timelines](https://github.com/baysidejr/game-timelines), so that nobody pays for one
+twice. Media Center gets the ones for your GOG and Steam games by itself, for free and without a key. It looks when it
+starts and every few hours, and also before it asks Claude for one. **Check for shared timelines**, under
+**Timelines**, looks right away. It brings new timelines, and corrected versions of the ones that you got there.
+
+A timeline that Claude wrote for you or that came from a file stays as it is. To change to the shared one, select the
+game and choose **Use the shared timeline** under **This title**. The same choice shows up when only the title is
+the same, such as for a copy from another store.
+
+To share one of yours, choose **Share the timeline** there, or **Share all your timelines** under **Timelines**. This
+needs a free GitHub account and a key: make a [token (classic)](https://github.com/settings/tokens) that has only
+`public_repo` ticked, and enter it under **Online services**. Others get your timeline once it is accepted there.
+Everybody can use it for any purpose, and your GitHub name stands next to it.
+
+Media Center gets the list of all timelines and looks for your games in it on this computer. GitHub only sees which
+timelines it then gets.
+
+### Let Claude write one
+
+When nobody has shared one, Claude can write it for you:
 
 1. Get a key at [platform.claude.com](https://platform.claude.com), under API keys, and enter it in Settings, under
    **Online services**. Anthropic charges your account there for each timeline.
@@ -115,7 +138,7 @@ or paste it there, and Media Center says whether it works. The keys are in `keys
 can also edit:
 
 ```json
-{"tmdb": "your key", "anthropic": "your key"}
+{"tmdb": "your key", "anthropic": "your key", "github": "your key"}
 ```
 
 Both the short key and the long token work. Media Center then sends the title and year of each of those films, and

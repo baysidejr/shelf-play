@@ -21,6 +21,11 @@ const SERVICES: Dictionary[String, Dictionary] = {
 		"hint": "Writes timelines for your games. Anthropic charges you for each one.",
 		"where": "Get a key at platform.claude.com, under API keys.",
 	},
+	"github": {
+		"label": "GitHub",
+		"hint": "Only for sharing your own timelines. The key is free.",
+		"where": "Get a token (classic) at github.com/settings/tokens and tick only public_repo.",
+	},
 }
 
 

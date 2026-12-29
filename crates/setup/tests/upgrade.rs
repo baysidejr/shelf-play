@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use broker::{Launcher, Started};
 use library::{Installed, Library};
-use media_core::{Drives, Options, endpoint_file, is_running, run};
+use media_core::{Drives, Options, SharedSite, endpoint_file, is_running, run};
 use setup::{Setup, SetupError, Shortcuts, Start, Version};
 
 /// The TV app, and the service if it starts with the computer. Then the service may open the TV app.
@@ -221,6 +221,12 @@ async fn a_running_service_closes_first() {
     setup.install(&one, &first).await.unwrap();
     let options = Options {
         drives: Drives::new(Vec::new),
+        // No test asks the real one.
+        shared_site: SharedSite {
+            files: "http://127.0.0.1:9".into(),
+            api: "http://127.0.0.1:9".into(),
+            repository: "nobody/nothing".into(),
+        },
         ..Options::default()
     };
     let data = setup.data.clone();

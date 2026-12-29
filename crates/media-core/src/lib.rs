@@ -21,6 +21,7 @@ use local_games::Clients;
 use log::Log;
 use loopback::{Endpoint, Sessions};
 use server::Service;
+use shared::Shared;
 use stores::Stores;
 use tags::Tags;
 use timelines::Timelines;
@@ -36,6 +37,7 @@ mod choices;
 mod claude;
 mod covers;
 mod discs;
+mod github;
 mod home;
 mod keys;
 mod launcher;
@@ -44,6 +46,7 @@ mod makemkv;
 mod pictures;
 mod roots;
 mod server;
+mod shared;
 mod stores;
 mod tags;
 mod timelines;
@@ -54,6 +57,7 @@ pub use home::{ask_home, ask_to_quit, put_in_front, tell_tv_app};
 pub use launcher::ThisComputer;
 pub use pictures::PictureFinder;
 pub use roots::{Root, look_for_games, read_roots};
+pub use shared::SharedSite;
 pub use stores::StoreSites;
 
 pub type Failure = Box<dyn std::error::Error + Send + Sync>;
@@ -118,6 +122,7 @@ pub struct Options {
     pub film_site: FilmSite,
     pub store_sites: StoreSites,
     pub claude_site: ClaudeSite,
+    pub shared_site: SharedSite,
     /// The program that shows the stores' own pages, with its first arguments, instead of the usual one.
     pub store_window: Option<Vec<OsString>>,
 }
@@ -158,10 +163,23 @@ pub async fn run(
     // Before the first look for films, which would find a copy that was just put in its place.
     backups.recover().await?;
     let claude_site = options.claude_site.0;
-    let keys = Arc::new(Keys::new(data, &options.film_site.api, &claude_site));
+    let keys = Arc::new(Keys::new(
+        data,
+        &options.film_site.api,
+        &claude_site,
+        &options.shared_site.api,
+    ));
+    let shared = Shared::new(
+        data.join("timelines"),
+        options.shared_site,
+        keys.clone(),
+        library.clone(),
+        log.clone(),
+    );
     let timelines = Arc::new(Timelines::open(
         data,
         &claude_site,
+        shared,
         keys.clone(),
         library.clone(),
         log.clone(),
@@ -207,7 +225,7 @@ pub async fn run(
     };
     tokio::select! {
         result = axum::serve(listener, router) => result?,
-        result = keep_up(data, &library, &covers, &look_now, &log) => result?,
+        result = keep_up(data, &library, &covers, &timelines, &look_now, &log) => result?,
         result = cartridges.watch(&library) => result?,
         result = discs.watch(&library) => result?,
         // Leaves a moment for the reply, and for the TV app to close.
@@ -217,6 +235,7 @@ pub async fn run(
         } => {}
         () = tags.watch(&library, &broker, &home) => {}
         () = timelines.work() => {}
+        () = timelines.look_for_shared() => {}
         () = show => {}
     }
     Ok(Some(()))
@@ -227,6 +246,7 @@ async fn keep_up(
     data: &Path,
     library: &Mutex<Library>,
     covers: &Covers,
+    timelines: &Timelines,
     look_now: &Notify,
     log: &Log,
 ) -> Result<(), LibraryError> {
@@ -243,6 +263,7 @@ async fn keep_up(
                     look_for_games(library, root, &mut pictures).await?;
                 }
                 log.note("looked for games and films");
+                timelines.games_are_known();
             }
             // The shelves stay as they are until the file is right again.
             Err(error) => log.problem("roots.json", &error),
