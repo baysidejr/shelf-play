@@ -14,6 +14,7 @@ On December 28 and 29, 2026:
 | Should other people get this app? | It has the MIT license, and no paid signing certificate. A package brings the licenses of everything inside. The repository is still private. |
 | May the app have a store? | Yes: GOG and Steam as equals, together or alone, with both prices. The store's own pages take the payment. |
 | Should people share timelines? | Yes, in the public repository [game-timelines](https://github.com/baysidejr/game-timelines), which We Own The Shelf can use too. The app gets them by itself. |
+| Where does information about games come from? | From the public pages of GOG and Steam, without AI. IGDB or TheGamesDB is an extra that is off until somebody chooses it. |
 | Should a copy of a whole disc keep its copy protection? | No. MakeMKV takes it away. |
 
 ## To try on the living-room PC
@@ -38,4 +39,5 @@ On December 28 and 29, 2026:
 | Follow [Build the Home screen](build-home.md). | It tests whether the editor makes sense to somebody who did not build it. |
 | Write the timeline of one game that you know well, and check a few of its sources. | A stand-in for Claude plays its part in the tests. Only your key shows what the real one writes and costs. |
 | Share a timeline that Claude wrote for you, and look at it on GitHub. | A stand-in for GitHub plays its part in the tests, because only you have a key. |
+| Choose IGDB or TheGamesDB under **Game information**, with a key of your own. | Stand-ins play their part in the tests, and neither real service was ever asked. |
 | Connect a real AI to Theme Studio and ask it for a theme. | Only scripted clients have designed one. |

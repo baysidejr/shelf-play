@@ -302,13 +302,25 @@
           "fontSize": 38
         },
         {
+          "id": "facts",
+          "kind": "text",
+          "rect": [
+            760,
+            180,
+            1080,
+            40
+          ],
+          "bind": "selection.facts",
+          "fontSize": 24
+        },
+        {
           "id": "summary",
           "kind": "text",
           "rect": [
             760,
-            200,
+            232,
             1080,
-            260
+            232
           ],
           "preset": "heading",
           "bind": "selection.summary",

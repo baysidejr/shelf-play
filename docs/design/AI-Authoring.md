@@ -119,6 +119,7 @@ The SDK generates its property inspector, AI reference and runtime parser from t
 | Binding | Projection | Empty state |
 |---|---|---|
 | `selection.title`, `selection.summary` | Plain text from selected work | Safe localized label |
+| `selection.facts` | Year, ratings, developer and genres in one line | Collapses. Nothing is made up |
 | `selection.backdrop` | Opaque local asset handle | Neutral surface |
 | `selection.story`, `selection.next` | Summary or alternate work card | Information or library shortcut |
 | `device.disc`, `device.cartridge` | Device status and capability | Setup or insertion help |

@@ -10,6 +10,10 @@ const PROVIDER_NAMES: Dictionary[String, String] = {
 	"gog": "GOG", "steam": "Steam", "disc": "Disc", "file": "Local file", "cartridge": "Cartridge"
 }
 
+const RATED_BY: Dictionary[String, String] = {
+	"gog": "on GOG", "steam": "on Steam", "igdb": "from critics", "thegamesdb": "on TheGamesDB"
+}
+
 ## What the clock says on a sample, so that two pictures of it are the same.
 var sample_time: String = ""
 
@@ -78,6 +82,30 @@ func title_of(work: String) -> String:
 
 func art_of(work: String) -> String:
 	return _cards.art_at(_cards.row_of(work)) if _cards.has(work) else ""
+
+
+## What stores and other collections say about a title. Empty if nobody did.
+func about(work: String) -> Dictionary:
+	return _details[work].get("about", {}) if _details.has(work) else {}
+
+
+## Such as "1994 • 86% on GOG • Revolution Software • Adventure, Sci-fi".
+static func facts_line(facts: Dictionary) -> String:
+	var parts: Array[String] = []
+	if facts.has("year"):
+		parts.append(str(int(facts["year"])))
+	var ratings: Array[String] = []
+	for rating: Dictionary in facts.get("ratings", []):
+		ratings.append("%d%% %s" % [rating["percent"], RATED_BY[rating["origin"]]])
+	if not ratings.is_empty():
+		parts.append(", ".join(ratings))
+	var makers: Array = facts.get("developers", [])
+	if not makers.is_empty():
+		parts.append(str(makers[0]))
+	var genres: Array = facts.get("genres", [])
+	if not genres.is_empty():
+		parts.append(", ".join(genres))
+	return " • ".join(parts)
 
 
 ## Wide artwork, or the cover if there is none.
@@ -174,6 +202,8 @@ func text(bind: String, work: String, event_id: String) -> String:
 			return title_of(work) if not work.is_empty() else "Your library is empty"
 		"selection.summary":
 			return _text_or_empty(_details[work]["summary"]) if _details.has(work) else ""
+		"selection.facts":
+			return facts_line(about(work))
 		"selection.story":
 			return _story_line(work)
 		"selection.next":

@@ -175,6 +175,8 @@ pub enum Binding {
     SelectionTitle,
     #[serde(rename = "selection.summary")]
     SelectionSummary,
+    #[serde(rename = "selection.facts")]
+    SelectionFacts,
     #[serde(rename = "selection.story")]
     SelectionStory,
     #[serde(rename = "selection.next")]
@@ -216,6 +218,7 @@ impl Binding {
         Self::SelectionBackdrop,
         Self::SelectionTitle,
         Self::SelectionSummary,
+        Self::SelectionFacts,
         Self::SelectionStory,
         Self::SelectionNext,
         Self::DeviceDisc,

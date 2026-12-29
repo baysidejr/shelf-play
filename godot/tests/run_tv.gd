@@ -223,6 +223,7 @@ func _choose_for_this_computer() -> void:
 	_live.press("ok")
 	await _no_sheet()
 	await _enter_a_key()
+	await _ask_others_about_games()
 	await _add_a_folder()
 
 
@@ -255,8 +256,47 @@ func _enter_a_key() -> void:
 		_live.press(input)
 	await _notice("The Movie Database takes your key.")
 	await _open_page("Online services")
-	await _until("all services are listed", func() -> bool: return _live.settings.list.rows.size() == 3)
+	await _until("all services are listed", func() -> bool: return _live.settings.list.rows.size() == 5)
 	await _picture("services")
+
+
+## GOG and Steam said what they know as soon as the service started.
+func _ask_others_about_games() -> void:
+	await _until("the facts are there", func() -> bool:
+		var ratings: Array = _live.library.view.about("steel-sky").get("ratings", [])
+		return ratings.size() == 2)
+	var line: String = _live.library.view.text("selection.facts", "steel-sky", "")
+	_expect(line == "1994 • 86% on GOG, 91% on Steam • Harbor Games • Adventure, Sci-fi", "the facts: " + line)
+	var summary: String = _live.library.view.text("selection.summary", "steel-sky", "")
+	_expect(summary.ends_with("against time."), "the description ends before the goods: " + summary)
+	await _choose_in_settings("About Beneath a Steel Sky")
+	await _sheet("Beneath a Steel Sky")
+	await _picture("about-a-game")
+	_live.press("down")
+	_live.press("ok")
+	await _notice("Asking again. This can take a minute.")
+
+	await _choose_in_settings("Then ask")
+	await _sheet("Who else should be asked?")
+	await _picture("who-else")
+	_live.press("down")
+	_live.press("ok")
+	await _sheet("IGDB needs a key")
+	await _picture("igdb-key")
+	_live.press("ok")
+	for part: String in ["me", "secret"]:
+		await _until("the keyboard is open", func() -> bool:
+			return _live.settings.keys.visible and _live.settings.keys.text.is_empty())
+		await process_frame
+		for letter: String in part:
+			_type(letter)
+		for input: String in ["right", "right", "right", "ok"]:
+			_live.press(input)
+		await process_frame
+	await _notice("IGDB takes your key.")
+	await _open_page("Game information")
+	await _until("IGDB is on the page", func() -> bool: return _live.settings.list.rows.size() == 3)
+	await _picture("game-information")
 
 
 func _type(letter: String) -> void:

@@ -1,10 +1,12 @@
 //! Library identities, game histories and theme rotation. Knows nothing about providers, databases or Godot.
 
+mod about;
 mod history;
 mod id;
 mod library;
 mod rotation;
 
+pub use about::{About, Origin, Rating};
 pub use history::{Artifact, ArtifactKind, Category, Chapter, Event, Evidence, Precision, Story};
 pub use id::{Id, InvalidId};
 pub use library::{

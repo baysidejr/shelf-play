@@ -97,6 +97,7 @@ const DATA: Dictionary = {
 			"selection.backdrop",
 			"selection.title",
 			"selection.summary",
+			"selection.facts",
 			"selection.story",
 			"selection.next",
 			"device.disc",

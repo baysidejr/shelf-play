@@ -22,6 +22,16 @@ pub enum Sounds {
     Normal,
 }
 
+/// A collection of facts about games that wants a key of the owner's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Scraper {
+    #[default]
+    Off,
+    Igdb,
+    TheGamesDb,
+}
+
 /// What the owner chose for this computer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -35,6 +45,10 @@ pub struct ChoicesView {
     /// Whether everything moves at once instead of gliding.
     pub reduced_motion: bool,
     pub sounds: Sounds,
+    /// Whether GOG and Steam are asked about the games on the shelves.
+    pub store_facts: bool,
+    /// Fills the gaps that the stores leave.
+    pub scraper: Scraper,
 }
 
 /// Changes what it names, and leaves the rest.
@@ -54,4 +68,8 @@ pub struct Choose {
     pub reduced_motion: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sounds: Option<Sounds>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store_facts: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scraper: Option<Scraper>,
 }

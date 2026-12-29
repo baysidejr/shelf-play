@@ -38,6 +38,7 @@ func _init(live: LiveHost, style: MediaThemeStyle, first: String = "") -> void:
 	_pages = {
 		"Look": LookPage.new(live),
 		"Games and films": FoldersPage.new(live),
+		"Game information": FactsPage.new(live),
 		"This title": TitlePage.new(live),
 		"Timelines": live.timelines,
 		"Film player": FilmsPage.new(live),

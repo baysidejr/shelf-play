@@ -19,6 +19,7 @@
 //! | `GET /v1/recent` | What the profile played last |
 //! | `GET /v1/works/{id}` | A title with its editions and copies |
 //! | `GET /v1/works/{id}/history` | Its history with the profile's place, or null |
+//! | `POST /v1/works/{id}/facts` | Ask the stores and collections again what they know about a title |
 //! | `PUT /v1/works/{id}/hidden` | Take a title off the shelves, or put it back |
 //! | `POST /v1/history/{id}/progress` | Remember that an event was read |
 //! | `GET /v1/assets/{id}` | A picture |
@@ -179,6 +180,7 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/recent", get(recent))
         .route("/v1/works/{id}", get(work))
         .route("/v1/works/{id}/history", get(history))
+        .route("/v1/works/{id}/facts", post(ask_again))
         .route("/v1/works/{id}/hidden", put(hide))
         .route("/v1/history/{id}/progress", post(progress))
         .route("/v1/assets/{id}", get(picture))
@@ -470,9 +472,16 @@ async fn choose<L: Launcher + 'static>(
     body: Result<Json<Choose>, JsonRejection>,
 ) -> Result<StatusCode, Refused> {
     let Json(wanted) = body?;
+    let asks_others = wanted.store_facts.is_some() || wanted.scraper.is_some();
+    let look_now = service.look_now.clone();
     let done = tokio::task::spawn_blocking(move || choices::choose(&service.data, &wanted)).await;
     match done.map_err(std::io::Error::other).flatten() {
-        Ok(()) => Ok(StatusCode::NO_CONTENT),
+        Ok(()) => {
+            if asks_others {
+                look_now.notify_one();
+            }
+            Ok(StatusCode::NO_CONTENT)
+        }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let message = "That is not on this computer.";
             Err(Refused::new(StatusCode::CONFLICT, "NOT_THERE", message))
@@ -520,7 +529,8 @@ async fn check_key<L: Launcher + 'static>(
 
 async fn ask_about_key<L>(service: &Service<L>, name: KeyName) -> Reply<KeyView> {
     let state = service.keys.check(name).await.map_err(unreadable_keys)?;
-    if name == KeyName::Tmdb && state == KeyState::Works {
+    let looks = matches!(name, KeyName::Tmdb | KeyName::Igdb | KeyName::TheGamesDb);
+    if looks && state == KeyState::Works {
         service.look_now.notify_one();
     }
     Ok(Json(KeyView { name, state }))
@@ -958,6 +968,17 @@ async fn launch<L: Launcher + 'static>(
 #[serde(deny_unknown_fields)]
 struct Hide {
     hidden: bool,
+}
+
+/// Asks the stores and collections again about one title.
+async fn ask_again<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(work): Path<String>,
+) -> Result<StatusCode, Refused> {
+    service.library.lock().await.ask_again(&id(work)?).await?;
+    service.look_now.notify_one();
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn hide<L: Launcher + 'static>(

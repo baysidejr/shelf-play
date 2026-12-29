@@ -328,6 +328,17 @@
       "given": "a stand-in store with a cart, a text field, a list and a payment field on another site",
       "when": "somebody uses only the buttons of a controller",
       "then": "the game is in the cart, every field can be filled in, the pay button can be pressed, and the TV app comes back afterwards."
+    },
+    {
+      "id": "AC-32",
+      "name": "Know what a game is",
+      "references": [
+        "FR-34",
+        "FR-35"
+      ],
+      "given": "a game from both stores and stand-ins for GOG, Steam, IGDB and TheGamesDB",
+      "when": "the stores have answered, then the owner chooses an extra source and enters its key",
+      "then": "the game's page shows one year, both ratings and a description, the extra source only fills gaps, and its key is in no answer or log."
     }
   ],
   "edgeCases": [
