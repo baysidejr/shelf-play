@@ -6,6 +6,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// Looks like a page of GOG to the script that presses its button.
@@ -29,6 +30,22 @@ const CART: &str = r#"<!DOCTYPE html><title>Cart</title>
 const BANK: &str = r#"<!DOCTYPE html><style>body { margin: 0 } input { font: 20px sans-serif; width: 380px; height: 50px }</style>
 <input id="card"><script>card.oninput = () => fetch('/heard?card=' + card.value)</script>"#;
 
+/// Says what a page can say to the window, without anybody pressing a button.
+const PUSHY: &str = r#"<!DOCTYPE html><title>Pushy</title>
+<button style="position: fixed; left: 100px; top: 100px; width: 300px; height: 200px"
+  onclick="fetch('/heard?clicked=' + presses)">Buy</button>
+<script>
+  let presses = 0;
+  const tell = (news) => window.ipc.postMessage(JSON.stringify(news));
+  setTimeout(() => {
+    tell({at: [250 / innerWidth, 200 / innerHeight]});
+    tell('click');
+    tell({press: ['ok', 'WORD']});
+    tell({press: 'ok'});
+    setTimeout(() => { presses = 1; fetch('/heard?ready'); }, 2000);
+  }, 1000);
+</script>"#;
+
 fn answer(mut stream: TcpStream, bank: u16, heard: &Sender<String>) -> std::io::Result<()> {
     let mut lines = BufReader::new(stream.try_clone()?).lines();
     let first = lines.next().unwrap_or(Ok(String::new()))?;
@@ -39,6 +56,7 @@ fn answer(mut stream: TcpStream, bank: u16, heard: &Sender<String>) -> std::io::
     let path = first.split(' ').nth(1).unwrap_or("").to_owned();
     let page = match path.as_str() {
         "/game" => GAME.to_owned(),
+        "/pushy" => PUSHY.to_owned(),
         "/cart" => CART.replace("BANK", &bank.to_string()),
         "/" => BANK.to_owned(),
         _ => String::new(),
@@ -66,6 +84,9 @@ fn serve(bank: u16, heard: &Sender<String>) -> u16 {
     });
     port
 }
+
+/// Two windows would take the pointer from each other.
+static SCREEN: Mutex<()> = Mutex::new(());
 
 struct Window(Child);
 
@@ -101,7 +122,34 @@ fn wait_for(heard: &Receiver<String>, expected: &str) {
 
 #[test]
 #[ignore = "needs a display"]
+fn a_page_does_not_click_by_itself() {
+    let _screen = SCREEN.lock().unwrap_or_else(PoisonError::into_inner);
+    let (tell, heard) = channel();
+    let port = serve(0, &tell);
+    let name = format!("pushy-{}", std::process::id());
+    let profile = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let mut window = Window(
+        Command::new(env!("CARGO_BIN_EXE_store-window"))
+            .args(["--store", "gog", "--read-input"])
+            .args(["--cart", &format!("http://127.0.0.1:{port}/pushy")])
+            .arg("--profile")
+            .arg(&profile)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let next = || heard.recv_timeout(Duration::from_secs(30)).unwrap();
+    assert_eq!(next(), "ready");
+    window.press("ok");
+    assert_eq!(next(), "clicked=1");
+    drop(window);
+    let _ = std::fs::remove_dir_all(profile);
+}
+
+#[test]
+#[ignore = "needs a display"]
 fn somebody_buys_a_game_with_a_controller() {
+    let _screen = SCREEN.lock().unwrap_or_else(PoisonError::into_inner);
     let (tell, heard) = channel();
     let bank = serve(0, &tell);
     let port = serve(bank, &tell);

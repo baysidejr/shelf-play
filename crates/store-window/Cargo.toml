@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 enigo = "0.6.1"
+getrandom = "0.4"
 gilrs = "0.11.2"
 serde.workspace = true
 serde_json.workspace = true

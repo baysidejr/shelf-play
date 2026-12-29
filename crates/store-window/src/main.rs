@@ -37,6 +37,8 @@ const POINTER_SPEED: f64 = 0.65;
 const SCROLL_SPEED: f64 = 14.0;
 /// A page needs a moment to put the cursor into a field.
 const AFTER_CLICK: Duration = Duration::from_millis(150);
+/// A busy page needs a moment to say what a press chose.
+const AFTER_PRESS: Duration = Duration::from_secs(2);
 /// A person needs time to enter a date.
 const AGE_CHECK: Duration = Duration::from_mins(5);
 /// The store's page never came, or never said anything.
@@ -54,6 +56,7 @@ enum News {
     Page(FromPage),
     Bar(FromBar),
     Opens(String),
+    Shows(String),
     Loaded(String),
 }
 
@@ -71,7 +74,7 @@ fn is_in_front(window: &Window) -> bool {
     winsafe::HWND::GetForegroundWindow().is_some_and(|front| front.ptr() as isize == window.hwnd())
 }
 
-/// A page can send these too. None of them does more than its own buttons could.
+/// A page can send these too, so they count only where they fit what the person just did.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum FromPage {
@@ -86,7 +89,8 @@ enum FromPage {
     /// What a list offers, and which one is chosen.
     List(Vec<String>, i64),
     Cart(String),
-    Press(String),
+    /// A key of a remote, and the word that only our own script knows.
+    Press(String, String),
 }
 
 #[derive(Debug, Deserialize)]
@@ -119,6 +123,10 @@ struct Store {
     adding: Option<Instant>,
     pointer: (f64, f64),
     scrolled: f64,
+    /// How long the page may answer a press.
+    chooses: Option<Instant>,
+    /// The word that `page.js` sends along with a key.
+    word: String,
     /// When to ask what the last click opened.
     asks: Option<Instant>,
     /// How long its answer counts.
@@ -153,6 +161,9 @@ fn open(visit: Visit) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&visit.profile)?;
     let mut context = WebContext::new(Some(visit.profile.clone()));
     let layer = Layer::new(&window)?;
+    let mut word = [0; 16];
+    getrandom::fill(&mut word)?;
+    let word: String = word.iter().map(|byte| format!("{byte:02x}")).collect();
 
     let send = events.create_proxy();
     let (heard, opens, loads) = (send.clone(), send.clone(), send.clone());
@@ -162,7 +173,10 @@ fn open(visit: Visit) -> Result<(), Box<dyn std::error::Error>> {
         .with_id("page")
         .with_bounds(page_area)
         .with_url(visit.page.as_ref().unwrap_or(&visit.cart))
-        .with_initialization_script_for_main_only(include_str!("page.js"), true)
+        .with_initialization_script_for_main_only(
+            include_str!("page.js").replace("WORD", &word),
+            true,
+        )
         .with_ipc_handler(move |message| {
             if let Ok(news) = serde_json::from_str(message.body()) {
                 let _ = heard.send_event(News::Page(news));
@@ -179,9 +193,11 @@ fn open(visit: Visit) -> Result<(), Box<dyn std::error::Error>> {
         .with_download_started_handler(|_, _| false)
         .with_permission_handler(|_| PermissionResponse::Deny)
         .with_on_page_load_handler(move |event, address| {
-            if let PageLoadEvent::Finished = event {
-                let _ = loads.send_event(News::Loaded(address));
-            }
+            let news = match event {
+                PageLoadEvent::Started => News::Shows(address),
+                PageLoadEvent::Finished => News::Loaded(address),
+            };
+            let _ = loads.send_event(news);
         });
     let page = layer.add(page, &window)?;
     let bar = WebViewBuilder::new()
@@ -214,6 +230,8 @@ fn open(visit: Visit) -> Result<(), Box<dyn std::error::Error>> {
         pointer: (f64::from(size.width) / 2.0, f64::from(size.height) / 3.0),
         scrolled: 0.0,
         asks: None,
+        chooses: None,
+        word,
         listens: None,
         moved: Instant::now(),
     };
@@ -288,6 +306,8 @@ impl Store {
             News::Page(news) => self.page_says(news, flow),
             News::Bar(news) => self.bar_says(news),
             News::Opens(address) => self.page.load_url(&address),
+            // A page can be used long before all of it is there.
+            News::Shows(address) => self.bar_does("where", host(&address)),
             News::Loaded(address) => self.loaded(&address),
         }
     }
@@ -325,7 +345,10 @@ impl Store {
     fn press_page(&mut self, input: &str, flow: &mut ControlFlow) -> wry::Result<()> {
         match input {
             "up" | "down" | "left" | "right" => self.page_does("step", &json!(input)),
-            "ok" => self.page_does("choose", &json!(null)),
+            "ok" => {
+                self.chooses = Some(Instant::now() + AFTER_PRESS);
+                self.page_does("choose", &json!(null))
+            }
             "back" => {
                 self.adding = None;
                 if self.page.can_go_back()? {
@@ -354,13 +377,13 @@ impl Store {
                 self.point();
                 Ok(())
             }
-            // Only right after a press of ours. A page does not open the keyboard by itself.
-            FromPage::Click if self.mode == Mode::Page && is_in_front(&self.window) => {
+            // One answer for each press. A page does not choose by itself.
+            FromPage::Click if self.is_chosen() && is_in_front(&self.window) => {
                 self.with_hands(|hands| hands.button(enigo::Button::Left, Direction::Click));
                 self.asks = Some(Instant::now() + AFTER_CLICK);
                 Ok(())
             }
-            FromPage::List(labels, chosen) if self.mode == Mode::Page => {
+            FromPage::List(labels, chosen) if self.is_chosen() => {
                 self.mode = Mode::List;
                 self.arrange()?;
                 self.bar_does("list", json!([labels, chosen]))
@@ -373,12 +396,19 @@ impl Store {
             }
             FromPage::Field => Ok(()),
             FromPage::Cart(result) => self.cart(&result),
-            FromPage::Press(input) => match input.as_str() {
+            FromPage::Press(_, word) if word != self.word => Ok(()),
+            FromPage::Press(input, _) => match input.as_str() {
                 "ok" => self.press("ok", flow),
                 "back" => self.press("back", flow),
                 _ => Ok(()),
             },
         }
+    }
+
+    /// Whether the person just pressed the button for what the page says now.
+    fn is_chosen(&mut self) -> bool {
+        let is_pressed = self.chooses.take().is_some_and(|end| Instant::now() < end);
+        is_pressed && self.mode == Mode::Page
     }
 
     fn cart(&mut self, result: &str) -> wry::Result<()> {
