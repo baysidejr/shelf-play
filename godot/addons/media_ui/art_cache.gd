@@ -187,14 +187,17 @@ static func _soften(image: Image, extent: Vector2i) -> void:
 	image.resize(extent.x, extent.y, Image.INTERPOLATE_CUBIC)
 
 
-## Crops to the shape of `extent`, around the middle, and shrinks to it. Never enlarges.
+## Crops to the shape of `extent` and shrinks to it. Never enlarges. It keeps the middle, or the upper part
+## of a tall picture, because that is where a poster has its faces.
 static func _cover(image: Image, extent: Vector2i) -> Image:
 	var size: Vector2 = image.get_size()
 	var zoom: float = maxf(extent.x / size.x, extent.y / size.y)
 	var crop: Vector2i = Vector2i((Vector2(extent) / zoom).round()).clamp(
 		Vector2i.ONE, image.get_size()
 	)
-	var result: Image = image.get_region(Rect2i((image.get_size() - crop) / 2, crop))
+	var rest: Vector2 = image.get_size() - crop
+	var share: Vector2 = Vector2(0.5, 0.2 if size.y > size.x else 0.5)
+	var result: Image = image.get_region(Rect2i(Vector2i(rest * share), crop))
 	result.convert(Image.FORMAT_RGBA8)
 	if zoom < 1.0:
 		result.resize(extent.x, extent.y, Image.INTERPOLATE_LANCZOS)
