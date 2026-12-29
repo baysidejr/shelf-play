@@ -146,6 +146,8 @@ pub struct Service<L> {
     pub endpoint: Endpoint,
     pub data: PathBuf,
     pub quit: Arc<Notify>,
+    /// The TV app got the news that everything closes, or there is none.
+    pub told: Arc<Notify>,
     pub log: Arc<Log>,
     pub sessions: Sessions<Id>,
 }
@@ -637,6 +639,9 @@ async fn quit<L: Launcher + 'static>(
         return Err(Refused::new(StatusCode::CONFLICT, "BUSY", message));
     }
     service.library.lock().await.ask_to_close().await?;
+    if service.sessions.is_empty() {
+        service.told.notify_one();
+    }
     service.quit.notify_one();
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1467,6 +1472,11 @@ async fn events<L: Launcher + 'static>(
         }
         let nothing = matches!(&changes, Changes::Events { events, .. } if events.is_empty());
         if !nothing {
+            if let Changes::Events { events, .. } = &changes
+                && events.iter().any(|event| event.topic == "app.closing")
+            {
+                service.told.notify_one();
+            }
             return Ok(Json(changes));
         }
         // An error means that the library is gone, and so is this service.

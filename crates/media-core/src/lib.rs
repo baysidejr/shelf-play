@@ -73,6 +73,8 @@ pub type Failure = Box<dyn std::error::Error + Send + Sync>;
 const LOOK_AGAIN: Duration = Duration::from_secs(10 * 60);
 
 const CLOSING: Duration = Duration::from_millis(500);
+/// A busy TV app asks for news a little later. One that finds no service would start another.
+const TELLING: Duration = Duration::from_secs(5);
 
 /// Where the TV app finds the address and secret of the service.
 pub fn endpoint_file(data: &Path) -> PathBuf {
@@ -206,6 +208,7 @@ pub async fn run(
         options.store_window,
     )?);
     let quit = Arc::new(Notify::new());
+    let told = Arc::new(Notify::new());
     let router = server::router(Service {
         library: library.clone(),
         broker: broker.clone(),
@@ -224,6 +227,7 @@ pub async fn run(
         endpoint,
         data: data.into(),
         quit: quit.clone(),
+        told: told.clone(),
         log: log.clone(),
         sessions: Sessions::default(),
     });
@@ -246,6 +250,7 @@ pub async fn run(
         // Leaves a moment for the reply, and for the TV app to close.
         () = async {
             quit.notified().await;
+            let _ = tokio::time::timeout(TELLING, told.notified()).await;
             tokio::time::sleep(CLOSING).await;
         } => {}
         () = tags.watch(&library, &broker, &home) => {}
