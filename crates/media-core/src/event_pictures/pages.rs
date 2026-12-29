@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
+use reqwest::header::{ACCEPT, ACCEPT_LANGUAGE};
 use reqwest::{Client, Url, redirect::Policy};
 
 use super::{ANSWER, LARGEST, Offer, Reach};
@@ -13,14 +14,17 @@ use super::{ANSWER, LARGEST, Offer, Reach};
 /// It stands at the start of a page.
 const START: usize = 1024 * 1024;
 const HOPS: usize = 5;
-/// The sign of a site instead of a picture for the page.
-const SIGNS: [&str; 6] = [
+/// The sign or an advert of a site instead of a picture for the page.
+const SIGNS: [&str; 9] = [
     "logo",
     "default",
     "placeholder",
     "avatar",
     "favicon",
     "icon",
+    "generic",
+    "social",
+    "banner",
 ];
 
 pub struct Pages {
@@ -65,15 +69,19 @@ impl Pages {
         let host = page.host_str()?.trim_start_matches("www.");
         let is_store = host == "store.steampowered.com"
             || host == "gog.com" && page.path().split('/').any(|part| part == "game");
-        (!is_store && is_allowed(&self.reach, &page)).then_some(page)
+        // Every thread of a forum has the same picture, and it is about the forum.
+        let is_forum = host.split('.').chain(page.path().split('/'));
+        let is_forum = is_forum
+            .into_iter()
+            .any(|part| ["forum", "forums"].contains(&part));
+        (!is_store && !is_forum && is_allowed(&self.reach, &page)).then_some(page)
     }
 
     /// A page that does not answer has no picture either. Many turn programs away.
     pub async fn picture_of(&self, page: &Url) -> Option<Offer> {
         let (last, start) = self.read(page.clone(), START, true).await?;
         let picture = last.join(&named(&String::from_utf8_lossy(&start))?).ok()?;
-        let file = picture.path().to_lowercase();
-        if SIGNS.iter().any(|sign| file.contains(sign)) || !is_allowed(&self.reach, &picture) {
+        if is_sign(&picture) || !is_allowed(&self.reach, &picture) {
             return None;
         }
         let host = page.host_str()?.trim_start_matches("www.");
@@ -98,7 +106,19 @@ impl Pages {
             Reach::StandIn(site) => Url::parse(site).ok()?.join(address.path()).ok()?,
             _ => address,
         };
-        let mut answer = self.client.get(address).send().await.ok()?;
+        let wanted = if cut {
+            "text/html"
+        } else {
+            "image/webp,image/png,image/jpeg"
+        };
+        let mut answer = self
+            .client
+            .get(address)
+            .header(ACCEPT, wanted)
+            .header(ACCEPT_LANGUAGE, "en")
+            .send()
+            .await
+            .ok()?;
         self.heard.store(true, Relaxed);
         if !answer.status().is_success() {
             return None;
@@ -113,6 +133,12 @@ impl Pages {
         }
         Some((last, bytes))
     }
+}
+
+/// Whether the name of a picture says that it stands for a whole site.
+fn is_sign(picture: &Url) -> bool {
+    let file = picture.path().to_lowercase();
+    SIGNS.iter().any(|sign| file.contains(sign))
 }
 
 fn is_allowed(reach: &Reach, address: &Url) -> bool {
@@ -276,6 +302,8 @@ mod tests {
             "file:///etc/passwd",
             "https://store.steampowered.com/app/20/",
             "https://www.gog.com/en/game/lantern",
+            "https://forums.news.example/302652/lantern",
+            "https://www.news.example/forum/showthread.php?t=1",
             "not an address",
         ] {
             assert_eq!(reads(bad), None, "{bad}");
