@@ -89,8 +89,8 @@ godot="$(tools/install-godot.sh)"
 "$godot" --headless --path godot --import
 "$godot" --headless --path godot --export-pack pack "$PWD/$files/media-center.pck"
 if [[ $system == macos ]]; then
-  unzip -q -o -j "$templates/$player" "macos_template.app/Contents/MacOS/godot_macos_release.universal" -d "$templates"
-  cp "$templates/godot_macos_release.universal" "$bin/media-center"
+  unzip -q -o -j "$templates/$player" "macos_template.app/Contents/MacOS/godot_macos_release.*" -d "$templates"
+  lipo -create "$templates"/godot_macos_release.{arm64,x86_64} -output "$bin/media-center"
   sed "s/@VERSION@/$shown/" tools/installers/Info.plist >"$app/Contents/Info.plist"
 else
   cp "$templates/$player" "$bin/media-center$exe"
