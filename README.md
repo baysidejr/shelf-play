@@ -34,15 +34,23 @@ library folder, that is `.library` here.
 
 ### Install it
 
-This builds the TV app, Theme Studio and everything they need into one folder in `dist`, and a zip file of it.
+Download [the latest release](https://github.com/baysidejr/shelf-play/releases/latest) for Windows, macOS or Linux.
+[Use Media Center](docs/using.md#install-upgrade-and-go-back) says how to install it.
+
+Each change on `main` becomes a release by itself, once it was installed and used on all three systems. The names of the
+files stay the same, so `https://github.com/baysidejr/shelf-play/releases/latest/download/media-center-windows.exe`
+is always the newest one. The others are `media-center-macos.dmg` and `media-center-linux.tar.gz`.
+
+To build them yourself, run this. It makes a folder with the TV app, Theme Studio and everything they need in `dist`, and
+the file to download next to it. Windows needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) for that file.
 On Windows, use Git Bash. The first time it downloads 1.3 GB, and keeps 100 MB of that.
 
 ```sh
 tools/package.sh
 ```
 
-Open `media-center-setup` in that folder to install it. The licenses of everything inside are in its `licenses`
-folder. Media Center itself has the [MIT license](LICENSE).
+On Windows and Linux, `media-center-setup` in that folder installs it too. The licenses of everything inside are in the
+`licenses` folder. Media Center itself has the [MIT license](LICENSE).
 
 ## Design a theme
 
@@ -91,9 +99,8 @@ tools/check.sh
 ```
 
 It downloads the pinned Godot editor into `.tools/` the first time. CI runs the same script on
-Linux for each pull request. The labels `windows` and `macos` add those systems. They use up GitHub's free minutes
-much faster, so run the script on a Windows PC instead if there is one. The `package` label builds the finished programs, installs them, and
-runs all checks on release builds with `tools/check.sh --release`.
+Windows, macOS and Linux for each pull request. The `package` label also builds the finished programs, installs them, and
+runs all checks on release builds with `tools/check.sh --release`. `main` always does.
 
 ## Change a contract
 

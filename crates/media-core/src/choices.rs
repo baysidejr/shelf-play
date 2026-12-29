@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 use contracts::{ChoicesView, Choose, FilmPlayer, Scraper, Sounds};
 use serde::{Deserialize, Serialize};
 
+use crate::login_agent::LoginAgent;
 use crate::stores::{Country, country};
 
 const FILE: &str = "choices.json";
@@ -79,9 +80,13 @@ pub fn view(data: &Path) -> Result<ChoicesView> {
     if data.join("player.json").exists() {
         players.push(FilmPlayer::Own);
     }
-    let opens_at_sign_in = match Installation::of_this_program() {
-        Some(installation) => Some(installation.opens_tv()?),
-        None => None,
+    let opens_at_sign_in = match (
+        Installation::of_this_program(),
+        LoginAgent::of_this_program(),
+    ) {
+        (Some(installation), _) => Some(installation.opens_tv()?),
+        (None, Some(agent)) => Some(agent.opens_tv()),
+        (None, None) => None,
     };
     let kept = kept(data)?;
     Ok(ChoicesView {
@@ -136,8 +141,12 @@ pub fn choose(data: &Path, wanted: &Choose) -> Result<()> {
         keep(data, &kept)?;
     }
     if let Some(opens) = wanted.opens_at_sign_in {
-        let installation = Installation::of_this_program().ok_or(ErrorKind::NotFound)?;
-        installation.open_tv(data, opens)?;
+        if let Some(installation) = Installation::of_this_program() {
+            installation.open_tv(data, opens)?;
+        } else {
+            let agent = LoginAgent::of_this_program().ok_or(ErrorKind::NotFound)?;
+            agent.open_tv(data, opens)?;
+        }
     }
     Ok(())
 }

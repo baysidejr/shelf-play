@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the folder that tools/package.sh made, uses it and removes it again.
-# On Windows this changes the start menu of the signed-in user, so it only runs on a CI runner there.
+# On Windows and macOS this changes what the signed-in user has, so it only runs on a CI runner there.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -12,6 +12,9 @@ fail() {
 room="$(mktemp -d)"
 trap 'rm -rf "$room" || true' EXIT
 exe=
+if [[ "$(uname -s)" == Darwin ]]; then
+  [[ -n "${CI:-}" ]] || fail "This would add an app"
+fi
 if command -v cygpath >/dev/null; then
   [[ -n "${CI:-}" ]] || fail "This would change your start menu"
   room="$(cygpath --mixed --absolute "$room")"
@@ -23,8 +26,18 @@ printf '[{"name": "films", "path": "%s", "contents": "movies"}]' "$room/films" >
 mkdir -p "$room/films"
 printf '\x1A\x45\xDF\xA3' >"$room/films/Harbor Lights.mkv"
 
+if [[ "$(uname -s)" == Darwin ]]; then
+  source tools/check-package-macos.sh
+  exit
+fi
+
 # A copy without this repository around it.
-cp -R dist/media-center-*/ "$room/unpacked"
+if [[ -n "$exe" ]]; then
+  cp -R dist/media-center-*-windows "$room/unpacked"
+else
+  mkdir "$room/unpacked"
+  tar -xzf dist/media-center-linux.tar.gz -C "$room/unpacked" --strip-components=1
+fi
 for name in godot.txt rust.txt rust-standard-library.html; do
   [[ -s "$room/unpacked/licenses/$name" ]] || fail "The licenses in $name are missing"
 done
@@ -75,3 +88,25 @@ done
 
 echo "Theme Studio's tools work without the repository"
 THEME_MCP="$room/unpacked/theme-mcp$exe" cargo test --release --locked -p theme-mcp --test preview -- --ignored
+
+if [[ -n "$exe" ]]; then
+  echo "The installer puts it in the start menu, and its uninstaller takes it away again"
+  usual="$(cygpath "$LOCALAPPDATA")/Programs/Media Center"
+  menu="$(cygpath "$APPDATA")/Microsoft/Windows/Start Menu/Programs/Media Center.lnk"
+  silent=(/VERYSILENT /SUPPRESSMSGBOXES /NORESTART)
+  # Twice, because an upgrade uses the same file.
+  for _ in 1 2; do
+    MSYS2_ARG_CONV_EXCL='*' dist/media-center-windows.exe "${silent[@]}" "/LOG=$(cygpath --windows "$room/installer.log")" \
+      || { cat "$room/installer.log"; fail "The installer failed"; }
+  done
+  [[ -f "$menu" ]] || { cat "$room/installer.log"; fail "It is not in the start menu"; }
+  compgen -G "$usual/versions/*/media-center.exe" >/dev/null || fail "The programs are not there"
+  MSYS2_ARG_CONV_EXCL='*' "$usual/unins000.exe" "${silent[@]}"
+  # The uninstaller goes on for a moment in a copy of itself.
+  for _ in {1..300}; do
+    [[ -e "$usual" ]] || break
+    sleep 0.1
+  done
+  [[ ! -e "$menu" ]] || fail "It is still in the start menu"
+  [[ ! -e "$usual" ]] || { ls -R "$usual"; fail "The programs are still there"; }
+fi

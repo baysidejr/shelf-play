@@ -46,6 +46,7 @@ mod home;
 mod keys;
 mod launcher;
 mod log;
+mod login_agent;
 mod makemkv;
 mod pictures;
 mod roots;

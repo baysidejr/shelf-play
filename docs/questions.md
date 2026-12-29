@@ -11,7 +11,7 @@ On December 28 and 29, 2026:
 | Should the TV app open by itself on the media PC? | Yes. It is a choice in Settings, and off until somebody makes it. |
 | Which player should films open in? | The computer's own one. PowerDVD or VLC is a choice in Settings where it is installed. |
 | May the app look up missing film covers at The Movie Database? | Yes, with a key of your own. |
-| Should other people get this app? | It has the MIT license, and no paid signing certificate. A package brings the licenses of everything inside. The repository is still private. |
+| Should other people get this app? | It has the MIT license, and no paid signing certificate. A package brings the licenses of everything inside. The repository is public since December 29, and each change becomes a release for Windows, macOS and Linux. |
 | May the app have a store? | Yes: GOG and Steam as equals, together or alone, with both prices. The store's own pages take the payment. |
 | Should people share timelines? | Yes, in the public repository [game-timelines](https://github.com/baysidejr/game-timelines), which We Own The Shelf can use too. The app gets them by itself. |
 | Where does information about games come from? | From the public pages of GOG and Steam, without AI. IGDB or TheGamesDB is an extra that is off until somebody chooses it. |

@@ -9,7 +9,7 @@ so that nobody takes a stand-in for the real thing.
 |---|---|
 | Linux (Ubuntu 24.04) in the cloud, without a graphics card | All checks, also on release builds. The finished build was installed, used, measured and removed. Pictures were drawn by the processor. |
 | Windows Server 2025 in CI | All checks except those that draw pictures, also on release builds. The finished build was installed, used and removed. |
-| macOS 15 in CI | All checks except those that draw pictures. Nobody has built a package for it or opened it on a Mac. |
+| macOS 15 in CI | All checks except those that draw pictures. The finished app was copied from its disk image, checked and opened. No person has used it on a Mac yet. |
 | Your everyday Windows PC with a 4K screen | Theme Studio and the TV app opened from the repository on December 28, and listed the 9 Steam and 3 GOG games that are installed. The finished build was installed and opened there on the same day. DOOM 3 started from it, and Media Center came back afterwards. All checks passed there. Since December 29 it draws with OpenGL, because Vulkan hung in the graphics driver. Nobody has confirmed the sounds yet. |
 | The living-room PC | Nothing yet. |
 
