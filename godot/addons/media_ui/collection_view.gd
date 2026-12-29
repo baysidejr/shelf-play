@@ -16,6 +16,9 @@ const BADGE_SIZE: int = 20
 ## The shape of a capsule, and of the open one in a row.
 const CAPSULE: float = 2.0 / 3.0
 const OPEN_CAPSULE: float = 16.0 / 9.0
+## Cells wider than this have room for text beside a tall cover.
+const WIDE: float = 1.3
+const COVER_MARGIN: float = 14.0
 const EMPTY_TEXT: Dictionary[String, String] = {
 	"library.games": "No games match this filter",
 	"library.played": "No games yet",
@@ -148,14 +151,13 @@ func _draw_title_beside(rect: Rect2, title: String) -> void:
 func _draw_tile(rect: Rect2, item: Dictionary, is_current: bool) -> void:
 	style.panel(self, rect, style.raised_card if is_current else style.card, radius())
 	var extent: Vector2 = _cell_size()
-	var is_capsule: bool = _is_row() and data.get("preset") == "capsules"
-	if is_capsule:
+	if _is_row() and data.get("preset") == "capsules":
 		# One picture for both shapes, so that nothing has to load while it opens.
 		extent.x = extent.y * OPEN_CAPSULE
-	var art: Texture2D = picture(MediaArtCache.LIBRARY, str(item.get("art", "")), extent)
+	var art: Texture2D = picture(MediaArtCache.LIBRARY, str(item.get("art", "")), extent, true)
 	var says_title: bool = art == null or (is_current and _is_item_focused() and not _is_row())
 	if art != null:
-		style.picture(self, rect, art, radius(), 1.0, is_capsule)
+		style.cover(self, rect, art, radius())
 	if not says_title:
 		return
 	var inner: Rect2 = rect.grow(-16.0)
@@ -178,8 +180,14 @@ func _draw_work(rect: Rect2, item: Dictionary, is_current: bool) -> void:
 	var color: Color = panel(style.raised_card if is_current else style.card)
 	style.panel(self, rect, color, radius())
 	var inner: Rect2 = rect.grow_individual(-PADDING, -PADDING, -PADDING, -16.0)
+	var is_beside: bool = false
 	# Not the size while it grows, which would load a new picture for each step.
-	var art: Texture2D = picture(MediaArtCache.LIBRARY, str(item.get("art", "")), _cell_size())
+	var art: Texture2D = picture(MediaArtCache.LIBRARY, str(item.get("art", "")), _cell_size(), true)
+	if art != null and rect.size.aspect() > WIDE and art.get_size().aspect() <= 1.0:
+		# A tall cover takes the left side of a wide cell, and the text stands beside it.
+		is_beside = true
+		var taken: float = rect.size.y * art.get_size().aspect()
+		inner = inner.grow_individual(-taken, 0.0, 0.0, 0.0)
 	var badges: Array = item.get("badges", [])
 	var subtitle: String = item.get("subtitle", "")
 	var title_size: int = font_size(26 if rect.size.x > 320.0 else 22)
@@ -195,13 +203,13 @@ func _draw_work(rect: Rect2, item: Dictionary, is_current: bool) -> void:
 	var title: TextParagraph = MediaThemeStyle.paragraph(
 		str(item["title"]), inner.size.x, title_size, style.bold, HORIZONTAL_ALIGNMENT_LEFT)
 	var line: float = style.bold.get_height(title_size)
-	var lines: int = clampi(floori((y - inner.position.y) / line), 1, 1 if art != null else 3)
+	var lines: int = clampi(floori((y - inner.position.y) / line), 1,
+		1 if art != null and not is_beside else 3)
 	var title_height: float = line * mini(title.get_line_count(), lines)
 	var top: float = y - title_height
 	var inks: Array[Color] = style.inks(art != null)
 	if art != null:
-		style.picture(self, rect, art, radius())
-		style.shade(self, rect, top, radius())
+		_draw_cover(rect, art, top, is_beside)
 	else:
 		_draw_placeholder(rect, top)
 	style.text(self, Rect2(inner.position.x, top, inner.size.x, title_height + 1.0),
@@ -211,6 +219,20 @@ func _draw_work(rect: Rect2, item: Dictionary, is_current: bool) -> void:
 			subtitle, SUBTITLE_SIZE, style.regular, inks[1])
 	if not badges.is_empty():
 		_draw_badges(Rect2(inner.position.x, badge_top, inner.size.x, BADGE), badges)
+
+
+## All of a cover, and never under the text: at the left of a wide cell, or above the text. Only a picture
+## with the shape of its cell fills it, and the text stands on its lower part.
+func _draw_cover(rect: Rect2, art: Texture2D, top: float, is_beside: bool) -> void:
+	if is_beside:
+		style.cover(self, rect, art, radius(), 1.0, rect, Vector2(0.0, 0.5))
+	elif MediaThemeStyle.has_shape(art, rect.size):
+		style.picture(self, rect, art, radius())
+		style.shade(self, rect, top, radius())
+	else:
+		var above: Rect2 = rect.grow(-COVER_MARGIN)
+		above.end.y = top - COVER_MARGIN
+		style.cover(self, rect, art, radius(), 1.0, above)
 
 
 ## Something to read, such as an event of a story: the date, the title and what happened.

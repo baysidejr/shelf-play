@@ -205,7 +205,7 @@ func _check_unreadable_pictures() -> void:
 	var broken: FileAccess = FileAccess.open(directory.path_join("broken.png"), FileAccess.WRITE)
 	broken.store_string("not a picture")
 	broken.close()
-	var good: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	var good: Image = Image.create(64, 40, false, Image.FORMAT_RGBA8)
 	good.save_png(directory.path_join("good.png"))
 	var art: MediaArtCache = MediaArtCache.new([directory], [])
 	for id: String in ["missing", "broken", "good"]:
@@ -217,7 +217,19 @@ func _check_unreadable_pictures() -> void:
 	_expect(not art.is_busy(), "unreadable pictures are not loaded again")
 	var texture: Texture2D = art.picture(MediaArtCache.THEME, "good", Vector2i(32, 16))
 	_expect(texture != null and texture.get_size() == Vector2(32, 16), "a good one is cropped")
-	for name: String in ["broken.png", "good.png"]:
+	# A cover keeps its shape, and its own colors fill the rest of the box.
+	var tall: Image = Image.create(60, 90, false, Image.FORMAT_RGBA8)
+	tall.save_png(directory.path_join("tall.png"))
+	for is_whole: bool in [true, false]:
+		art.picture(MediaArtCache.THEME, "tall", Vector2i(80, 45), is_whole)
+		while art.is_busy():
+			await process_frame
+		var cover: Texture2D = art.picture(MediaArtCache.THEME, "tall", Vector2i(80, 45), is_whole)
+		_expect(cover.get_size() == Vector2(30, 45), "a cover in a wide box stays whole")
+		_expect(cover.has_meta(MediaArtCache.SOFT), "it brings the colors around it")
+		_expect(not MediaThemeStyle.has_shape(cover, Vector2(80, 45)), "it does not fill the box")
+		_expect(MediaThemeStyle.has_shape(cover, Vector2(342, 482)), "the covers of all stores fit")
+	for name: String in ["broken.png", "good.png", "tall.png"]:
 		DirAccess.remove_absolute(directory.path_join(name))
 	DirAccess.remove_absolute(directory)
 

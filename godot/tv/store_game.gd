@@ -77,9 +77,9 @@ func _draw() -> void:
 	var frame: Rect2 = Rect2(Vector2(EDGE, 120.0), ART)
 	style.shadow(self, frame, style.corner, 1.0)
 	style.surface(self, frame, style.card, style.corner)
-	var found: Texture2D = picture(game["art"], ART)
+	var found: Texture2D = picture(game["art"], ART, true)
 	if found != null:
-		style.picture(self, frame, found, style.corner)
+		style.cover(self, frame, found, style.corner)
 	_draw_text(Rect2(frame.end.x + 48.0, frame.position.y, size.x - EDGE - frame.end.x - 48.0, ART.y))
 	var width: float = (size.x - 2.0 * EDGE - (stores.size() - 1) * GAP) / stores.size()
 	for index: int in stores.size():

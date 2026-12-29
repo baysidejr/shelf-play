@@ -30,6 +30,9 @@ const MOST_PARTS: usize = 4;
 /// Fewer events than this tell no story.
 const FEWEST_EVENTS: usize = 3;
 
+const NO_CREDIT: &str = "Your account at Anthropic has no credit. Claude's API is paid apart from a \
+    Claude subscription. Add credit at platform.claude.com, under Billing.";
+
 /// US cents for a million tokens, and for one search. Another model may differ a little.
 const INPUT: f64 = 400.0;
 const OUTPUT: f64 = 2_000.0;
@@ -179,7 +182,8 @@ impl NotWritten {
 }
 
 impl From<CallError> for NotWritten {
-    /// An error can quote what was sent, so none of its text goes on.
+    /// An error can quote what was sent, so its text never goes into the log. The owner only sees the text of a
+    /// request that was not taken, because nothing else says what to do about it.
     fn from(error: CallError) -> Self {
         let general = |reason: &str| Self {
             reason: reason.into(),
@@ -190,16 +194,14 @@ impl From<CallError> for NotWritten {
                 ApiErrorKind::Authentication | ApiErrorKind::PermissionDenied => {
                     general("Claude refuses your key. Check it under Online services.")
                 }
-                ApiErrorKind::PaymentRequired => {
-                    general("Your account at Anthropic has no credit left.")
-                }
+                ApiErrorKind::PaymentRequired => general(NO_CREDIT),
                 ApiErrorKind::RateLimit => {
                     general("Your account at Anthropic is at its limit. Try again later.")
                 }
-                ApiErrorKind::BadRequest => general(
-                    "Claude did not take the request. See at platform.claude.com whether your \
-                     account has credit.",
-                ),
+                ApiErrorKind::BadRequest => Self {
+                    reason: not_taken(error.message().unwrap_or_default()),
+                    is_general: true,
+                },
                 _ => general("Claude is too busy now. Try again later."),
             },
             CallError::Request(_) => {
@@ -211,6 +213,37 @@ impl From<CallError> for NotWritten {
             _ => Self::only_this("The connection to Claude broke off. Try again."),
         }
     }
+}
+
+/// Accounts without credit get no error code of their own, so only the words tell.
+fn not_taken(message: &str) -> String {
+    let small = message.to_lowercase();
+    if small.contains("credit balance") {
+        return NO_CREDIT.into();
+    }
+    if small.contains("usage limit") || small.contains("spend limit") {
+        return "Your account at Anthropic reached its spending limit. Raise it at \
+                platform.claude.com, under Billing."
+            .into();
+    }
+    if small.contains("data retention") {
+        return "Your account at Anthropic keeps no data, and this Claude needs that. Change it at \
+                platform.claude.com, under Privacy."
+            .into();
+    }
+    if small.contains("not enabled") && (small.contains("search") || small.contains("fetch")) {
+        return "Your account at Anthropic does not let Claude search the web. Allow it at \
+                platform.claude.com, under Capabilities."
+            .into();
+    }
+    let said: String = message.split_whitespace().collect::<Vec<_>>().join(" ");
+    if said.is_empty() {
+        return "Claude did not take the request, and gave no reason.".into();
+    }
+    format!(
+        "Claude did not take the request. It says: {}",
+        short(&said, 240)
+    )
 }
 
 /// `cents` grows with every answer, also when no history comes out of it.
@@ -612,6 +645,17 @@ mod tests {
         let mut unknown = answer(Vec::new());
         unknown.found = false;
         assert!(tell(&game(), unknown, &pages).is_err());
+    }
+
+    #[test]
+    fn a_request_that_is_not_taken_says_why() {
+        let low = "Your credit balance is too low to access the Anthropic API.";
+        assert_eq!(not_taken(low), NO_CREDIT);
+        let web = not_taken("Web search is not enabled for this organization.");
+        assert!(web.contains("Capabilities"), "{web}");
+        let other = not_taken("output_config.format:\n  no such thing");
+        assert!(other.ends_with("It says: output_config.format: no such thing"));
+        assert!(not_taken("").ends_with("gave no reason."));
     }
 
     #[test]
