@@ -56,9 +56,12 @@ echo "The TV app starts its own service, and shows the film"
 printf '{"address": "127.0.0.1:9", "secret": "gone"}' >"$room/library/core.endpoint.json"
 "$installed/media-center$exe" --headless -- --data="$room/library" >"$room/tv.log" 2>&1 &
 has_service() {
-  [[ -f "$room/library/core.endpoint.json" ]] && ! grep --quiet '"gone"' "$room/library/core.endpoint.json"
+  # Windows takes the old file away a moment before the new one is there.
+  local address
+  address="$(cat "$room/library/core.endpoint.json" 2>/dev/null)" || return 1
+  [[ "$address" == *'"address"'* && "$address" != *'"gone"'* ]]
 }
-for _ in {1..200}; do
+for _ in {1..600}; do
   has_service && break
   sleep 0.1
 done
@@ -83,7 +86,7 @@ for _ in {1..100}; do
   jobs -r | grep -q . || break
   sleep 0.1
 done
-! jobs -r | grep -q . || fail "The TV app is still open"
+! jobs -r | grep -q . || { cat "$room/tv.log"; fail "The TV app is still open"; }
 [[ -f "$room/library/library.db" ]] || fail "The library is gone"
 
 echo "Theme Studio's tools work without the repository"

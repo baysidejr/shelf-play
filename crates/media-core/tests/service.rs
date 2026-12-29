@@ -10,7 +10,8 @@ use contracts::HomeResult;
 use library::{Installed, Library};
 use loopback::Endpoint;
 use media_core::{
-    ClaudeSite, Drives, FactSites, Failure, Options, PictureSites, ask_home, endpoint_file, run,
+    ClaudeSite, Drives, FactSites, Failure, Options, PictureSites, ask_home, ask_to_quit,
+    endpoint_file, run,
 };
 use reqwest::{Client, Method, RequestBuilder, StatusCode};
 use serde_json::{Value, json};
@@ -560,8 +561,23 @@ async fn the_home_command_shows_exactly_one_tv_app() {
     assert_eq!(starts(), 1);
 }
 
+#[tokio::test]
+async fn a_busy_tv_app_still_hears_that_everything_closes() {
+    let mut tv = Tv::new("closing", async |_| {}).await;
+    let start = tv.get("/bootstrap").await.1;
+    assert!(ask_to_quit(&tv.data).await.unwrap());
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let part = |name: &str| start[name].as_str().unwrap().to_owned();
+    let news = format!("/events?epoch={}&after={}", part("epoch"), part("seq"));
+    let news = tv.get(&news).await.1;
+    let mut events = news["events"].as_array().unwrap().iter();
+    assert!(events.any(|event| event["topic"] == "app.closing"));
+    let closed = tokio::time::timeout(Duration::from_secs(3), &mut tv.service);
+    assert_eq!(closed.await.unwrap().unwrap().unwrap(), Some(()));
+}
+
 #[test]
-#[ignore = "the test above starts it"]
+#[ignore = "a test above starts it"]
 fn stands_in_for_the_tv_app() {
     let data = PathBuf::from(std::env::args_os().next_back().unwrap());
     if !data.is_dir() {
