@@ -250,3 +250,15 @@ async fn half_a_download_is_refused() {
     assert!(matches!(refused, Err(SetupError::Incomplete)));
     assert!(!room.setup.programs.exists());
 }
+
+#[tokio::test]
+async fn what_is_left_of_a_removed_version_is_replaced() {
+    let room = Room::new("left");
+    let (one, first) = room.build("one", library::VERSION);
+    let left = room.setup.programs.join("versions/one");
+    fs::create_dir_all(&left).unwrap();
+    fs::write(left.join("LICENSE"), "from before").unwrap();
+    room.setup.install(&one, &first).await.unwrap();
+    assert_eq!(room.shown().0, "one");
+    assert!(!left.join("LICENSE").exists());
+}
