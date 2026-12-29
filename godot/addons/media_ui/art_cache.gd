@@ -15,10 +15,15 @@ const LIBRARY: String = "library"
 ## The colors of a library picture without its shapes, dark enough for light text.
 const AMBIENT: String = "ambient"
 const AMBIENT_SPOTS: Vector2i = Vector2i(8, 5)
+## The name under which a whole picture keeps its own soft colors, which fill the rest of its box.
+const SOFT: String = "soft"
+const SOFT_SIZE: Vector2i = Vector2i(96, 64)
 ## If two files share an ID, the first of these counts, here and in `studio-core`.
 const EXTENSIONS: Array[String] = ["jpeg", "jpg", "png", "webp"]
 ## Pictures at least this wide say how light they are where text can stand on them.
 const WALLPAPER: int = 1200
+## Scenes are at least this wide for their height, and covers are not.
+const WIDE: float = 1.2
 const LIGHTS: Dictionary[String, Rect2] = {
 	"left": Rect2(0.0, 0.0, 0.55, 1.0),
 	"top": Rect2(0.0, 0.0, 1.0, 0.22),
@@ -45,11 +50,15 @@ func _init(theme: Array[String], library: Array[String]) -> void:
 	_directories = {THEME: theme, LIBRARY: library, AMBIENT: library}
 
 
-## The picture cropped to `extent`, or `null` while it is loading and when there is none.
-func picture(source: String, id: String, extent: Vector2i) -> Texture2D:
+## The picture for a box of the size `extent`, or `null` while it is loading and when there is none. If it
+## `is_whole`, it keeps its own shape, for `MediaThemeStyle.cover`. Otherwise it is cropped to the box, but
+## a cover in a wide box always stays whole, because a crop would only leave a strip of it.
+func picture(source: String, id: String, extent: Vector2i, is_whole: bool = false) -> Texture2D:
 	if id.is_empty() or extent.x < 1 or extent.y < 1:
 		return null
 	var key: String = "%s/%s/%dx%d" % [source, id, extent.x, extent.y]
+	if is_whole:
+		key += "/whole"
 	if _ready.has(key):
 		var found: Texture2D = _ready[key]
 		_ready.erase(key)
@@ -62,7 +71,8 @@ func picture(source: String, id: String, extent: Vector2i) -> Texture2D:
 			_waiting.remove_at(waiting)
 		elif _waiting.size() >= MAX_WAITING:
 			_waiting.pop_front()
-		_waiting.append({"key": key, "source": source, "id": id, "extent": extent})
+		_waiting.append({"key": key, "source": source, "id": id, "extent": extent,
+			"is_whole": is_whole})
 		_next()
 	return null
 
@@ -79,7 +89,8 @@ func _start(request: Dictionary) -> void:
 	_task = WorkerThreadPool.add_task(func() -> void:
 		var is_ambient: bool = request["source"] == AMBIENT
 		var image: Image = _load(
-			directories, str(request["id"]), AMBIENT_SPOTS * 8 if is_ambient else request["extent"])
+			directories, str(request["id"]), AMBIENT_SPOTS * 8 if is_ambient else request["extent"],
+			request["is_whole"])
 		if is_ambient and image != null:
 			_soften(image, request["extent"])
 		elif image != null and image.get_width() >= WALLPAPER:
@@ -114,6 +125,8 @@ func _finish(key: String, image: Image) -> void:
 		for region: String in LIGHTS:
 			if image.has_meta(region):
 				texture.set_meta(region, image.get_meta(region))
+		if image.has_meta(SOFT):
+			texture.set_meta(SOFT, ImageTexture.create_from_image(image.get_meta(SOFT)))
 		_bytes += image.get_data_size()
 	_ready[key] = texture
 	while _bytes > MAX_BYTES and _ready.size() > 1:
@@ -136,11 +149,11 @@ func _next() -> void:
 	_start(request)
 
 
-static func _load(directories: Array, id: String, extent: Vector2i) -> Image:
+static func _load(directories: Array, id: String, extent: Vector2i, is_whole: bool) -> Image:
 	for directory: String in directories:
 		var path: String = _find(directory, id)
 		if not path.is_empty():
-			return _read(path, extent)
+			return _read(path, extent, is_whole)
 	return null
 
 
@@ -152,13 +165,14 @@ static func _find(directory: String, id: String) -> String:
 	return ""
 
 
-static func _read(path: String, extent: Vector2i) -> Image:
+static func _read(path: String, extent: Vector2i, is_whole: bool) -> Image:
 	var image: Image = Image.new()
 	if image.load(path) != OK or image.is_empty():
 		return null
 	if image.get_width() * image.get_height() > MAX_PIXELS:
 		return null
-	return _cover(image, extent)
+	var is_cover: bool = image.get_size().aspect() < WIDE and extent.aspect() >= WIDE
+	return _fit(image, extent) if is_whole or is_cover else _cover(image, extent)
 
 
 ## The brightest spot of each region, from 0 to 1.
@@ -202,3 +216,17 @@ static func _cover(image: Image, extent: Vector2i) -> Image:
 	if zoom < 1.0:
 		result.resize(extent.x, extent.y, Image.INTERPOLATE_LANCZOS)
 	return result
+
+
+## Shrinks to fit into `extent` with nothing cut off. Never enlarges.
+static func _fit(image: Image, extent: Vector2i) -> Image:
+	var size: Vector2 = image.get_size()
+	var zoom: float = minf(extent.x / size.x, extent.y / size.y)
+	image.convert(Image.FORMAT_RGBA8)
+	var soft: Image = image.duplicate()
+	_soften(soft, SOFT_SIZE)
+	if zoom < 1.0:
+		var small: Vector2i = Vector2i((size * zoom).round()).max(Vector2i.ONE)
+		image.resize(small.x, small.y, Image.INTERPOLATE_LANCZOS)
+	image.set_meta(SOFT, soft)
+	return image

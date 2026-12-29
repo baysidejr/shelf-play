@@ -21,17 +21,24 @@ var _worst: float = 21.0
 class PlainArt:
 	extends MediaArtCache
 	var color: Color
+	## Box art instead of wide pictures.
+	var are_covers: bool
 
-	func _init(of: Color) -> void:
+	func _init(of: Color, covers: bool = false) -> void:
 		super([], [])
 		color = of
+		are_covers = covers
 
 	func _start(request: Dictionary) -> void:
 		var extent: Vector2i = request["extent"]
 		var image: Image = Image.create(extent.x, extent.y, false, Image.FORMAT_RGBA8)
+		if are_covers:
+			image = Image.create(300, 450, false, Image.FORMAT_RGBA8)
 		image.fill(color)
 		if request["source"] == AMBIENT:
 			_soften(image, extent)
+		elif are_covers:
+			image = _fit(image, extent)
 		_finish.bind(str(request["key"]), image).call_deferred()
 
 
@@ -84,6 +91,7 @@ func _initialize() -> void:
 		await _check(name_of, theme, "mixed", 2)
 		await _check(name_of + " with white pictures", theme, "mixed", 1, PlainArt.new(Color.WHITE))
 		await _check(name_of + " with black pictures", theme, "mixed", 1, PlainArt.new(Color.BLACK))
+		await _check(name_of + " with white covers", theme, "mixed", 1, PlainArt.new(Color.WHITE, true))
 	var light: Dictionary = _read("themes/stadia.theme.json")
 	for key: String in LIGHT:
 		light["style"][key] = LIGHT[key]

@@ -19,6 +19,14 @@ const KEY_SIZE: float = 40.0
 const TOP_SHADE: float = 240.0
 const BOTTOM_SHADE: float = 0.6
 const LEFT_SHADE: float = 0.88
+## A box wider than this shows the wide artwork, and any other one the cover.
+const WIDE: float = 1.5
+## How far a cover stays from the edges when it stands in for a missing backdrop.
+const COVER_MARGIN: float = 64.0
+## Where it stands on a wallpaper: at the right, below the clock and above what most pages have there.
+const COVER_TOP: float = 136.0
+const COVER_BOTTOM: float = 540.0
+const COVER_RIGHT: float = 80.0
 const CLOCK_SECONDS: float = 1.0
 ## Lets a backdrop run out into the page at its left and at its bottom.
 const FADE: String = """
@@ -35,6 +43,8 @@ var _fade: float = 0.0:
 		_fade = value
 		queue_redraw()
 var _fader: Tween
+## Only on a backdrop. A tall cover that stands in for one keeps its edges.
+var _edges: ShaderMaterial
 
 
 func _ready() -> void:
@@ -44,6 +54,7 @@ func _ready() -> void:
 		shader.code = FADE
 		var fade: ShaderMaterial = ShaderMaterial.new()
 		fade.shader = shader
+		_edges = fade
 		material = fade
 	if data.get("bind") == "clock.time":
 		var clock: Timer = Timer.new()
@@ -68,7 +79,7 @@ func advance(seconds: float) -> void:
 ## The picture for what is on screen now, or `null` until it arrives.
 func current_picture() -> Texture2D:
 	var wanted: String = _wanted()
-	return picture(wanted.get_slice("/", 0), wanted.get_slice("/", 1), size)
+	return picture(wanted.get_slice("/", 0), wanted.get_slice("/", 1), size, _is_box())
 
 
 ## The source and ID of `current_picture`, or nothing until it arrives.
@@ -79,7 +90,17 @@ func shown_picture() -> String:
 func _wanted() -> String:
 	if data.has("assetId"):
 		return "%s/%s" % [MediaArtCache.THEME, data["assetId"]]
-	return "%s/%s" % [MediaArtCache.LIBRARY, navigator.library.backdrop_of(navigator.work)]
+	var library: MediaLibraryView = navigator.library
+	var id: String = library.backdrop_of(navigator.work)
+	var cover: String = library.art_of(navigator.work)
+	if _is_box() and size.aspect() < WIDE and not cover.is_empty():
+		id = cover
+	return "%s/%s" % [MediaArtCache.LIBRARY, id]
+
+
+## Whether it shows all of a picture from the library, and not a scene behind the page.
+func _is_box() -> bool:
+	return not data.has("assetId") and not data.get("preset") in ["backdrop", "wallpaper"]
 
 
 func _draw_picture(rect: Rect2) -> void:
@@ -96,10 +117,20 @@ func _draw_picture(rect: Rect2) -> void:
 	if texture == null:
 		# Never the old picture under a new title.
 		return
+	var is_cover: bool = not _is_box() and texture.has_meta(MediaArtCache.SOFT)
+	if data.get("preset") == "backdrop":
+		material = null if is_cover else _edges
+		if is_cover:
+			_draw_cover_as_backdrop(rect, texture)
+			return
 	if data.get("preset") != "wallpaper":
-		style.picture(self, rect, texture, radius(), _fade)
+		style.cover(self, rect, texture, radius(), _fade)
 		return
-	draw_texture_rect(texture, rect, false, Color(1.0, 1.0, 1.0, _fade))
+	if is_cover:
+		draw_texture_rect(
+			texture.get_meta(MediaArtCache.SOFT), rect, false, Color(1.0, 1.0, 1.0, _fade))
+	else:
+		draw_texture_rect(texture, rect, false, Color(1.0, 1.0, 1.0, _fade))
 	style.shade_wallpaper(self, texture, "top", style.top_scrim,
 		Rect2(0.0, 0.0, rect.size.x, TOP_SHADE), _fade)
 	style.shade_wallpaper(self, texture, "left", style.left_scrim,
@@ -107,6 +138,29 @@ func _draw_picture(rect: Rect2) -> void:
 	var bottom: float = rect.size.y * BOTTOM_SHADE
 	style.shade_wallpaper(self, texture, "bottom", style.bottom_scrim,
 		Rect2(0.0, rect.size.y - bottom, rect.size.x, bottom), _fade)
+	if is_cover:
+		_draw_at_right(Rect2(rect.size.x / 2.0, COVER_TOP, rect.size.x / 2.0 - COVER_RIGHT,
+			minf(COVER_BOTTOM, rect.size.y - COVER_MARGIN) - COVER_TOP), texture)
+
+
+## The soft colors run out into the page, and the cover stands whole at the right.
+func _draw_cover_as_backdrop(rect: Rect2, texture: Texture2D) -> void:
+	var clear: Color = Color(1.0, 1.0, 1.0, 0.0)
+	draw_polygon(
+		[rect.position, Vector2(rect.end.x, rect.position.y), rect.end,
+			Vector2(rect.position.x, rect.end.y)],
+		[clear, Color(1.0, 1.0, 1.0, _fade), clear, clear],
+		[Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN],
+		texture.get_meta(MediaArtCache.SOFT))
+	_draw_at_right(rect.grow(-COVER_MARGIN), texture)
+
+
+func _draw_at_right(room: Rect2, texture: Texture2D) -> void:
+	var whole: Vector2 = texture.get_size()
+	whole *= minf(room.size.x / whole.x, room.size.y / whole.y)
+	style.picture(self, Rect2(
+		Vector2(room.end.x - whole.x, room.get_center().y - whole.y / 2.0), whole),
+		texture, radius(), _fade)
 
 
 func _begin_fade() -> void:

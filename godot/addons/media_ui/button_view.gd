@@ -69,7 +69,7 @@ func _draw_status(rect: Rect2) -> void:
 		art = picture(MediaArtCache.LIBRARY,
 			navigator.library.backdrop_of(navigator.library.next_after(navigator.work)), size)
 	if art != null:
-		style.picture(self, rect, art, radius())
+		style.cover(self, rect, art, radius(), 1.0, rect, Vector2(1.0, 0.5))
 		style.shade(self, rect, top, radius())
 	else:
 		var center: Vector2 = Vector2(rect.end.x - PADDING - ICON / 2.0, inner.position.y + ICON / 2.0)

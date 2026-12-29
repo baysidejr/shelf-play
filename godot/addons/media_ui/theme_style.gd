@@ -18,6 +18,8 @@ const REGULAR_WEIGHT: int = 450
 const BOLD_WEIGHT: int = 650
 const OUTER_STROKE: Color = Color("#000000")
 const OUTER_STROKE_WIDTH: int = 2
+## The covers of the stores differ by this much in their shape, and nobody sees it when they are evened out.
+const SAME_SHAPE: float = 1.07
 const CORNER_STEPS: int = 8
 ## Darkens a picture under text. White text on it is readable even over a white picture.
 const SCRIM: Color = Color(0.0, 0.0, 0.0, 0.72)
@@ -273,20 +275,45 @@ func shade(canvas: CanvasItem, rect: Rect2, top: float, radius: int) -> void:
 		surface(canvas, rect, SCRIM, radius)
 
 
-## Fills a rectangle with a picture that already has its shape. With `crop`, a wider picture shows
-## only its middle.
+## Fills a rectangle with a picture that already has its shape.
 func picture(
-	canvas: CanvasItem, rect: Rect2, texture: Texture2D, radius: int, alpha: float = 1.0,
-	crop: bool = false
+	canvas: CanvasItem, rect: Rect2, texture: Texture2D, radius: int, alpha: float = 1.0
 ) -> void:
-	var shown: float = 1.0
-	if crop:
-		shown = minf(1.0, rect.size.aspect() / texture.get_size().aspect())
 	var points: PackedVector2Array = _rounded(rect, minf(radius, minf(rect.size.x, rect.size.y) / 2.0))
+	_draw_textured(canvas, points, rect, texture, alpha)
+
+
+## Shows all of a picture in a rectangle, as large as it fits into `room`, which is all of it by default.
+## The picture's own soft colors fill what is left. `at` says where it stands in the room, from 0 to 1.
+func cover(
+	canvas: CanvasItem, rect: Rect2, texture: Texture2D, radius: int, alpha: float = 1.0,
+	room: Rect2 = rect, at: Vector2 = Vector2(0.5, 0.5)
+) -> void:
+	if room == rect and has_shape(texture, rect.size):
+		picture(canvas, rect, texture, radius, alpha)
+		return
+	if texture.has_meta(MediaArtCache.SOFT):
+		picture(canvas, rect, texture.get_meta(MediaArtCache.SOFT), radius, alpha)
+	var whole: Vector2 = texture.get_size()
+	whole *= minf(room.size.x / whole.x, room.size.y / whole.y)
+	var place: Rect2 = Rect2(room.position + (room.size - whole) * at, whole)
+	var outside: PackedVector2Array = _rounded(rect, minf(radius, minf(rect.size.x, rect.size.y) / 2.0))
+	for points: PackedVector2Array in Geometry2D.intersect_polygons(outside, _rounded(place, 0.0)):
+		_draw_textured(canvas, points, place, texture, alpha)
+
+
+## Whether a picture fills a box of this size without a visible change of its shape.
+static func has_shape(texture: Texture2D, box: Vector2) -> bool:
+	var ratio: float = texture.get_size().aspect() / box.aspect()
+	return maxf(ratio, 1.0 / ratio) <= SAME_SHAPE
+
+
+static func _draw_textured(
+	canvas: CanvasItem, points: PackedVector2Array, place: Rect2, texture: Texture2D, alpha: float
+) -> void:
 	var spots: PackedVector2Array = []
 	for point: Vector2 in points:
-		var spot: Vector2 = (point - rect.position) / rect.size
-		spots.append(Vector2(0.5 + (spot.x - 0.5) * shown, spot.y))
+		spots.append((point - place.position) / place.size)
 	canvas.draw_colored_polygon(points, Color(1.0, 1.0, 1.0, alpha), spots, texture)
 
 

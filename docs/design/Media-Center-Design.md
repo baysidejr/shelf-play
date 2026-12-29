@@ -146,7 +146,7 @@ Use a 1920 × 1080 design canvas. Rectangles are `x, y, width, height` in logica
 | Element | Rect | Visual and binding |
 |---|---|---|
 | Top navigation and clock | 56, 56, 1480, 64 and 1600, 68, 240, 48 | Home, Games, Movies, Store, Disc, Cartridges and Settings. Current section has a persistent underline. The time stands at the right. |
-| Feature | 80, 152, 1296, 552 | Cover crop `selection.backdrop`. Use neutral charcoal on miss. Never show an old title's artwork under a new title. |
+| Feature | 80, 152, 1296, 552 | All of `selection.backdrop`, with its soft colors around it. Use neutral charcoal on miss. Never show an old title's artwork under a new title. |
 | Play | 668, 474, 120, 120 | Red `#E53935`, circular, white glyph and optional glow. Center at x=728. Accessible name includes selected title. |
 | Title plate | 80, 608, 1040, 96 | Black at 70% minimum, white 38 px semibold type, 12 px corner treatment. Increase contrast if needed. |
 | Your Library / See All | 80, 728, 1296, 56 | Heading at left. See All is a separate 216 px target at right. |
@@ -1054,6 +1054,7 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | MC-51 | MC-50 | A theme in the style of Steam Big Picture: a row of tall covers where the current one opens wide, the title below it, a tab line, and a dark bar that names the keys. Same rule about the maker's logo, typeface and artwork. |
 | MC-52 | MC-51 | Every theme that comes with the app can be chosen by name in Settings and shows right away, without leaving Settings or losing the place. |
 | MC-53 | MC-52 | Sounds for every theme: when it appears, for moving, an edge, OK, Back and Play. `tools/make-sounds.py` makes them from sums of waves, so nothing is a recording. The owner can turn them down or off, and files in the library's `sounds` folder go first. |
+| MC-54 | MC-53 | Box art is always whole. A cover shrinks to fit its box in every theme and in the store, its own soft colors fill the rest, and titles stand beside or below it. Only wide scenes behind a page are cropped. When Claude does not take a request for a timeline, the TV says why. |
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 
