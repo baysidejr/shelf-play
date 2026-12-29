@@ -416,72 +416,31 @@
       "initial": "events",
       "nodes": [
         {
-          "id": "title",
-          "kind": "text",
-          "rect": [
-            80,
-            56,
-            1760,
-            96
-          ],
-          "preset": "heading",
-          "bind": "history.title",
-          "fontSize": 38
-        },
-        {
-          "id": "chapters",
-          "kind": "collection",
-          "rect": [
-            80,
-            176,
-            1760,
-            120
-          ],
-          "preset": "text-list",
-          "bind": "history.chapters",
-          "action": "select_chapter",
-          "nav": {
-            "down": "events"
-          },
-          "columns": 4,
-          "gap": 24,
-          "updateSelection": false
-        },
-        {
           "id": "events",
           "kind": "collection",
           "rect": [
             80,
-            320,
+            56,
             1760,
-            536
+            944
           ],
-          "preset": "poster",
+          "preset": "timeline",
           "bind": "history.events",
           "action": "open_event",
-          "nav": {
-            "up": "chapters",
-            "down": "read"
-          },
-          "columns": 4,
-          "gap": 24,
-          "updateSelection": false
+          "columns": 4
         },
         {
-          "id": "read",
-          "kind": "button",
+          "id": "hints",
+          "kind": "text",
           "rect": [
-            80,
-            888,
-            420,
-            112
+            1000,
+            1020,
+            840,
+            44
           ],
-          "label": "Read event",
-          "preset": "primary",
-          "action": "open_event",
-          "nav": {
-            "up": "events"
-          }
+          "preset": "hints",
+          "bind": "controls.hints",
+          "align": "right"
         }
       ]
     },

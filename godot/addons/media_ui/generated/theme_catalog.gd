@@ -70,7 +70,8 @@ const DATA: Dictionary = {
 			"tiles",
 			"capsules",
 			"icons",
-			"hints"
+			"hints",
+			"timeline"
 		],
 		"action": [
 			"launch_selection",

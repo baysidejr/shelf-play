@@ -12,6 +12,8 @@ signal failed(reason: String)
 const FIRST_THEME: String = "stadia"
 ## Long enough to read what is starting.
 const NOTICE_SECONDS: float = 1.5
+## Somebody who stays this long at an event of a timeline has read it.
+const READING_SECONDS: float = 2.0
 const DESTINATIONS: Dictionary[String, String] = {
 	"open_artifact": "Opening pictures",
 	"shuffle": "Shuffle", "show_sources": "Opening sources",
@@ -348,7 +350,16 @@ func _on_moved() -> void:
 	wake()
 	_look_around()
 	var navigator: MediaNavigator = _view.navigator
-	if navigator.screen != "event" or navigator.event.is_empty():
+	var is_told: bool = navigator.screen == "history" \
+		and MediaNavigator.is_timeline(navigator.node(navigator.focus))
+	if is_told and not navigator.event.is_empty() and navigator.event != _last_read:
+		# A timeline tells the event right there. Passing by is not reading.
+		var event: String = navigator.event
+		await get_tree().create_timer(READING_SECONDS).timeout
+		navigator = _view.navigator
+		if navigator.screen != "history" or navigator.event != event:
+			return
+	if not (navigator.screen == "event" or is_told) or navigator.event.is_empty():
 		_last_read = ""
 	elif navigator.event != _last_read:
 		_last_read = navigator.event

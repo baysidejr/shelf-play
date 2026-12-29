@@ -140,12 +140,13 @@ func _read_an_event() -> void:
 	for input: String in ["right", "down", "ok"]:
 		_live.press(input)
 	_expect(navigator.screen == "history", "the story button opens the history")
-	for input: String in ["right", "right", "right", "ok"]:
+	for input: String in ["right", "right", "right"]:
 		_live.press(input)
-	_expect(navigator.event == "freeware", "the fourth event opens: %s" % navigator.event)
-	await _until("the event counts as read", func() -> bool:
+	_expect(navigator.event == "freeware", "the line goes to the fourth event: %s" % navigator.event)
+	await _until("an event that stays on the line counts as read, and those passed by don't", func() -> bool:
 		var place: Dictionary = _live.library.view.place_in("steel-sky")
 		return place.get("eventId", "") == "freeware" and place["read"] == 1)
+	_live.press("ok")
 	_expect(navigator.screen == "event", "the place stays while the history is read again")
 
 

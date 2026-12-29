@@ -69,6 +69,11 @@ func press(input: String) -> Array[Dictionary]:
 	return _requests
 
 
+## Whether a control shows a whole history as one line. Up and Down then change the chapter.
+static func is_timeline(target: Dictionary) -> bool:
+	return target.get("preset") == "timeline" and target.get("bind") == "history.events"
+
+
 func node(id: String) -> Dictionary:
 	return _nodes.get(id, {})
 
@@ -91,7 +96,10 @@ func hints() -> Array[Array]:
 			word = "Choose"
 	if in_filters:
 		word = "Done"
-	if target["kind"] != "reader":
+	if is_timeline(target):
+		if not key_of(focus).is_empty():
+			found.append_array([["ok", "Read more"], ["chapter", "Chapter"]])
+	elif target.get("kind") != "reader":
 		found.append(["ok", word])
 	if not work.is_empty() and str(target.get("action", "")) != "launch_selection":
 		found.append(["play", "Play"])
@@ -231,8 +239,10 @@ func _move_inside(direction: String) -> bool:
 		return true
 	if in_filters:
 		return _move_in_filters(direction, step, sideways)
+	if is_timeline(target) and not sideways:
+		return _move_to_chapter(step)
 	var items: MediaItems = _list(focus)
-	var in_a_row: bool = target.get("flow", "grid") == "row"
+	var in_a_row: bool = target.get("flow", "grid") == "row" or is_timeline(target)
 	var columns: int = maxi(items.size(), 1)
 	if not in_a_row:
 		columns = target.get("columns", columns)
@@ -254,6 +264,20 @@ func _move_inside(direction: String) -> bool:
 	if index < 0 or row + step < 0 or row + step > last_row:
 		return false
 	_remember(items.key(mini(index + step * columns, items.size() - 1)))
+	return true
+
+
+## Down goes to the next chapter. Up goes to the start of this one first, and then to the one before.
+func _move_to_chapter(step: int) -> bool:
+	var starts: Array[String] = []
+	var chapters: MediaItems = library.items("history.chapters", work, event)
+	for index: int in chapters.size():
+		starts.append(library.first_event(work, chapters.key(index)))
+	var here: int = starts.find(library.first_event(work, library.chapter_of(work, event)))
+	var next: int = here if step < 0 and here >= 0 and starts[here] != event else here + step
+	if here < 0 or next < 0 or next >= starts.size():
+		return false
+	_remember(starts[next])
 	return true
 
 
@@ -465,6 +489,9 @@ func _remember(key: String) -> void:
 	var target: Dictionary = node(focus)
 	if target.get("bind") == "history.events":
 		event = key
+		if is_timeline(target):
+			# It is read right there.
+			_last_read[library.history_of(work)] = key
 	if target.get("updateSelection", false) and _is_work_list(target):
 		work = key
 

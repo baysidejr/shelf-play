@@ -287,7 +287,8 @@
                     "tiles",
                     "capsules",
                     "icons",
-                    "hints"
+                    "hints",
+                    "timeline"
                   ],
                   "description": "Built-in visual treatment."
                 },

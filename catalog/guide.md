@@ -41,6 +41,8 @@ so every change names the revision it was based on. Nothing here can install a t
   `initial` names the control that has focus first.
 - List controls use arrow keys inside themselves first. `nav` applies at their edges.
 - Actions open screens by ID: `home`, `games`, `movies`, `details`, `history` and `event`.
+- For a history, use one collection with preset `timeline`, bind `history.events` and action `open_event`. It
+  paints the whole page, so put it first. It needs no title and no list of chapters beside it.
 - Text is either fixed with `label` or bound with `bind`.
 - `assetId` must come from the `assets` topic. A person adds files there. You can't.
 
