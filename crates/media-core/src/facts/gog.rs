@@ -17,6 +17,21 @@ struct Game {
     description: Option<String>,
     #[serde(rename = "_embedded")]
     parts: Parts,
+    #[serde(rename = "_links", default)]
+    links: Links,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Links {
+    /// Packs. GOG sells some games only as one, and rates that one.
+    #[serde(default)]
+    is_included_in_games: Vec<Pack>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Pack {
+    id: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -76,6 +91,8 @@ struct Catalog {
 #[serde(rename_all = "camelCase")]
 struct Listed {
     id: String,
+    #[serde(default)]
+    title: String,
     /// Tenths of a star, of five stars.
     #[serde(default)]
     reviews_rating: u32,
@@ -101,11 +118,12 @@ impl Facts {
             return Ok(None);
         };
         let game: Game = serde_json::from_slice(&page)?;
-        let rating = self.gog_rating(id, &game.parts.product.title).await?;
+        let rating = self.gog_rating(id, &game).await?;
         Ok(filled(about(game, rating)))
     }
 
-    async fn gog_rating(&self, id: &str, title: &str) -> Result<Option<Rating>, Unread> {
+    async fn gog_rating(&self, id: &str, game: &Game) -> Result<Option<Rating>, Unread> {
+        let title = &game.parts.product.title;
         let query = [
             ("query", format!("like:{}", titles::to_search(title))),
             ("limit", "20".into()),
@@ -117,7 +135,15 @@ impl Facts {
         let request = self.client.get(&self.sites.gog_catalog).query(&query);
         let (_, list) = read(request, LARGEST).await?;
         let list: Catalog = serde_json::from_slice(&list)?;
-        let listed = list.products.into_iter().find(|one| one.id == id);
+        let packs = &game.links.is_included_in_games;
+        // A pack with another title rates its other games, too.
+        let is_its_pack = |one: &Listed| {
+            packs.iter().any(|pack| pack.id.to_string() == one.id)
+                && titles::same_title(&one.title, title)
+        };
+        let products = &list.products;
+        let listed = products.iter().find(|one| one.id == id);
+        let listed = listed.or_else(|| products.iter().find(|one| is_its_pack(one)));
         Ok(listed.and_then(|one| {
             Some(Rating {
                 origin: Origin::Gog,
