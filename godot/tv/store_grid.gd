@@ -86,9 +86,9 @@ func _draw() -> void:
 func _draw_game(game: Dictionary, at: Vector2) -> void:
 	var rect: Rect2 = Rect2(at, ART)
 	style.surface(self, rect, style.card, style.corner)
-	var found: Texture2D = picture(game["art"], ART)
+	var found: Texture2D = picture(game["art"], ART, true)
 	if found != null:
-		style.picture(self, rect, found, style.corner)
+		style.cover(self, rect, found, style.corner)
 	var percent: int = 0
 	for offer: Dictionary in game["offers"]:
 		percent = maxi(percent, percent_of(offer))

@@ -43,11 +43,11 @@ func refresh() -> void:
 	queue_redraw()
 
 
-func picture(id: Variant, extent: Vector2) -> Texture2D:
+func picture(id: Variant, extent: Vector2, is_whole: bool = false) -> Texture2D:
 	if id == null:
 		return null
 	var zoom: Vector2 = get_viewport_transform().get_scale() * get_global_transform().get_scale()
-	return art.picture(MediaArtCache.LIBRARY, str(id), Vector2i((extent * zoom).ceil()))
+	return art.picture(MediaArtCache.LIBRARY, str(id), Vector2i((extent * zoom).ceil()), is_whole)
 
 
 func font_size(usual: int) -> int:

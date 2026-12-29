@@ -104,10 +104,10 @@ func bound_text() -> String:
 	return navigator.library.text(str(data.get("bind", "")), navigator.work, navigator.event)
 
 
-## The picture for a rectangle of this control, once it is ready.
-func picture(source: String, id: String, extent: Vector2) -> Texture2D:
+## The picture for a rectangle of this control, once it is ready. See `MediaArtCache.picture`.
+func picture(source: String, id: String, extent: Vector2, is_whole: bool = false) -> Texture2D:
 	var zoom: Vector2 = get_viewport_transform().get_scale() * get_global_transform().get_scale()
-	return style.art.picture(source, id, Vector2i((extent * zoom).ceil()))
+	return style.art.picture(source, id, Vector2i((extent * zoom).ceil()), is_whole)
 
 
 func radius() -> int:
