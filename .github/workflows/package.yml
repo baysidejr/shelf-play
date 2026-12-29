@@ -60,6 +60,13 @@ jobs:
           else
             tools/check-package.sh
           fi
+      # Some places can read the log, and not the files of a run.
+      - name: Show the screen of the Mac
+        if: runner.os == 'macOS' && github.event_name == 'pull_request' && hashFiles('dist/screen.png') != ''
+        run: |
+          sips -Z 960 -s format jpeg -s formatOptions 60 dist/screen.png --out screen.jpg >/dev/null
+          base64 -i screen.jpg | fold -w 1000
+          rm screen.jpg
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ${{ runner.os }}
