@@ -54,8 +54,15 @@ func _draw_status(rect: Rect2) -> void:
 	style.panel(self, rect, panel(style.card), radius())
 	var inner: Rect2 = rect.grow(-PADDING)
 	var value_size: int = font_size(28)
-	# A low card has its icon beside the text instead of above it.
-	if size.y < LOW:
+	var art: Texture2D = null
+	if data.get("bind") == "selection.next":
+		art = picture(MediaArtCache.LIBRARY,
+			navigator.library.backdrop_of(navigator.library.next_after(navigator.work)), size)
+	if art != null and art.has_meta(MediaArtCache.SOFT):
+		# A cover stands whole at the right, and the text ends before it.
+		inner.size.x -= rect.size.y * art.get_size().aspect()
+	elif size.y < LOW:
+		# A low card has its icon beside the text instead of above it.
 		inner.size.x -= ICON + 8.0
 	var value: TextParagraph = MediaThemeStyle.paragraph(
 		bound_text(), inner.size.x, value_size, style.bold, HORIZONTAL_ALIGNMENT_LEFT)
@@ -64,13 +71,10 @@ func _draw_status(rect: Rect2) -> void:
 	var fitting: int = clampi(floori((inner.size.y + PADDING / 2.0 - label_height - 4.0) / line), 1, 2)
 	var value_height: float = line * mini(value.get_line_count(), fitting)
 	var top: float = inner.end.y - value_height - label_height - 4.0
-	var art: Texture2D = null
-	if data.get("bind") == "selection.next":
-		art = picture(MediaArtCache.LIBRARY,
-			navigator.library.backdrop_of(navigator.library.next_after(navigator.work)), size)
 	if art != null:
 		style.cover(self, rect, art, radius(), 1.0, rect, Vector2(1.0, 0.5))
-		style.shade(self, rect, top, radius())
+		if not art.has_meta(MediaArtCache.SOFT):
+			style.shade(self, rect, top, radius())
 	else:
 		var center: Vector2 = Vector2(rect.end.x - PADDING - ICON / 2.0, inner.position.y + ICON / 2.0)
 		MediaGlyphs.paint(self, _glyph(), center, ICON * 0.36, style.muted)
