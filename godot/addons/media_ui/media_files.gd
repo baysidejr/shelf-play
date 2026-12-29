@@ -9,10 +9,12 @@ static func is_packaged() -> bool:
 	return OS.has_feature("template")
 
 
-## The folder that holds `themes`, `fixtures` and, in a finished build, the programs.
+## The folder that holds `themes` and `fixtures`. In a finished build the programs are there too, except on
+## macOS, where an app keeps them apart.
 static func root() -> String:
 	if is_packaged():
-		return OS.get_executable_path().get_base_dir()
+		var programs: String = OS.get_executable_path().get_base_dir()
+		return programs.path_join("../Resources").simplify_path() if OS.get_name() == "macOS" else programs
 	return ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
 
 
@@ -23,7 +25,7 @@ static func program(name_of: String) -> String:
 	if not chosen.is_empty():
 		return chosen
 	var file: String = name_of + (".exe" if OS.get_name() == "Windows" else "")
-	var folders: Array[String] = [root()]
+	var folders: Array[String] = [OS.get_executable_path().get_base_dir()]
 	if not is_packaged():
 		folders = [root().path_join("target/release"), root().path_join("target/debug")]
 	var newest: int = 0

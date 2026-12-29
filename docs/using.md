@@ -2,11 +2,23 @@
 
 ## Install, upgrade and go back
 
-Unpack the whole zip file and open `media-center-setup`. Windows may warn that it doesn't know the publisher, because
-the programs are not signed. Then open Media Center or Theme Studio from the start menu.
+Get the newest version from [the releases](https://github.com/baysidejr/shelf-play/releases/latest). The programs have
+no paid signature, so Windows and macOS warn about them the first time.
 
-To upgrade, do the same with a newer zip file. The version before stays on the computer, together with a copy of
-the library from before the upgrade. Run these from the installed folder, which setup names at the end:
+| System | How to install it |
+|---|---|
+| Windows 10 or 11 | Open `media-center-windows.exe`. If Windows says that it protected your PC, choose **More info**, then **Run anyway**. |
+| macOS 11 or newer | Open `media-center-macos.dmg` and drag Media Center to Applications. Open it once, then choose **Open Anyway** in **System Settings** under **Privacy & Security**. |
+| Linux, such as Ubuntu 24.04 or newer | Unpack `media-center-linux.tar.gz` and run `media-center-setup` in it. The store window needs WebKitGTK 4.1. |
+
+Then open Media Center from the start menu, or from Applications on a Mac. Theme Studio is in the start menu too. On a
+Mac, run `open -n -a "Media Center" --args -- --studio` in Terminal.
+
+To upgrade, do the same with a newer file. On Windows and Linux the version before stays on the computer, together
+with a copy of the library from before the upgrade. To remove Media Center from Windows, use the list of installed apps
+in the settings of Windows. On a Mac, turn off **Open when this computer starts** and move the app to the Trash.
+
+On Windows and Linux, you can also run these from the installed folder in `versions`:
 
 ```sh
 media-center-setup --back            # go back to the version before
@@ -26,6 +38,7 @@ Your library is in this folder:
 | System | Library folder |
 |---|---|
 | Windows | `%APPDATA%\Media Center\library` |
+| macOS | `~/Library/Application Support/Media Center/library` |
 | Linux | `~/.local/share/Media Center/library` |
 
 ## Remote and keyboard

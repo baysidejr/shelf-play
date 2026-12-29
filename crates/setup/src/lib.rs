@@ -81,6 +81,13 @@ struct Installed {
     tv_at_sign_in: bool,
 }
 
+impl Installed {
+    fn names(&self, version: &Version) -> bool {
+        let before = self.before.as_ref().map(|before| &before.version);
+        self.current.name == version.name || before.is_some_and(|one| one.name == version.name)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Before {
@@ -106,10 +113,13 @@ impl<S: Shortcuts> Setup<S> {
         }
         let known = self.installed()?;
         let folder = self.folder(version);
-        if !folder.exists() {
+        // Any other folder may be what is left of one that was being removed.
+        let is_whole = known.as_ref().is_some_and(|known| known.names(version)) && folder.exists();
+        if !is_whole {
             let draft = self.programs.join("versions/unfinished");
             remove(&draft)?;
             copy_folder(from, &draft)?;
+            remove(&folder)?;
             fs::rename(&draft, &folder)?;
         }
         let state = match known {

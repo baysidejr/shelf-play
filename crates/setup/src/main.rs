@@ -11,6 +11,7 @@ use setup::{Result, Setup, SetupError, System, Version};
 const USAGE: &str = "Usage: media-center-setup [--programs <folder>] [--data <folder>] [<what>]
 
 Without <what>, this installs the build in its own folder, or upgrades to it.
+  --install          Do that without waiting for a key at the end
   --back             Go back to the version before, with the library from then if it has to
   --at-sign-in       Start the background service with the computer, for tags and the green button
   --not-at-sign-in   Don't
@@ -44,6 +45,7 @@ fn read(mut arguments: impl Iterator<Item = OsString>) -> Option<Asked> {
         match argument.to_str()? {
             "--programs" => asked.programs = Some(arguments.next()?.into()),
             "--data" => asked.data = Some(arguments.next()?.into()),
+            "--install" => asked.what = What::Install,
             "--back" => asked.what = What::Back,
             "--at-sign-in" => asked.what = What::AtSignIn(true),
             "--not-at-sign-in" => asked.what = What::AtSignIn(false),
