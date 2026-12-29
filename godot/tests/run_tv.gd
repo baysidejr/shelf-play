@@ -675,7 +675,7 @@ func _pictures_of(store: StoreScreen) -> void:
 
 
 func _leave_and_stay() -> void:
-	for press: int in 6:
+	for press: int in 10:
 		if _live.sheet == null:
 			_live.press("back")
 			await process_frame
