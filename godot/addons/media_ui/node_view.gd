@@ -24,7 +24,8 @@ static func create(node: Dictionary, look: MediaThemeStyle, nav: MediaNavigator)
 		"button":
 			view = MediaButtonView.new()
 		"collection", "gallery":
-			view = MediaCollectionView.new()
+			view = MediaTimelineView.new() if MediaNavigator.is_timeline(node) \
+				else MediaCollectionView.new()
 		"navigation":
 			view = MediaNavigationView.new()
 		"reader":

@@ -395,7 +395,7 @@
       "requests": []
     },
     {
-      "name": "grid clamps to a short last row",
+      "name": "a timeline goes through every chapter and stops at its end",
       "theme": "themes/stadia.theme.json",
       "projection": "fixtures/projections/mixed.json",
       "inputs": [
@@ -404,11 +404,16 @@
         "right",
         "right",
         "ok",
-        "down",
         "right",
-        "down",
-        "down",
-        "right"
+        "right",
+        "right",
+        "right",
+        "right",
+        "right",
+        "right",
+        "right",
+        "right",
+        "left"
       ],
       "trace": [
         "home/shelf steel-sky",
@@ -416,11 +421,16 @@
         "details/copies",
         "details/story",
         "history/events paper-to-pixels",
+        "history/events original-release",
+        "history/events sequel-by-fax",
+        "history/events freeware",
         "history/events frozen-saves",
         "history/events gog-arrival",
+        "history/events mobile-remaster",
+        "history/events sequel-on-steam",
         "history/events original-on-steam",
-        "history/read",
-        "history/read"
+        "history/events original-on-steam",
+        "history/events sequel-on-steam"
       ],
       "requests": []
     },
@@ -451,7 +461,7 @@
       "requests": []
     },
     {
-      "name": "chapters open their first event",
+      "name": "up and down on a timeline go to the start of a chapter",
       "theme": "themes/stadia.theme.json",
       "projection": "fixtures/projections/mixed.json",
       "inputs": [
@@ -460,20 +470,34 @@
         "ok",
         "up",
         "right",
-        "ok",
+        "down",
+        "right",
+        "up",
+        "up",
+        "down",
         "ok",
         "back",
+        "down",
+        "down",
+        "down",
         "back"
       ],
       "trace": [
         "home/next",
         "home/story",
         "history/events paper-to-pixels",
-        "history/chapters drawing-the-city",
-        "history/chapters keeping-it-playable",
+        "history/events paper-to-pixels",
+        "history/events original-release",
+        "history/events freeware",
+        "history/events frozen-saves",
+        "history/events freeware",
+        "history/events paper-to-pixels",
         "history/events freeware",
         "event/reader",
         "history/events freeware",
+        "history/events gog-arrival",
+        "history/events sequel-on-steam",
+        "history/events sequel-on-steam",
         "home/story"
       ],
       "requests": []

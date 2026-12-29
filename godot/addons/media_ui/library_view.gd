@@ -124,6 +124,17 @@ func first_event(work: String, chapter_id: String = "") -> String:
 	return ""
 
 
+## The events of a history in order, each as `event` with its `chapter`, counted from 0, and the
+## `chapterTitle`.
+func stops(work: String) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	var chapters: Array = _chapters(work)
+	for index: int in chapters.size():
+		for item: Dictionary in chapters[index]["events"]:
+			found.append({"event": item, "chapter": index, "chapterTitle": chapters[index]["title"]})
+	return found
+
+
 ## What a collection or gallery shows.
 func items(bind: String, work: String, event_id: String, filter: String = "all") -> MediaItems:
 	var found: Array[Dictionary] = []

@@ -74,6 +74,8 @@ pub enum Preset {
     Icons,
     #[serde(rename = "hints")]
     Hints,
+    #[serde(rename = "timeline")]
+    Timeline,
 }
 
 impl Preset {
@@ -98,6 +100,7 @@ impl Preset {
         Self::Capsules,
         Self::Icons,
         Self::Hints,
+        Self::Timeline,
     ];
 }
 

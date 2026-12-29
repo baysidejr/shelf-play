@@ -29,7 +29,8 @@
     "tiles",
     "capsules",
     "icons",
-    "hints"
+    "hints",
+    "timeline"
   ],
   "actions": [
     "launch_selection",

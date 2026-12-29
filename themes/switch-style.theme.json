@@ -446,84 +446,18 @@
       "initial": "events",
       "nodes": [
         {
-          "id": "clock",
-          "kind": "text",
-          "rect": [
-            1540,
-            68,
-            300,
-            56
-          ],
-          "preset": "heading",
-          "bind": "clock.time",
-          "fontSize": 34,
-          "align": "right"
-        },
-        {
-          "id": "title",
-          "kind": "text",
-          "rect": [
-            80,
-            64,
-            1400,
-            56
-          ],
-          "preset": "heading",
-          "bind": "history.title",
-          "fontSize": 40
-        },
-        {
-          "id": "chapters",
-          "kind": "collection",
-          "rect": [
-            80,
-            160,
-            1760,
-            104
-          ],
-          "preset": "text-list",
-          "bind": "history.chapters",
-          "action": "select_chapter",
-          "columns": 4,
-          "gap": 20,
-          "nav": {
-            "down": "events"
-          }
-        },
-        {
           "id": "events",
           "kind": "collection",
           "rect": [
             80,
-            292,
+            56,
             1760,
-            528
+            896
           ],
-          "preset": "poster",
+          "preset": "timeline",
           "bind": "history.events",
           "action": "open_event",
-          "columns": 4,
-          "gap": 20,
-          "nav": {
-            "up": "chapters",
-            "down": "read"
-          }
-        },
-        {
-          "id": "read",
-          "kind": "button",
-          "rect": [
-            80,
-            852,
-            320,
-            84
-          ],
-          "label": "Read event",
-          "preset": "primary",
-          "action": "open_event",
-          "nav": {
-            "up": "events"
-          }
+          "columns": 4
         },
         {
           "id": "rule",

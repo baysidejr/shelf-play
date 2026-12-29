@@ -11,8 +11,11 @@ const ALIGNMENTS: Dictionary[String, HorizontalAlignment] = {
 }
 ## The menu button of a controller, which is drawn because its sign is tiny in most typefaces.
 const LINES: String = "≡"
+## Up and Down, which are drawn too.
+const UP_DOWN: String = "↕"
 const KEY_NAMES: Dictionary[String, Array] = {
 	"ok": ["A", "OK"], "back": ["B", "Back"], "play": ["X", "Play"], "menu": [LINES, "Menu"],
+	"chapter": [UP_DOWN, UP_DOWN],
 }
 const KEY_SIZE: float = 40.0
 ## The parts of a wallpaper that text can stand on: its top, its bottom and its left half.
@@ -215,6 +218,11 @@ func _draw_hints() -> void:
 		if _key_name(found[index]) == LINES:
 			for line: int in 3:
 				draw_rect(Rect2(key.get_center() + Vector2(-9.0, line * 7.0 - 8.5), Vector2(18.0, 3.0)),
+					style.background)
+		elif _key_name(found[index]) == UP_DOWN:
+			for way: float in [-1.0, 1.0]:
+				var tip: Vector2 = key.get_center() + Vector2(0.0, way * 12.0)
+				draw_colored_polygon([tip, tip + Vector2(8.0, way * -9.0), tip + Vector2(-8.0, way * -9.0)],
 					style.background)
 		else:
 			style.text(self, key, _key_name(found[index]), 22, style.bold, style.background,

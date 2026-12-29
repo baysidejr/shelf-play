@@ -9,7 +9,7 @@ const THEMES: Array[String] = ["stadia", "column"]
 ## Turns of the walk through the screens, as the screen, the key and how often it is pressed.
 const WALK: Array[Array] = [
 	["games", "down", 50], ["games", "up", 50], ["home", "down", 5], ["details", "down", 5],
-	["history", "down", 12], ["home", "right", 5],
+	["history", "right", 12], ["home", "right", 5],
 ]
 
 var _live: LiveHost

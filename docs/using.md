@@ -75,7 +75,9 @@ that Steam shows. On Linux, the window needs WebKitGTK: `sudo apt install libweb
 
 ## Timelines
 
-A timeline tells the history of a game, event by event.
+A timeline tells the history of a game, event by event. Open it with **Game history** on the page of a game. Left and
+Right travel along the line, and Up and Down go to another chapter. OK shows the whole event with its sources and
+pictures. Media Center remembers how far you came.
 
 ### Shared timelines
 

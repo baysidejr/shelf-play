@@ -69,7 +69,7 @@ const KINDS: Dictionary = {
 			"bind", "action", "preset", "columns", "gap", "flow", "titles", "updateSelection",
 			"filterHeader",
 		],
-		"preset": ["shelf", "poster", "text-list", "tiles", "capsules"],
+		"preset": ["shelf", "poster", "text-list", "tiles", "capsules", "timeline"],
 		"bind": [
 			"library.recent", "library.played", "library.games", "library.movies",
 			"history.highlights",
