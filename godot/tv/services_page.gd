@@ -23,7 +23,7 @@ const SERVICES: Dictionary[String, Dictionary] = {
 	},
 	"github": {
 		"label": "GitHub",
-		"hint": "Only for sharing timelines that you have. It is free, and getting shared ones needs no key.",
+		"hint": "Only for sharing your own timelines. The key is free.",
 		"where": "Get a token (classic) at github.com/settings/tokens and tick only public_repo.",
 	},
 }
