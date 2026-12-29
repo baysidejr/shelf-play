@@ -814,6 +814,7 @@ mod tests {
 
     /// NFR-6
     #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "measures time, so tools/check.sh runs it without other tests beside it"]
     async fn a_hundred_taps_start_a_hundred_films_quickly() {
         let room = Room::new("hundred").await;
         room.settle().await;

@@ -11,6 +11,8 @@ fi
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- --deny warnings
 cargo test --profile "$profile" --workspace --locked
+quick=tags::tests::a_hundred_taps_start_a_hundred_films_quickly
+cargo test --profile "$profile" --locked -p media-core --lib -- --ignored --exact --nocapture "$quick"
 
 godot="$(tools/install-godot.sh)"
 "$godot" --headless --path godot --import
