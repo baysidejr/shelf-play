@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
 mod claude;
+mod collection;
 
 #[derive(Clone, Default)]
 struct Recorder(Arc<Mutex<Vec<String>>>);
@@ -119,6 +120,7 @@ impl Tv {
 fn no_drives() -> Options {
     Options {
         drives: Drives::new(Vec::new),
+        shared_site: collection::nobody(),
         ..Options::default()
     }
 }
@@ -605,7 +607,8 @@ async fn settings_changes_the_folders_and_keeps_keys_to_itself() {
     assert_eq!(
         known,
         json!([
-        {"name": "tmdb", "state": "kept"}, {"name": "anthropic", "state": "missing"}])
+        {"name": "tmdb", "state": "kept"}, {"name": "anthropic", "state": "missing"},
+        {"name": "github", "state": "missing"}])
     );
     let body = json!({"key": 5});
     let refused = answer(tv.request(Method::PUT, "/keys/anthropic").json(&body)).await;
@@ -733,4 +736,205 @@ async fn claude_writes_a_draft_and_the_owner_decides() {
         [&json!("failed")],
         "only the note from before: {view}"
     );
+}
+
+/// Waits until the shared timelines were asked for after a look for games.
+async fn checked(tv: &Tv, in_use: usize) -> Value {
+    for _ in 0..500 {
+        let view = tv.get("/timelines").await.1["collection"].clone();
+        if view["state"] == "works" && view["inUse"] == in_use {
+            return view;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the shared timelines take too long");
+}
+
+/// Steam has Lantern (10) and Orbit (11). GOG has Lantern (20) and Steel Sky (21).
+#[tokio::test]
+async fn shared_timelines_come_by_themselves_and_stay_up_to_date() {
+    let orbit = "timelines/orbit-steam-11.json";
+    let steel = "timelines/steel-sky-steam-99.json";
+    let mut repository = collection::Repository::default();
+    let first = collection::timeline("Orbit", "steam", "11", "First");
+    repository.files.insert(orbit.into(), first);
+    // From another store, so only the title is the same.
+    let same_name = collection::timeline("Steel Sky", "steam", "99", "Another store");
+    repository.files.insert(steel.into(), same_name);
+    let bad = r#"{"schemaVersion": 1, "game": {"title": "Another Lantern", "gog": ["20"]}}"#;
+    let name = "timelines/lantern-gog-20.json";
+    repository.files.insert(name.into(), bad.into());
+    let (github, site) = collection::plays_github(repository).await;
+    let options = Options {
+        shared_site: site,
+        ..no_drives()
+    };
+    let tv = Tv::with("shared", options, two_stores).await;
+    let cards = tv.wait_for(4).await;
+    let work = |title: &str| {
+        let card = cards.iter().find(|card| card["title"] == title).unwrap();
+        card["id"].as_str().unwrap().to_owned()
+    };
+    let (orbit_id, steel_id) = (work("Orbit"), work("Steel Sky"));
+    let title = async |work: &str| {
+        let path = format!("/works/{work}/history");
+        tv.get(&path).await.1["view"]["title"].clone()
+    };
+    let check = async || answer(tv.request(Method::POST, "/collection")).await;
+    let view = checked(&tv, 1).await;
+    assert_eq!(title(&orbit_id).await, "Orbit • First");
+    assert_eq!(view["offered"], json!([steel_id]), "the owner decides");
+    // Nobody pays for Steel Sky, or for the Lantern from GOG with its bad file, before looking at what there is.
+    assert_eq!(tv.get("/timelines").await.1["without"], 1);
+
+    let path = format!("/collection/timelines/{steel_id}");
+    let take = async |body: Value| {
+        let request = tv.request(Method::POST, &path);
+        answer(request.json(&body)).await
+    };
+    assert_eq!(take(json!({})).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(title(&steel_id).await, "Steel Sky • Another store");
+    assert_eq!(take(json!({})).await.1["code"], "REVISION_CONFLICT");
+
+    let change = |file: &str, text: String| {
+        let mut github = github.lock().unwrap();
+        github.files.insert(file.into(), text);
+    };
+    assert_eq!(check().await.1, json!({"added": 0, "updated": 0}));
+    change(
+        orbit,
+        collection::timeline("Orbit", "steam", "11", "Second"),
+    );
+    change(
+        steel,
+        collection::timeline("Steel Sky", "steam", "99", "New"),
+    );
+    assert_eq!(check().await.1, json!({"added": 0, "updated": 2}));
+    assert_eq!(title(&orbit_id).await, "Orbit • Second");
+    assert_eq!(title(&steel_id).await, "Steel Sky • New");
+
+    // Without its note, the history counts as the owner's own. No check replaces it.
+    fs::write(tv.data.join("timelines/SHARED.json"), "{}").unwrap();
+    change(orbit, collection::timeline("Orbit", "steam", "11", "Third"));
+    assert_eq!(check().await.1, json!({"added": 0, "updated": 0}));
+    assert_eq!(title(&orbit_id).await, "Orbit • Second");
+    let view = tv.get("/timelines").await.1["collection"].clone();
+    assert!(
+        view["offered"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(orbit_id))
+    );
+    let again = tv.request(Method::POST, &format!("/collection/timelines/{orbit_id}"));
+    let again = answer(again.json(&json!({"expectedRevision": 2}))).await;
+    assert_eq!(again.0, StatusCode::NO_CONTENT);
+    assert_eq!(title(&orbit_id).await, "Orbit • Third");
+}
+
+/// Gives Steel Sky a history of the owner's own, and shares it.
+async fn share_steel_sky(name: &str, is_ours: bool) -> (collection::Shared, Value) {
+    let repository = collection::Repository {
+        is_ours,
+        ..Default::default()
+    };
+    let (github, site) = collection::plays_github(repository).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let post = axum::routing::post(claude::messages);
+    let router = axum::Router::new().route("/v1/messages", post);
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    let options = Options {
+        shared_site: site,
+        claude_site: ClaudeSite(address),
+        ..no_drives()
+    };
+    let tv = Tv::with(name, options, two_stores).await;
+    let cards = tv.wait_for(4).await;
+    let steel = cards[3]["id"].as_str().unwrap();
+    let share = async || {
+        let request = tv.request(Method::POST, "/collection/timelines");
+        answer(request.json(&json!({"workId": steel}))).await
+    };
+    assert_eq!(share().await.1["code"], "NOT_SET_UP");
+    let keys = r#"{"anthropic": "claude-key", "github": "wrong"}"#;
+    write(&tv.data.join("keys.json"), keys);
+    let ask = tv.request(Method::POST, "/timelines");
+    answer(ask.json(&json!({"workId": steel}))).await;
+    written(&tv).await;
+    let keep = tv.request(Method::POST, &format!("/timelines/{steel}/keep"));
+    assert_eq!(
+        answer(keep.json(&json!({}))).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let view = tv.get("/timelines").await.1["collection"].clone();
+    assert_eq!(view["own"], json!([steel]));
+
+    let refused = share().await;
+    assert_eq!(refused.0, StatusCode::BAD_GATEWAY);
+    let message = refused.1["message"].as_str().unwrap();
+    assert!(message.contains("refuses your key"), "{message}");
+    assert!(github.lock().unwrap().writes.is_empty());
+    let keys = r#"{"anthropic": "claude-key", "github": "github-key"}"#;
+    fs::write(tv.data.join("keys.json"), keys).unwrap();
+    let shared = share().await;
+    assert_eq!(shared.0, StatusCode::OK, "{}", shared.1);
+    let view = tv.get("/timelines").await.1["collection"].clone();
+    assert_eq!((&view["own"], &view["inUse"]), (&json!([]), &json!(1)));
+    assert_eq!(share().await.0, StatusCode::BAD_GATEWAY, "once is enough");
+    (github, shared.1)
+}
+
+#[tokio::test]
+async fn the_owner_of_the_collection_adds_a_timeline_at_once() {
+    let (github, shared) = share_steel_sky("share-ours", true).await;
+    assert_eq!(
+        shared,
+        json!({"count": 1, "address": "https://github.com/a/change", "waits": false})
+    );
+    let github = github.lock().unwrap();
+    let paths: Vec<_> = github
+        .writes
+        .iter()
+        .map(|(path, _)| path.as_str())
+        .collect();
+    let repository = "repos/people/timelines/git";
+    assert_eq!(
+        paths,
+        ["trees", "commits", "refs/heads/main"].map(|path| format!("{repository}/{path}"))
+    );
+    let file = &github.writes[0].1["tree"][0];
+    assert_eq!(file["path"], "timelines/steel-sky-gog-21.json");
+    let text: Value = serde_json::from_str(file["content"].as_str().unwrap()).unwrap();
+    assert_eq!(text["game"], json!({"title": "Steel Sky", "gog": ["21"]}));
+    assert_eq!(text["title"], "Steel Sky • How it came to be");
+    let person = &github.writes[1].1["author"];
+    assert_eq!(person["email"], "7+somebody@users.noreply.github.com");
+}
+
+#[tokio::test]
+async fn everybody_else_makes_a_pull_request() {
+    let (github, shared) = share_steel_sky("share-theirs", false).await;
+    assert_eq!(
+        (&shared["address"], &shared["waits"]),
+        (&json!("https://github.com/a/request"), &json!(true))
+    );
+    let github = github.lock().unwrap();
+    let paths: Vec<_> = github
+        .writes
+        .iter()
+        .map(|(path, _)| path.as_str())
+        .collect();
+    assert_eq!(
+        paths,
+        [
+            "repos/people/timelines/forks",
+            "repos/somebody/timelines/merge-upstream",
+            "repos/somebody/timelines/git/trees",
+            "repos/somebody/timelines/git/commits",
+            "repos/somebody/timelines/git/refs",
+            "repos/people/timelines/pulls",
+        ]
+    );
+    let head = github.writes[5].1["head"].as_str().unwrap();
+    assert!(head.starts_with("somebody:timelines-"), "{head}");
 }

@@ -70,12 +70,12 @@ use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
     API_VERSION, ActivatePackage, AddFolder, Appearance, AppearanceView, BackupPlan,
-    CapabilityReport, Changes, ChoicesView, Choose, DeviceState, DevicesView, Diagnostics,
-    DiscFilm, DraftView, DriveGame, FolderView, FoldersView, Hello, HistoryPage, HomeResult,
-    JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView, LaunchRequest, LaunchState,
-    Problem, RegisterCartridge, ShownTheme, StartBackup, StoreCountry, StoreName, StorePage,
-    StoreSettings, StoreShelf, TagNews, TagTarget, TagsView, TimelinesView, VisitStore,
-    WaitingPackage, WorkPage, WorkView, WriteTimelines,
+    CapabilityReport, Changes, CheckedCollection, ChoicesView, Choose, DeviceState, DevicesView,
+    Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView, Hello, HistoryPage,
+    HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView, LaunchRequest,
+    LaunchState, Problem, RegisterCartridge, ShareTimelines, SharedTimelines, ShownTheme,
+    StartBackup, StoreCountry, StoreName, StorePage, StoreSettings, StoreShelf, TagNews, TagTarget,
+    TagsView, TimelinesView, VisitStore, WaitingPackage, WorkPage, WorkView, WriteTimelines,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -97,6 +97,7 @@ use crate::home::{Home, HomeError};
 use crate::keys::Keys;
 use crate::log::Log;
 use crate::roots::{FolderError, add_folder, folders, read_roots, remove_folder};
+use crate::shared::SharedError;
 use crate::stores::{Look, Stores, VisitError, countries, country, usual_country};
 use crate::tags::{TagError, Tags};
 use crate::timelines::{TimelineError, Timelines};
@@ -108,7 +109,10 @@ const PAGE: usize = 50;
 const MOST_STORE_PAGES: u32 = 100;
 const RECENT: usize = 20;
 /// These wait for something else on purpose. The log says how long a launch took.
-const WAITS: [&str; 8] = [
+const WAITS: [&str; 11] = [
+    "/v1/collection",
+    "/v1/collection/timelines",
+    "/v1/collection/timelines/{id}",
     "/v1/events",
     "/v1/folders",
     "/v1/home",
@@ -168,6 +172,9 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         )
         .route("/v1/timelines/{id}", get(draft).delete(forget_draft))
         .route("/v1/timelines/{id}/keep", post(keep_draft))
+        .route("/v1/collection", post(check_shared))
+        .route("/v1/collection/timelines", post(share_timelines))
+        .route("/v1/collection/timelines/{id}", post(take_shared))
         .route("/v1/library", get(browse))
         .route("/v1/recent", get(recent))
         .route("/v1/works/{id}", get(work))
@@ -331,7 +338,13 @@ impl From<TimelineError> for Refused {
     fn from(error: TimelineError) -> Self {
         let message = error.to_string();
         match error {
-            TimelineError::Library(error) => error.into(),
+            TimelineError::Library(error) | TimelineError::Shared(SharedError::Library(error)) => {
+                error.into()
+            }
+            TimelineError::Shared(SharedError::NoKey) => {
+                Self::new(StatusCode::CONFLICT, "NOT_SET_UP", message)
+            }
+            TimelineError::Shared(_) => Self::new(StatusCode::BAD_GATEWAY, "COLLECTION", message),
             TimelineError::NoKey => Self::new(StatusCode::CONFLICT, "NOT_SET_UP", message),
             TimelineError::Busy => Self::new(StatusCode::CONFLICT, "BUSY", message),
         }
@@ -771,6 +784,35 @@ async fn write_timelines<L: Launcher + 'static>(
 async fn stop_timelines<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> StatusCode {
     service.timelines.stop().await;
     StatusCode::NO_CONTENT
+}
+
+async fn check_shared<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Reply<CheckedCollection> {
+    Ok(Json(service.timelines.check(true).await?))
+}
+
+async fn share_timelines<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<ShareTimelines>, JsonRejection>,
+) -> Reply<SharedTimelines> {
+    let Json(asked) = body?;
+    let work = asked.work_id.as_ref();
+    Ok(Json(service.timelines.share(work).await?))
+}
+
+async fn take_shared<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    Path(work): Path<String>,
+    body: Result<Json<KeepTimeline>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(asked) = body?;
+    let expected = asked.expected_revision;
+    service.timelines.take(&id(work)?, expected).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn draft<L: Launcher + 'static>(

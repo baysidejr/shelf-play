@@ -39,6 +39,56 @@ pub struct TimelinesView {
     /// How many answers Claude has given so far, and about how many US cents they cost together.
     pub answers: u32,
     pub cents: u32,
+    pub collection: CollectionView,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CollectionState {
+    /// Nobody asked since the start.
+    Waiting,
+    Works,
+    /// The last try did not work.
+    Silent,
+}
+
+/// The timelines that people share, as far as they are about the games on the shelves.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CollectionView {
+    pub state: CollectionState,
+    /// How many games have the shared one.
+    pub in_use: usize,
+    /// Games that could have the shared one, once the owner says so. They have another history, or only the
+    /// title is the same.
+    pub offered: Vec<Id>,
+    /// Games with a history that nobody has shared.
+    pub own: Vec<Id>,
+}
+
+/// What a check for shared timelines brought.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CheckedCollection {
+    pub added: usize,
+    pub updated: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShareTimelines {
+    /// `null` stands for every history that nobody has shared.
+    pub work_id: Option<Id>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SharedTimelines {
+    pub count: usize,
+    /// Where to look at it.
+    pub address: String,
+    /// Whether somebody has to accept it before others get it.
+    pub waits: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

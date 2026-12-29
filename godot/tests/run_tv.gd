@@ -52,6 +52,7 @@ func _use_the_library() -> void:
 	await _hide_a_title()
 	await _replace_the_history()
 	await _let_claude_write()
+	await _share_a_timeline()
 	await _use_a_cartridge()
 	await _play_a_disc()
 	await _use_a_tag()
@@ -250,7 +251,7 @@ func _enter_a_key() -> void:
 		_live.press(input)
 	await _notice("The Movie Database takes your key.")
 	await _open_page("Online services")
-	await _until("both services are listed", func() -> bool: return _live.settings.list.rows.size() == 2)
+	await _until("all services are listed", func() -> bool: return _live.settings.list.rows.size() == 3)
 	await _picture("services")
 
 
@@ -366,6 +367,48 @@ func _let_claude_write() -> void:
 	await _notice("Orbit has its timeline now.")
 	await _until("the game has it", func() -> bool:
 		return _live.library.view.revision_of(orbit) == 1)
+	await _leave_settings()
+	_view.return_to(before)
+
+
+## Tide got its timeline by itself. Orbit has one that Claude wrote, and nobody else has it.
+func _share_a_timeline() -> void:
+	var before: Dictionary = _view.navigator.anchor()
+	var works: MediaItems = _live.library.view.items("library.games", "", "")
+	for index: int in works.size():
+		var work: String = works.key(index)
+		match _live.library.view.title_of(work):
+			"Tide":
+				await _until("the shared timeline is there", func() -> bool:
+					return not _live.library.view.history_of(work).is_empty())
+			"Orbit":
+				_view.return_to({"route": "details", "role": "play", "workId": work})
+	await _open_page("Timelines")
+	await _until("the page is there", func() -> bool: return _row("Share the timeline of Orbit") != null)
+	await _picture("shared-timelines")
+	await _choose_in_settings("Share the timeline of Orbit")
+	await _sheet("GitHub needs a key")
+	_live.press("ok")
+	await _until("the keyboard is open", func() -> bool: return _live.settings.keys.visible)
+	await process_frame
+	for letter: String in "github-key":
+		_type(letter)
+	for input: String in ["right", "right", "right", "ok"]:
+		_live.press(input)
+	await _notice("GitHub takes your key.")
+	await _sheet("Share the timeline of Orbit with everybody?")
+	await _picture("share-a-timeline")
+	_live.press("down")
+	_live.press("ok")
+	await _notice("Thank you. Others can get it in a few minutes.")
+	await _until("it is shared", func() -> bool: return _row("Share the timeline of Orbit") == null)
+	await _until("Settings can be used", func() -> bool: return not _live.settings.is_busy)
+	await _open_page("Timelines")
+	await _until("both count", func() -> bool:
+		return _row("Check for shared timelines") != null \
+			and _row("Check for shared timelines").value == "2 games")
+	await _choose_in_settings("Check for shared timelines")
+	await _notice("There is nothing new for your games.")
 	await _leave_settings()
 	_view.return_to(before)
 

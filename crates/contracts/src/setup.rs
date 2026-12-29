@@ -8,6 +8,8 @@ pub enum KeyName {
     Tmdb,
     /// Claude.
     Anthropic,
+    /// Where people share timelines.
+    Github,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -15,7 +15,7 @@ use domain::{Found, Id, Mode, Provider, Rotation, WorkKind};
 use installer::Installer;
 use library::{Filter, Installed, Library, Origin};
 use loopback::Endpoint;
-use media_core::{Drives, Options, endpoint_file, run};
+use media_core::{Drives, Options, SharedSite, endpoint_file, run};
 use packaging::{Asset, Kind};
 use reqwest::{Client, Method};
 use serde_json::{Value, json};
@@ -380,6 +380,12 @@ impl Tv {
         let options = Options {
             drives: Drives::new(move || vec![drive.clone()])
                 .with_discs(move |_| vec![disc.clone()]),
+            // No test asks the real one.
+            shared_site: SharedSite {
+                files: "http://127.0.0.1:9".into(),
+                api: "http://127.0.0.1:9".into(),
+                repository: "nobody/nothing".into(),
+            },
             ..Options::default()
         };
         let folder = data.clone();

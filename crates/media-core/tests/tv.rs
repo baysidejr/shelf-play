@@ -23,6 +23,7 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message;
 
 mod claude;
+mod collection;
 
 #[derive(Clone, Default)]
 struct Recorder(Arc<Mutex<Vec<String>>>);
@@ -290,6 +291,14 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
     let started = Recorder::default();
     let store_sites = plays_the_stores().await;
     let services = plays_the_services().await;
+    let mut repository = collection::Repository {
+        is_ours: true,
+        ..Default::default()
+    };
+    let tide = collection::timeline("Tide", "gog", "23", "How the water came in");
+    let name = "timelines/tide-gog-23.json";
+    repository.files.insert(name.into(), tide);
+    let (_github, shared_site) = collection::plays_github(repository).await;
     let arguments = ["--exact", "plays_a_store", "--ignored", "--"];
     let mut store_window = vec![std::env::current_exe().unwrap().into_os_string()];
     store_window.extend(arguments.map(Into::into));
@@ -324,6 +333,7 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
                     pictures: services.clone(),
                 },
                 claude_site: ClaudeSite(services),
+                shared_site,
                 store_window: Some(store_window),
                 ..Options::default()
             };

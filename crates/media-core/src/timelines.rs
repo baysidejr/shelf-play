@@ -8,7 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex as Lock, MutexGuard};
 use std::time::Duration;
 
-use contracts::{DraftView, HistoryView, KeyName, TimelineState, TimelineView, TimelinesView};
+use contracts::{
+    CheckedCollection, DraftView, HistoryView, KeyName, SharedTimelines, TimelineState,
+    TimelineView, TimelinesView,
+};
 use domain::{Id, Provider, Story, WorkKind};
 use library::{Filter, Library, LibraryError, PAGE_LIMIT};
 use serde::{Deserialize, Serialize};
@@ -17,6 +20,7 @@ use tokio::sync::{Mutex, Notify};
 use crate::claude::{Game, NotWritten, Written, write};
 use crate::keys::Keys;
 use crate::log::Log;
+use crate::shared::{Shared, SharedError, replace};
 
 const CUT_OFF: &str = "The computer stopped before it was done. Try again.";
 /// Not the name of a draft, because an ID has no capital letters.
@@ -26,6 +30,8 @@ const SPENT: &str = "SPENT.json";
 pub enum TimelineError {
     #[error(transparent)]
     Library(#[from] LibraryError),
+    #[error(transparent)]
+    Shared(#[from] SharedError),
     #[error("Claude needs a key first. Enter it under Online services.")]
     NoKey,
     #[error("Claude writes about this game already.")]
@@ -77,6 +83,8 @@ pub struct Timelines {
     state: Lock<State>,
     asked: Notify,
     stop: Notify,
+    shared: Shared,
+    looked: Notify,
     log: Arc<Log>,
 }
 
@@ -84,6 +92,7 @@ impl Timelines {
     pub fn open(
         data: &Path,
         site: &str,
+        shared: Shared,
         keys: Arc<Keys>,
         library: Arc<Mutex<Library>>,
         log: Arc<Log>,
@@ -105,6 +114,8 @@ impl Timelines {
             }),
             asked: Notify::new(),
             stop: Notify::new(),
+            shared,
+            looked: Notify::new(),
             log,
         };
         for (work, kept) in timelines.kept()? {
@@ -117,6 +128,7 @@ impl Timelines {
     }
 
     pub async fn view(&self) -> Result<TimelinesView, TimelineError> {
+        let collection = self.shared.view().await?;
         let ready = self.keys.key(KeyName::Anthropic)?.is_some();
         let without = self.without().await?.len();
         let kept = self.kept()?;
@@ -171,7 +183,44 @@ impl Timelines {
             without,
             answers: state.spent.answers,
             cents,
+            collection,
         })
+    }
+
+    /// The shelves are up to date, so there can be games that a shared timeline is about.
+    pub fn games_are_known(&self) {
+        self.looked.notify_one();
+    }
+
+    /// Gets shared timelines after every look for games.
+    pub async fn look_for_shared(&self) {
+        loop {
+            self.looked.notified().await;
+            // Settings says so when nobody answers. The next look tries again.
+            let _ = self.check(false).await;
+        }
+    }
+
+    /// Gets shared timelines for the games that have none, and newer versions.
+    pub async fn check(&self, is_new_list: bool) -> Result<CheckedCollection, TimelineError> {
+        let is_busy = |work: &Id| self.state().has(work) || self.file(work).exists();
+        let checked = self.shared.check(is_new_list, is_busy).await?;
+        if checked != CheckedCollection::default() {
+            self.changed().await;
+        }
+        Ok(checked)
+    }
+
+    pub async fn take(&self, work: &Id, expected: Option<u32>) -> Result<(), TimelineError> {
+        self.shared.take(work, expected).await?;
+        self.changed().await;
+        Ok(())
+    }
+
+    pub async fn share(&self, work: Option<&Id>) -> Result<SharedTimelines, TimelineError> {
+        let shared = self.shared.share(work).await?;
+        self.changed().await;
+        Ok(shared)
     }
 
     /// Asks for one game, or for all that have no history. Returns how many that are.
@@ -384,7 +433,7 @@ impl Timelines {
         })
     }
 
-    /// The games on the shelves that have no history, and nothing here either.
+    /// The games on the shelves that have no history, and nothing here or shared either.
     async fn without(&self) -> Result<Vec<(Id, String)>, TimelineError> {
         let filter = Filter {
             kind: Some(WorkKind::Game),
@@ -393,11 +442,12 @@ impl Timelines {
         let mut library = self.library.lock().await;
         let page = library.browse(&filter, None, PAGE_LIMIT).await?;
         drop(library);
+        let free = self.shared.without_cost().await?;
         let state = self.state();
         Ok(page
             .cards
             .into_iter()
-            .filter(|card| card.history_id.is_none())
+            .filter(|card| card.history_id.is_none() && !free.contains(&card.id))
             .filter(|card| !state.has(&card.id) && !self.file(&card.id).exists())
             .map(|card| (card.id, card.title))
             .collect())
@@ -464,11 +514,4 @@ impl State {
         let mut all = self.writing.iter().chain(&self.waiting);
         all.any(|(other, _)| other == work)
     }
-}
-
-/// In one step, so that a file is never half written.
-fn replace(file: &Path, text: &[u8]) -> std::io::Result<()> {
-    let draft = file.with_extension("tmp");
-    fs::write(&draft, text)?;
-    fs::rename(draft, file)
 }
