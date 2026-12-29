@@ -41,6 +41,7 @@ jobs:
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
         with:
           cache-directories: .tools
+          cache-on-failure: true
       # What the window of the stores is made of. The other systems bring it along.
       - name: Get WebKit
         if: runner.os == 'Linux'
@@ -59,8 +60,6 @@ jobs:
           else
             tools/check-package.sh
           fi
-      - name: Check the release builds
-        run: tools/check.sh --release
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ${{ runner.os }}
@@ -72,6 +71,8 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 5
+      - name: Check the release builds
+        run: tools/check.sh --release
 
   release:
     needs: package
