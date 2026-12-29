@@ -36,6 +36,12 @@ async fn stand_in() -> (FactSites, Asks) {
         let note = note("gog");
         async move |Part(id): Part<String>| {
             note(&id);
+            if id == "9" {
+                return Ok(Json(json!({
+                    "description": "Mars.",
+                    "_links": {"isIncludedInGames": [{"id": 11}, {"id": 10}]},
+                    "_embedded": {"product": {"title": "Mars 3"}}})));
+            }
             if id != "7" {
                 return Err(StatusCode::NOT_FOUND);
             }
@@ -53,6 +59,9 @@ async fn stand_in() -> (FactSites, Asks) {
     let catalog = async || {
         Json(json!({"products": [
             {"id": "8", "reviewsRating": 10, "reviewsCount": 5},
+            {"id": "11", "title": "Mars Collection", "reviewsRating": 20, "reviewsCount": 50},
+            {"id": "12", "title": "Mars 3", "reviewsRating": 30, "reviewsCount": 50},
+            {"id": "10", "title": "MARS 3", "reviewsRating": 35, "reviewsCount": 565},
             {"id": "7", "reviewsRating": 43, "reviewsCount": 9663}]}))
     };
     let tags = async || {
@@ -217,6 +226,7 @@ async fn the_stores_say_what_they_know_without_a_key() {
     let games = [
         copy(Provider::Gog, "7", "Steel Sky"),
         copy(Provider::Gog, "8", "Gone"),
+        copy(Provider::Gog, "9", "Mars 3"),
         copy(Provider::Steam, "20", "Doom"),
         copy(Provider::Steam, "21", "Unknown"),
         copy(Provider::File, "own", "Lantern"),
@@ -242,6 +252,10 @@ async fn the_stores_say_what_they_know_without_a_key() {
         (86, 9663)
     );
     assert_eq!(steel.origins, [Origin::Gog]);
+
+    // GOG rates the pack that it sells this game in.
+    let mars = room.about(Provider::Gog, "9").await.unwrap();
+    assert_eq!((mars.ratings[0].percent, mars.ratings[0].count), (70, 565));
 
     let doom = room.about(Provider::Steam, "20").await.unwrap();
     assert_eq!(doom.year, Some(2004));
@@ -392,7 +406,7 @@ fn a_page_becomes_a_short_text() {
 async fn the_real_stores_still_answer_like_this() {
     let games = [
         copy(Provider::Gog, "1207658695", "Beneath a Steel Sky"),
-        copy(Provider::Gog, "1733124578", "DOOM 3"),
+        copy(Provider::Gog, "1492054092", "DOOM 3"),
         copy(
             Provider::Steam,
             "24790",

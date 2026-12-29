@@ -27,7 +27,7 @@ so that nobody takes a stand-in for the real thing.
 | Film player | A sample program. PowerDVD 24 opened a film full screen on your PC, started by hand. VLC played two there full screen and closed itself, started from Media Center. Media Center came back both times. |
 | The Movie Database | A small server that answers as its documentation describes. The real one gave the right covers for two films on your PC. |
 | GOG and Steam as stores | Small servers with made-up games, and a page with a cart, a list and a payment field on another site. The real lists, prices and pictures were read on December 28, and the store window put a game into a guest cart at each store, on Linux. Nothing was bought and nobody signed in. |
-| GOG and Steam for information about games | Small servers. The real ones gave the years, ratings and descriptions of four games on December 29. |
+| GOG and Steam for information about games | Small servers. The real ones gave the years, ratings and descriptions of four games on December 29, and something about all 11 installed ones on your PC. |
 | IGDB and TheGamesDB | Small servers that answer as their documentation describes. The real ones were never asked, because that needs a key. |
 | An AI that designs a theme | Scripted clients |
 
