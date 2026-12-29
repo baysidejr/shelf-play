@@ -10,7 +10,7 @@ so that nobody takes a stand-in for the real thing.
 | Linux (Ubuntu 24.04) in the cloud, without a graphics card | All checks, also on release builds. The finished build was installed, used, measured and removed. Pictures were drawn by the processor. |
 | Windows Server 2025 in CI | All checks except those that draw pictures, also on release builds. The finished build was installed, used and removed. |
 | macOS 15 in CI | All checks except those that draw pictures. Nobody has built a package for it or opened it on a Mac. |
-| Your everyday Windows PC with a 4K screen | Theme Studio and the TV app opened from the repository on December 28, and listed the 9 Steam and 3 GOG games that are installed. The finished build was installed and opened there on the same day. DOOM 3 started from it, and Media Center came back afterwards. All checks passed there. |
+| Your everyday Windows PC with a 4K screen | Theme Studio and the TV app opened from the repository on December 28, and listed the 9 Steam and 3 GOG games that are installed. The finished build was installed and opened there on the same day. DOOM 3 started from it, and Media Center came back afterwards. All checks passed there. Since December 29 it draws with OpenGL, because Vulkan hung in the graphics driver. Nobody has confirmed the sounds yet. |
 | The living-room PC | Nothing yet. |
 
 ## Devices and other programs
@@ -24,7 +24,7 @@ so that nobody takes a stand-in for the real thing.
 | MakeMKV | A small program that prints what the MakeMKV documentation describes |
 | NFC reader and Zaparoo | A small server that sends what the Zaparoo documentation describes |
 | Games, Steam and GOG Galaxy | Sample programs, and DOOM 3 from GOG. The pictures and lists of installed games were compared with the real folders on your PC. |
-| Film player | A sample program. PowerDVD 24 opened a film full screen on your PC, started by hand. VLC played two there full screen and closed itself, started from Media Center. Media Center did not come back after films of ten seconds. That is fixed, and not tried there yet. |
+| Film player | A sample program. PowerDVD 24 opened a film full screen on your PC, started by hand. VLC played two there full screen and closed itself, started from Media Center. Media Center came back both times. |
 | The Movie Database | A small server that answers as its documentation describes. The real one gave the right covers for two films on your PC. |
 | GOG and Steam as stores | Small servers with made-up games, and a page with a cart, a list and a payment field on another site. The real lists, prices and pictures were read on December 28, and the store window put a game into a guest cart at each store, on Linux. Nothing was bought and nobody signed in. |
 | An AI that designs a theme | Scripted clients |
