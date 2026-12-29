@@ -12,6 +12,11 @@ func rows() -> Array[SettingsRow]:
 	if not view.is_empty():
 		result.append_array(_rows_of_claude(view))
 		result.append_array(_rows_of_collection(view["collection"]))
+	var choices: Dictionary = await _read("/choices")
+	if not choices.is_empty():
+		var on: bool = choices["timelinePictures"]
+		result.append(SettingsRow.switch("Look for pictures", on, _look_for_pictures.bind(not on),
+			"For each event, from its sources and the stores"))
 	result.append_array(await _host.packages.rows("history"))
 	result.append(_host.packages.help("history", "Add a timeline from a file"))
 	return result
@@ -59,6 +64,11 @@ func _rows_of_collection(collection: Dictionary) -> Array[SettingsRow]:
 		result.append(SettingsRow.new("Share all your timelines", _share.bind(null, "%d timelines" % own),
 			"So that nobody has to pay for them again", _games(own)))
 	return result
+
+
+func _look_for_pictures(wanted: bool) -> void:
+	await _choose({"timelinePictures": wanted}, "Pictures for your timelines show up one after another now."
+		if wanted else "Nobody is asked for pictures any more. The ones that are there stay.")
 
 
 func _check() -> void:

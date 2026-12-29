@@ -30,6 +30,8 @@ struct Kept {
     no_store_facts: bool,
     #[serde(default)]
     scraper: Scraper,
+    #[serde(default)]
+    no_timeline_pictures: bool,
 }
 
 fn kept(data: &Path) -> Result<Kept> {
@@ -65,6 +67,11 @@ pub fn facts(data: &Path) -> Result<(bool, Scraper)> {
     Ok((!kept.no_store_facts, kept.scraper))
 }
 
+/// Whether events of histories get pictures.
+pub fn timeline_pictures(data: &Path) -> Result<bool> {
+    Ok(!kept(data)?.no_timeline_pictures)
+}
+
 pub fn view(data: &Path) -> Result<ChoicesView> {
     let mut players = vec![FilmPlayer::System];
     players.extend(power_dvd().map(|_| FilmPlayer::PowerDvd));
@@ -86,6 +93,7 @@ pub fn view(data: &Path) -> Result<ChoicesView> {
         sounds: kept.sounds,
         store_facts: !kept.no_store_facts,
         scraper: kept.scraper,
+        timeline_pictures: !kept.no_timeline_pictures,
     })
 }
 
@@ -113,7 +121,8 @@ pub fn choose(data: &Path, wanted: &Choose) -> Result<()> {
         || wanted.reduced_motion.is_some()
         || wanted.sounds.is_some()
         || wanted.store_facts.is_some()
-        || wanted.scraper.is_some();
+        || wanted.scraper.is_some()
+        || wanted.timeline_pictures.is_some();
     if is_kept_here {
         let mut kept = kept(data)?;
         kept.large_text = wanted.large_text.unwrap_or(kept.large_text);
@@ -121,6 +130,9 @@ pub fn choose(data: &Path, wanted: &Choose) -> Result<()> {
         kept.sounds = wanted.sounds.unwrap_or(kept.sounds);
         kept.no_store_facts = wanted.store_facts.map_or(kept.no_store_facts, |on| !on);
         kept.scraper = wanted.scraper.unwrap_or(kept.scraper);
+        kept.no_timeline_pictures = wanted
+            .timeline_pictures
+            .map_or(kept.no_timeline_pictures, |on| !on);
         keep(data, &kept)?;
     }
     if let Some(opens) = wanted.opens_at_sign_in {

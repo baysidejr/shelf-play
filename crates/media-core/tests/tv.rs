@@ -17,7 +17,7 @@ use desktop::{Disc, DiscDrive, Volume};
 use futures_util::SinkExt;
 use library::{Installed, Library};
 use media_core::{
-    ClaudeSite, Drives, FactSites, FilmSite, Options, StoreSites, endpoint_file, run,
+    ClaudeSite, Drives, FactSites, FilmSite, Options, PictureSites, StoreSites, endpoint_file, run,
 };
 use packaging::Kind;
 use serde_json::{Value, json};
@@ -369,6 +369,7 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
                     api: services.clone(),
                     pictures: services.clone(),
                 },
+                picture_sites: PictureSites::nobody(),
                 fact_sites: FactSites {
                     gog_games: format!("{services}/games"),
                     gog_catalog: format!("{services}/ratings"),

@@ -63,6 +63,18 @@ pub struct HistoryView {
     /// Where this viewer left off. Absent until they open an event.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<Place>,
+    /// Pictures that this computer found for events, by event ID. They are no part of the history, so they are
+    /// never shared with it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub pictures: BTreeMap<Id, EventPicture>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EventPicture {
+    pub asset_id: Id,
+    /// Whose picture it is, to be shown with it, such as `Picture: example.com`.
+    pub credit: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -221,6 +233,7 @@ impl HistoryView {
                 })
                 .collect(),
             place: None,
+            pictures: BTreeMap::new(),
         }
     }
 }

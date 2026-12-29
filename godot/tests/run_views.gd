@@ -22,6 +22,7 @@ func _initialize() -> void:
 	await _check_paging()
 	_check_long_shelves()
 	_check_place()
+	_check_found_picture()
 	_check_remote()
 	_check_late_pictures()
 	await _check_unreadable_pictures()
@@ -155,6 +156,22 @@ func _check_place() -> void:
 		view.press("ok")
 		_expect(asked == expected, "and only once")
 		view.free()
+
+
+## A picture that was found for an event stands there with its credit, and is no part of the event.
+func _check_found_picture() -> void:
+	var projection: Dictionary = _read("fixtures/projections/mixed.json")
+	var credit: String = "Picture: news.example"
+	projection["histories"]["steel-story"]["pictures"] = {
+		"frozen-saves": {"assetId": "orbit-art", "credit": credit}}
+	var library: MediaLibraryView = MediaLibraryView.new(projection)
+	_expect(library.found_picture("steel-sky", "frozen-saves")["credit"] == credit, "it has a credit")
+	_expect(library.found_picture("steel-sky", "gone").is_empty(), "others have none")
+	var shown: MediaItems = library.items("event.artifacts", "steel-sky", "frozen-saves")
+	var last: Dictionary = shown.at(shown.size() - 1)
+	_expect(last["art"] == "orbit-art" and last["title"] == credit, "it hangs in the gallery")
+	_expect(library.items("event.artifacts", "harbor", "frozen-saves").size() == shown.size() - 1,
+		"and only in the history that it was found for")
 
 
 ## Holds every picture until the test hands it over.

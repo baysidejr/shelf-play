@@ -21,6 +21,7 @@ const CURSOR: float = 38.0
 const ARROW: float = 18.0
 const YEAR_WIDTH: float = 110.0
 const PICTURE_WIDTH: float = 560.0
+const CREDIT_GAP: float = 6.0
 const THUMB: Vector2 = Vector2(150.0, 84.0)
 ## A pause at least this long is worth a word.
 const PAUSE: int = 2
@@ -244,10 +245,18 @@ func _write(room: Rect2, value: String, text_size: int, font: Font, color: Color
 	return room.grow_individual(0.0, -used - gap, 0.0, 0.0)
 
 
-## Shows all of the event's picture, or the cover of the game that came out. Returns its width.
+## Shows all of the event's picture with a word on whose it is, or the cover of the game that came out. Returns
+## the width.
 func _draw_picture_of(event: Dictionary, room: Rect2, alpha: float) -> float:
-	var art: Texture2D = picture(
-		MediaArtCache.LIBRARY, _picture_id(event), room.size.max(Vector2.ONE), true)
+	var id: String = _picture_id(event)
+	var found: Dictionary = navigator.library.found_picture(navigator.work, str(event["id"]))
+	var is_found: bool = not found.is_empty() and found["assetId"] == id
+	var credit: String = found["credit"] if is_found else ""
+	var small: int = font_size(20)
+	var line: float = 0.0 if credit.is_empty() else style.regular.get_height(small)
+	if line > 0.0:
+		room.size.y -= line + CREDIT_GAP
+	var art: Texture2D = picture(MediaArtCache.LIBRARY, id, room.size.max(Vector2.ONE), true)
 	if art == null:
 		return 0.0
 	var whole: Vector2 = art.get_size()
@@ -255,13 +264,22 @@ func _draw_picture_of(event: Dictionary, room: Rect2, alpha: float) -> float:
 	var place: Rect2 = Rect2(room.position, whole)
 	style.shadow(self, place, radius(), alpha)
 	style.picture(self, place, art, radius(), alpha)
-	return whole.x
+	if credit.is_empty():
+		return whole.x
+	var width: float = style.regular.get_string_size(credit, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x + 2.0
+	width = clampf(width, whole.x, PICTURE_WIDTH)
+	style.text(self, Rect2(place.position.x, place.end.y + CREDIT_GAP, width, line + 1.0), credit, small,
+		style.regular, Color(style.ink, alpha))
+	return width
 
 
 func _picture_id(event: Dictionary) -> String:
 	for artifact: Dictionary in event["artifacts"]:
 		if artifact["kind"] in ["image", "page"]:
 			return artifact["assetId"]
+	var found: Dictionary = navigator.library.found_picture(navigator.work, str(event["id"]))
+	if not found.is_empty():
+		return found["assetId"]
 	var game: String = event.get("playWorkId", "")
 	if game.is_empty() and event["category"] == "release":
 		game = navigator.work
@@ -334,7 +352,9 @@ func _draw_stop(index: int, center: Vector2) -> void:
 	draw_circle(center, STOP, style.ink, false, 3.0, true)
 	MediaGlyphs.paint(self, _glyph(event), center, STOP * 0.5, style.on_strong)
 	var art: Texture2D = null
-	if near < 1.0 and not event["artifacts"].is_empty():
+	var has_one: bool = (not event["artifacts"].is_empty()
+		or not navigator.library.found_picture(navigator.work, str(event["id"])).is_empty())
+	if near < 1.0 and has_one:
 		art = picture(MediaArtCache.LIBRARY, _picture_id(event), THUMB, true)
 	if art != null:
 		var whole: Vector2 = art.get_size()

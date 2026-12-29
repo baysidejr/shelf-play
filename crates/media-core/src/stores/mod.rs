@@ -164,6 +164,11 @@ fn is_same(one: &Found, other: &Found) -> bool {
 
 /// Of a time in seconds since 1970.
 pub(crate) fn year_of(seconds: i64) -> i32 {
+    day_of(seconds).0
+}
+
+/// The year, month and day of a time in seconds since 1970.
+pub(crate) fn day_of(seconds: i64) -> (i32, i64, i64) {
     // Days since the start of a March, so that the day of a leap year comes last.
     let days = seconds.div_euclid(24 * 60 * 60) + 719_468;
     let era = days.div_euclid(146_097);
@@ -171,7 +176,10 @@ pub(crate) fn year_of(seconds: i64) -> i32 {
     let year = (day - day / 1_460 + day / 36_524 - day / 146_096) / 365;
     let in_year = day - (365 * year + year / 4 - year / 100);
     let after_new_year = i64::from(in_year >= 306);
-    i32::try_from(year + era * 400 + after_new_year).unwrap_or(0)
+    let month = (5 * in_year + 2) / 153;
+    let day = in_year - (153 * month + 2) / 5 + 1;
+    let year = i32::try_from(year + era * 400 + after_new_year).unwrap_or(0);
+    (year, (month + 2) % 12 + 1, day)
 }
 
 type List = Arc<(Vec<Found>, bool)>;
@@ -317,6 +325,14 @@ pub(crate) async fn read(
         }
     }
     Ok((kind, bytes))
+}
+
+/// A game that a site does not know is an answer too.
+pub(crate) fn known<T>(answer: Result<T, Unread>) -> Result<Option<T>, Unread> {
+    match answer {
+        Err(Unread::Http(error)) if error.status() == Some(StatusCode::NOT_FOUND) => Ok(None),
+        answer => answer.map(Some),
+    }
 }
 
 fn picture_id(address: &str) -> Id {

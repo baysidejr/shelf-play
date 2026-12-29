@@ -80,6 +80,17 @@ A timeline tells the history of a game, event by event. Open it with **Game hist
 Right travel along the line, and Up and Down go to another chapter. OK shows the whole event with its sources and
 pictures. Media Center remembers how far you came.
 
+### Pictures
+
+Media Center looks for a picture for each event by itself. It takes the box of what GOG or Steam sold on that day, then
+the picture of a page that the event names as its source, and then a screenshot of the game from its store. The text
+below a picture says where it is from. An event for which nobody has a picture shows its date in large figures. After
+a month, Media Center looks again.
+
+The pictures are downloaded into the library folder on this computer, so they also show without the internet, and when
+the page they came from is gone. They belong to other people, so they are never shared with a timeline. The sites see
+that somebody opens their pages. To stop it, turn off **Look for pictures** under **Timelines** in Settings.
+
 ### Shared timelines
 
 People share timelines at [game-timelines](https://github.com/baysidejr/game-timelines), so that nobody pays for one

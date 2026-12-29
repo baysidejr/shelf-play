@@ -9,7 +9,9 @@ use broker::{Launcher, Started};
 use contracts::HomeResult;
 use library::{Installed, Library};
 use loopback::Endpoint;
-use media_core::{ClaudeSite, Drives, FactSites, Failure, Options, ask_home, endpoint_file, run};
+use media_core::{
+    ClaudeSite, Drives, FactSites, Failure, Options, PictureSites, ask_home, endpoint_file, run,
+};
 use reqwest::{Client, Method, RequestBuilder, StatusCode};
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
@@ -136,6 +138,7 @@ fn no_drives() -> Options {
         drives: Drives::new(Vec::new),
         shared_site: collection::nobody(),
         fact_sites: silent_facts(),
+        picture_sites: PictureSites::nobody(),
         ..Options::default()
     }
 }
