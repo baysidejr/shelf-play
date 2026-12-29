@@ -2,12 +2,16 @@ extends PanelContainer
 ## Runs Theme Studio in its own window: `godot --path godot res://addons/theme_studio/studio.tscn`.
 ## `-- --workspace=<directory>` opens another workspace, and `--scale=2` makes everything larger.
 
+const ICON: Texture2D = preload("res://addons/theme_studio/icon.svg")
+
 var _studio: Studio = Studio.new()
 
 
 func _ready() -> void:
 	var window: Window = get_window()
 	window.title = "Theme Studio"
+	# In the taskbar and the Dock. The project's own icon is the one of Media Center.
+	DisplayServer.set_icon(ICON.get_image())
 	window.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	window.mode = Window.MODE_MAXIMIZED
 	window.content_scale_factor = _scale()

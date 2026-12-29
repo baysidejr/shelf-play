@@ -26,11 +26,14 @@ OutputBaseFilename=media-center-windows
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile={#Folder}\icons\media-center.ico
+UninstallDisplayIcon={app}\media-center.ico
 
 [Files]
 Source: "{#Folder}\*"; DestDir: "{tmp}\media-center"; Flags: recursesubdirs createallsubdirs
 ; Lies outside the versions, so that it can remove all of them.
 Source: "{#Folder}\media-center-setup.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Folder}\icons\media-center.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Run]
 Filename: "{userprograms}\Media Center.lnk"; Description: "Open Media Center"; Flags: postinstall shellexec nowait skipifsilent; Check: Worked

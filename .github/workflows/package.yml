@@ -104,7 +104,7 @@ jobs:
           | System | File | How to install it |
           |---|---|---|
           | Windows 10 or 11 | `media-center-windows.exe` | Open it. Windows may say that it protected your PC, because the app has no paid signature: choose **More info**, then **Run anyway**. |
-          | macOS 11 or newer | `media-center-macos.dmg` | Open it and drag Media Center to Applications. macOS blocks the first start: open **System Settings**, then **Privacy & Security**, and choose **Open Anyway**. |
+          | macOS 11 or newer | `media-center-macos.dmg` | Open it and drag both apps to Applications. macOS blocks the first start of each: open **System Settings**, then **Privacy & Security**, and choose **Open Anyway**. |
           | Linux, such as Ubuntu 24.04 or newer | `media-center-linux.tar.gz` | Unpack it and run `media-center-setup`. The store window needs WebKitGTK 4.1. |
           NOTES
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Media Center $VERSION" \
