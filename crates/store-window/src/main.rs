@@ -519,7 +519,11 @@ impl Store {
         self.mode = if open { Mode::Keyboard } else { Mode::Page };
         self.arrange()?;
         self.bar_does("typing", open)?;
-        self.page.focus()?;
+        // Nothing else takes the keyboard from the page. On Windows, asking for it again can lose a key that is
+        // still on its way.
+        if open {
+            self.page.focus()?;
+        }
         self.asks = None;
         // The field may be behind the keyboard now.
         self.page_does("clicked", &json!(null))
