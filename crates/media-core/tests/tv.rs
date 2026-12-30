@@ -17,7 +17,8 @@ use desktop::{Disc, DiscDrive, Volume};
 use futures_util::SinkExt;
 use library::{Installed, Library};
 use media_core::{
-    ClaudeSite, Drives, FactSites, FilmSite, Options, PictureSites, StoreSites, endpoint_file, run,
+    ClaudeSite, DisplayPorts, Drives, FactSites, FilmSite, Options, PictureSites, StoreSites,
+    endpoint_file, run,
 };
 use packaging::Kind;
 use serde_json::{Value, json};
@@ -364,6 +365,7 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
             });
             let options = Options {
                 drives,
+                display_ports: DisplayPorts::nobody(),
                 store_sites,
                 film_site: FilmSite {
                     api: services.clone(),

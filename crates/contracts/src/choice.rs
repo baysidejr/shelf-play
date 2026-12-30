@@ -51,6 +51,8 @@ pub struct ChoicesView {
     pub scraper: Scraper,
     /// Whether events of histories get pictures from the pages that they name and from the stores.
     pub timeline_pictures: bool,
+    /// Whether a display on the front of this computer shows what plays.
+    pub front_panel: bool,
 }
 
 /// Changes what it names, and leaves the rest.
@@ -76,4 +78,6 @@ pub struct Choose {
     pub scraper: Option<Scraper>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeline_pictures: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub front_panel: Option<bool>,
 }

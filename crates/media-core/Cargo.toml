@@ -15,12 +15,14 @@ axum.workspace = true
 base64 = "0.22"
 broker.workspace = true
 contracts.workspace = true
+deunicode = "1.6"
 desktop.workspace = true
 domain.workspace = true
 history-model.workspace = true
 httpdate = "1.0.4"
 imagesize = { version = "0.15", default-features = false, features = ["jpeg", "png", "webp"] }
 installer.workspace = true
+jiff = "1.1"
 library.workspace = true
 local-games.workspace = true
 loopback.workspace = true
@@ -30,6 +32,8 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "que
 schemars = "1.2"
 serde.workspace = true
 serde_json.workspace = true
+# Without `libudev` it finds the ports on Linux in /sys.
+serialport = { version = "4.10", default-features = false }
 sha2 = "0.11"
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }

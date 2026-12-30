@@ -23,6 +23,7 @@ so that nobody takes a stand-in for the real thing.
 | Disc drive and discs | Folders with the files of a DVD |
 | MakeMKV | A small program that prints what the MakeMKV documentation describes |
 | NFC reader and Zaparoo | A small server that sends what the Zaparoo documentation describes |
+| Front-panel display and its Arduino | A stand-in that answers as [its page](display.md) describes, and is slow, busy, unplugged or stuck. On Linux the messages also went through a real serial port of the system, without a device. No Arduino was here. |
 | Games, Steam and GOG Galaxy | Sample programs, and DOOM 3 from GOG. The pictures and lists of installed games were compared with the real folders on your PC. |
 | Film player | A sample program. PowerDVD 24 opened a film full screen on your PC, started by hand. VLC played two there full screen and closed itself, started from Media Center. Media Center came back both times. |
 | The Movie Database | A small server that answers as its documentation describes. The real one gave the right covers for two films on your PC. |
@@ -59,4 +60,5 @@ above. Paths are below `crates`, and names ending in `.gd` are in `godot/tests`.
 | AC-30 | `media-core/src/stores/tests.rs`, `run_tv.gd` |
 | AC-31 | `store-window/tests/window.rs`, on Linux and on your PC with Windows |
 | AC-32 | `media-core/src/facts/tests.rs`, `run_tv.gd` |
+| AC-33 | `media-core/src/display/tests.rs`, `media-core/tests/service.rs`, `run_tv.gd` |
 | AC-28, AC-29 | Not met yet. [Measurements](measurements.md) has the first numbers, from a computer that can't show whether the targets are met. |

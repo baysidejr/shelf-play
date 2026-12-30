@@ -10,8 +10,8 @@ use contracts::HomeResult;
 use library::{Installed, Library};
 use loopback::Endpoint;
 use media_core::{
-    ClaudeSite, Drives, FactSites, Failure, Options, PictureSites, ask_home, ask_to_quit,
-    endpoint_file, run,
+    ClaudeSite, DisplayPorts, Drives, FactSites, Failure, Options, PictureSites, ask_home,
+    ask_to_quit, endpoint_file, run,
 };
 use reqwest::{Client, Method, RequestBuilder, StatusCode};
 use serde_json::{Value, json};
@@ -137,6 +137,7 @@ fn silent_facts() -> FactSites {
 fn no_drives() -> Options {
     Options {
         drives: Drives::new(Vec::new),
+        display_ports: DisplayPorts::nobody(),
         shared_site: collection::nobody(),
         fact_sites: silent_facts(),
         picture_sites: PictureSites::nobody(),
@@ -504,6 +505,35 @@ async fn the_service_reports_what_works_here() {
     assert_eq!(status("play.steam"), "unavailable");
     assert_eq!(status("find.gog"), "needs_setup");
     assert_eq!(tv.get("/library").await.0, StatusCode::OK);
+}
+
+/// AC-33, without a display.
+#[tokio::test]
+async fn a_display_is_only_looked_for_when_somebody_wants_one() {
+    let tv = Tv::new("display", two_stores).await;
+    let cards = tv.wait_for(4).await;
+    let shown = async || {
+        let report = tv.get("/capabilities").await.1;
+        let mut all = report["capabilities"].as_array().unwrap().iter();
+        all.find(|one| one["id"] == "display.show")
+            .map(|one| one["status"].clone())
+    };
+    let is_on = async || tv.get("/choices").await.1["frontPanel"].clone();
+    assert_eq!((is_on().await, shown().await), (json!(false), None));
+    let turn = async |on: bool| {
+        let request = tv.request(Method::PUT, "/choices");
+        answer(request.json(&json!({ "frontPanel": on }))).await.0
+    };
+    assert_eq!(turn(true).await, StatusCode::NO_CONTENT);
+    assert_eq!(is_on().await, json!(true));
+    assert_eq!(shown().await, Some(json!("unavailable")));
+    // Everything else goes on.
+    let (status, _) = tv.play("one", &json!({"workId": cards[1]["id"]})).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let in_use = answer(tv.request(Method::POST, "/in-use")).await.0;
+    assert_eq!(in_use, StatusCode::NO_CONTENT);
+    assert_eq!(turn(false).await, StatusCode::NO_CONTENT);
+    assert_eq!((is_on().await, shown().await), (json!(false), None));
 }
 
 /// The first half of AC-7. This test program stands in for the TV app: it notes that it was started

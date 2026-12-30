@@ -129,6 +129,11 @@ impl Log {
         self.write(&format!("the reader's program {what}"));
     }
 
+    pub fn display(&self, connected: bool) {
+        let what = if connected { "answers" } else { "is gone" };
+        self.write(&format!("the front-panel display {what}"));
+    }
+
     /// Goes to this program's own output in full. The log only gets the kind of error, because the text
     /// can hold a path or a title.
     pub fn problem(&self, part: &'static str, error: &(dyn Error + 'static)) {

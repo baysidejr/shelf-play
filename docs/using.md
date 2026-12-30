@@ -61,7 +61,7 @@ closes Settings.
 | Film player | The player for films and discs, and where covers come from |
 | Online services | Your keys for The Movie Database, Claude, GitHub, IGDB and TheGamesDB, and whether they work |
 | Store | The country for prices, and signing out |
-| This computer | Opening at the start, what works here, and trying out the remote |
+| This computer | Opening at the start, a display in the case, what works here, and trying out the remote |
 
 ## Store
 
@@ -270,6 +270,12 @@ service runs. For another button, let the remote's software run this program fro
 ```sh
 media-core --home
 ```
+
+## A display in the case
+
+A small LED display on USB can show the title that plays, and the time when nothing does. It is off until you turn on
+**Front-panel display** in Settings, under **This computer**. [A display on the front of the computer](display.md) says
+how it works and how to build one.
 
 ## When something doesn't work
 

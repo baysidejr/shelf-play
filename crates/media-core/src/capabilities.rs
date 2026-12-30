@@ -31,6 +31,8 @@ pub struct Now {
     pub covers: (Status, &'static str),
     /// Whether the program that shows the stores' own pages is there.
     pub store_window: bool,
+    /// Whether the front-panel display answers. `None` while the owner doesn't want one.
+    pub display: Option<bool>,
 }
 
 /// What was found on this computer.
@@ -46,6 +48,7 @@ struct Found<'a> {
     reader: bool,
     covers: (Status, &'static str),
     store_window: bool,
+    display: Option<bool>,
 }
 
 pub fn report(data: &Path, now: Now) -> CapabilityReport {
@@ -63,6 +66,7 @@ pub fn report(data: &Path, now: Now) -> CapabilityReport {
         reader: now.reader,
         covers: now.covers,
         store_window: now.store_window,
+        display: now.display,
     };
     describe(&found, |root| root.path.is_dir())
 }
@@ -171,6 +175,11 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
         false => (NeedsSetup, "Zaparoo is not running on this computer."),
     };
     add("start.tag", "Start titles with tags", status, reason);
+    if let Some(answers) = found.display {
+        let status = if answers { Available } else { Unavailable };
+        let reason = "No display answers. Plug it in, or close the program that uses its port.";
+        add("display.show", "Front-panel display", status, reason);
+    }
     CapabilityReport {
         system: found.system.into(),
         capabilities,
@@ -246,6 +255,7 @@ mod tests {
                     reader: true,
                     covers: (Status::Available, ""),
                     store_window: true,
+                    display: Some(system == "windows"),
                 };
                 let report = describe(&found, |_| true);
                 assert_eq!(report.system, system);
@@ -274,9 +284,15 @@ mod tests {
             reader: false,
             covers: (Status::NeedsSetup, "There is no key."),
             store_window: false,
+            display: None,
         };
         let report = describe(&found, |_| false);
         assert_eq!(status(&report, "play.gog"), Status::Unavailable);
+        let is_display = |one: &Capability| one.id == "display.show";
+        assert!(
+            !report.capabilities.iter().any(is_display),
+            "nobody wants one"
+        );
         found.roots = Ok(vec![root("films", Contents::Movies)]);
         let report = describe(&found, |_| true);
         assert_eq!(status(&report, "find.movies"), Status::Available);

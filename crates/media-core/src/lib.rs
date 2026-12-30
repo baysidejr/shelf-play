@@ -14,6 +14,7 @@ use broker::{Broker, Launcher};
 use cartridges::Cartridges;
 use covers::Covers;
 use discs::Discs;
+use display::Display;
 use event_pictures::EventPictures;
 use facts::Facts;
 use home::Home;
@@ -39,6 +40,7 @@ mod choices;
 mod claude;
 mod covers;
 mod discs;
+mod display;
 mod event_pictures;
 mod facts;
 mod github;
@@ -58,6 +60,7 @@ mod timelines;
 
 pub use cartridges::Drives;
 pub use covers::FilmSite;
+pub use display::DisplayPorts;
 pub use event_pictures::{PictureSites, Reach};
 pub use facts::FactSites;
 pub use home::{ask_home, ask_to_quit, put_in_front, tell_tv_app};
@@ -123,6 +126,8 @@ impl Default for ClaudeSite {
 #[derive(Clone, Debug, Default)]
 pub struct Options {
     pub drives: Drives,
+    /// Where the display on the front of this computer is looked for, once the owner wants one.
+    pub display_ports: DisplayPorts,
     /// Brings up the TV app as well.
     pub show_tv: bool,
     /// Answers the remote's Home button. Only one program on a computer can.
@@ -160,6 +165,10 @@ pub async fn run(
     let broker = Arc::new(Broker::new(library.clone(), launcher).await?);
     let log = Arc::new(Log::open(data));
     let tags = Arc::new(Tags::open(data, log.clone())?);
+    let display = Arc::new(Display::open(data, options.display_ports, log.clone()));
+    // Nothing plays yet, as far as anyone knows. A list of choices that can't be read turns nothing on.
+    display.leave_behind(&library).await;
+    display.turn(choices::front_panel(data).unwrap_or(false));
     let themes = appearance::Themes::open(data)?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     let endpoint = Endpoint::new(listener.local_addr()?)?;
@@ -217,6 +226,7 @@ pub async fn run(
         library: library.clone(),
         broker: broker.clone(),
         tags: tags.clone(),
+        display: display.clone(),
         themes,
         home: home.clone(),
         cartridges: cartridges.clone(),
@@ -258,6 +268,7 @@ pub async fn run(
             tokio::time::sleep(CLOSING).await;
         } => {}
         () = tags.watch(&library, &broker, &home) => {}
+        () = display.follow(&library) => {}
         () = timelines.work() => {}
         () = timelines.look_for_shared() => {}
         () = event_pictures.work(&library, &log) => {}

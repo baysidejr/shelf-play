@@ -501,7 +501,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/bootstrap` | None | Active profile, library generation, session epoch, event cursor, and the place that the game being played was started from. |
 | `GET /v1/capabilities` | None | The system, and the status of each thing the app can do with the reason when it does not work. |
 | `GET /v1/choices` | None | The players for films that are there, the chosen one, and whether the TV app opens at sign-in. |
-| `PUT /v1/choices` | Any of `player`, `opensAtSignIn`, `storeCountry`, `largeText`, `reducedMotion`, `sounds`, `storeFacts`, `scraper`, `timelinePictures` | Changes what it names. `NOT_THERE` when this computer does not have it. |
+| `PUT /v1/choices` | Any of `player`, `opensAtSignIn`, `storeCountry`, `largeText`, `reducedMotion`, `sounds`, `storeFacts`, `scraper`, `timelinePictures`, `frontPanel` | Changes what it names. `NOT_THERE` when this computer does not have it. |
 | `GET /v1/keys` | None | For each online service whether there is a key, and whether the service took it. Never the key. |
 | `PUT /v1/keys/{name}` | The key, or an empty text to take it away | Keeps it in `keys.json` beside the owner's other keys, asks the service about it and says what it answered. |
 | `POST /v1/keys/{name}/check` | None | Asks the service again. |
@@ -525,6 +525,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/assets/{id}` | Variant `thumb`, `card`, `hero` or `original` | Authenticated local bytes with content type, size and cache validator. Bounded byte ranges for media. |
 | `POST /v1/launches` | LaunchRequest and idempotency key | 202 with receipt for accepted handoff. 409 contains typed choices when selection is needed, or what is being played. Naming that launch in `insteadOf` leaves it behind. |
 | `GET /v1/launches/{id}` | Receipt ID | Current state, reason, session certainty and restore target. |
+| `POST /v1/in-use` | None | The TV app has been in front for three seconds, so the front-panel display stops showing what was handed off. |
 | `GET /v1/store` | `stores`, `shelf`, optional `query`, `page` and `country` | Games with an offer for each store, the lower price, and which stores did not answer. |
 | `GET /v1/store/settings` | None | The countries, the chosen one, and which stores have a profile here. |
 | `POST /v1/store/visits` | Store, and an offer's ID or null for the cart | 202 once the store's window is open. `BUSY` while there is one. Only offers that the service itself found can be opened. |
@@ -727,6 +728,12 @@ Each ID names a product obligation. MUST is required for the identified capabili
 
 - FR-34: Year, description, genres, makers and ratings of a game MUST come from the public pages of its own store, without a key or AI, and stay readable offline.
 - FR-35: Another source MUST be off until the owner chooses it, only fill what the stores leave open, and be skipped when a title fits more than one game.
+
+### Front-panel display
+
+- FR-36: A display on the front of the computer MUST be optional and off until the owner turns it on. Until then no port is looked for or opened.
+- FR-37: It MUST show the title that plays and otherwise the time, and nothing that the app doesn't know for certain, such as a pause or the time that is left.
+- FR-38: No state of the display MAY delay or change a launch.
 
 ## Non-Functional Requirements
 
@@ -948,6 +955,12 @@ Given a game from both stores and stand-ins for GOG, Steam, IGDB and TheGamesDB
 When the stores have answered, then the owner chooses an extra source and enters its key  
 Then the game's page shows one year, both ratings and a description, the extra source only fills gaps, and its key is in no answer or log.
 
+### AC-33: A display in the case (FR-36, FR-37, FR-38)
+
+Given a stand-in for the display that answers, is missing, is busy, or never finishes a message  
+When the owner turns the display on, starts a film and comes back from it  
+Then the display shows the title and then the time, no launch waits for it, and it shows the newest title once it answers again.
+
 ## Edge Cases
 
 - EC-1: The NFC API redacts the stable identifier or also launches media → Disallow event mode. Qualify a mapping-only path or show setup required.
@@ -970,6 +983,7 @@ Then the game's page shows one year, both ratings and a description, the extra s
 - EC-18: A saved theme is missing, incompatible or has no focusable initial state → Try the last known-good package then the built-in recovery surface.
 - EC-19: A store changes its pages, so its cart button is not found → Leave the game's page open and say which button to choose.
 - EC-20: One store is slow or does not answer → Show the other one's games at once and say which store is missing.
+- EC-21: A device has the USB ID of a display but doesn't answer like one → Close its port, leave it alone for a minute and send it no title.
 
 ## Delivery plan
 
@@ -1072,6 +1086,7 @@ MC-00 through MC-02 complete M0. MC-03 through MC-09 complete M1. MC-10 through 
 | MC-54 | MC-53 | Box art is always whole. A cover shrinks to fit its box in every theme and in the store, its own soft colors fill the rest, and titles stand beside or below it. Only wide scenes behind a page are cropped. When Claude does not take a request for a timeline, the TV says why. |
 | MC-55 | MC-54 | Information about games: year, description, genres, makers and ratings from the pages of GOG and Steam, kept for each copy, on the Details page of every theme. IGDB or TheGamesDB is an extra that the owner can choose in Settings, with a key of their own. |
 | MC-56 | MC-55 | A picture for each event of a timeline, found by each computer for itself in the stores and on the pages that the event names, kept in the library with a credit, and never shared with the timeline. |
+| MC-57 | MC-46 | An optional display on the front of the computer, on a small USB board, with the title that plays or the time. The service follows the launch states and talks to the board from a thread of its own. [Its page](../display.md) has the messages for boards that others build. |
 
 **M1 status, December 2026.** MC-00 to MC-09 are built. `godot/tests/run_studio.gd` makes Home, Details and the event screen with Studio's own pointer and fields. `crates/theme-mcp/tests/preview.rs` makes them from an empty project through MCP. Both match the Stadia example, and the MCP build also matches its focus trace and rendered frames. No missing tool or control turned up for these three screens. A person still has to build Home by hand, and NFR-2 has to be measured on the media PC.
 
