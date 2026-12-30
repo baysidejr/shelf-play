@@ -25,17 +25,26 @@ use tokio::sync::Mutex;
 
 const TIMES: u64 = 20;
 const LONGEST: Duration = Duration::from_secs(30);
+const SLOWEST: Duration = Duration::from_secs(5);
 /// What the stand-in for MakeMKV writes, in parts.
 const FILM: usize = 40 * 64 * 1024;
 
 /// Starts the writer, and stops it `step` microseconds later each time. `check` looks at what it left behind, and
-/// says how far it got.
+/// says how far it got. A computer that is too slow to finish anything in between gets more time after that.
 async fn interrupt(what: &str, step: u64, check: impl AsyncFn(&Path) -> usize) {
     let room = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let room = room.join(format!("interrupted-{what}-{}", std::process::id()));
     fs::create_dir_all(&room).unwrap();
     let mut done = 0;
-    for time in 0..TIMES {
+    let mut time = 0;
+    let mut wait = Duration::ZERO;
+    while time < TIMES || (done == 0 && wait < SLOWEST) {
+        wait = if time < TIMES {
+            Duration::from_micros(1_700 + time * step)
+        } else {
+            wait * 2
+        };
+        time += 1;
         let ready = room.join("ready");
         let _ = fs::remove_file(&ready);
         let mut writer = Command::new(std::env::current_exe().unwrap())
@@ -51,7 +60,7 @@ async fn interrupt(what: &str, step: u64, check: impl AsyncFn(&Path) -> usize) {
             assert!(start.elapsed() < LONGEST, "{what} does not begin");
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
-        tokio::time::sleep(Duration::from_micros(1_700 + time * step)).await;
+        tokio::time::sleep(wait).await;
         assert!(writer.try_wait().unwrap().is_none(), "{what} stopped early");
         writer.kill().unwrap();
         writer.wait().unwrap();
