@@ -98,6 +98,12 @@ impl Drop for Window {
 }
 
 impl Window {
+    fn press_at_once(&mut self, inputs: &str) {
+        let lines = inputs.replace(' ', "\n") + "\n";
+        let window = self.0.stdin.as_mut().unwrap();
+        window.write_all(lines.as_bytes()).unwrap();
+    }
+
     fn press(&mut self, inputs: &str) {
         for input in inputs.split(' ') {
             writeln!(self.0.stdin.as_mut().unwrap(), "{input}").unwrap();
@@ -174,7 +180,10 @@ fn somebody_buys_a_game_with_a_controller() {
     // The first field, with "q" and "a" from the keyboard on the screen.
     window.press("down ok");
     std::thread::sleep(Duration::from_millis(500));
-    window.press("ok down ok back");
+    window.press("ok down");
+    // Faster than the keyboard answers.
+    window.press_at_once("ok back");
+    std::thread::sleep(Duration::from_millis(500));
     // The list is ours too, and PayPal is its second row.
     window.press("down ok down ok");
     // The bank's field.
