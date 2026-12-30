@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [before, after]
+        kind: [after-1, after-2, after-3, after-4]
     runs-on: windows-2025
     timeout-minutes: 40
     defaults:
@@ -24,11 +24,11 @@ jobs:
       - run: cargo test --locked -p store-window --test window --no-run
       - run: |
           good=0
-          for turn in $(seq 20); do
+          for turn in $(seq 40); do
             if cargo test --locked -p store-window --test window -- --ignored buys >out.txt 2>&1; then
               good=$((good + 1))
             else
               grep -a "never heard\|panicked" out.txt || true
             fi
           done
-          echo "RESULT ${{ matrix.kind }}: $good of 20 passed"
+          echo "RESULT ${{ matrix.kind }}: $good of 40 passed"
