@@ -155,6 +155,8 @@ func open(data: String) -> void:
 	if not place.is_empty():
 		await library.read_again(str(place["workId"]))
 	await read_display()
+	# A key can come as soon as the theme is there.
+	_view.requested.connect(_on_requested)
 	await show_theme(place)
 	if _view.navigator == null:
 		return
@@ -165,7 +167,6 @@ func open(data: String) -> void:
 	library.updated.connect(_show_library)
 	client.changed.connect(_on_changed)
 	_view.moved.connect(_on_moved)
-	_view.requested.connect(_on_requested)
 	_on_moved()
 	if not library.is_complete:
 		library.reload()
