@@ -33,6 +33,8 @@ struct Kept {
     scraper: Scraper,
     #[serde(default)]
     no_timeline_pictures: bool,
+    #[serde(default)]
+    front_panel: bool,
 }
 
 fn kept(data: &Path) -> Result<Kept> {
@@ -73,6 +75,11 @@ pub fn timeline_pictures(data: &Path) -> Result<bool> {
     Ok(!kept(data)?.no_timeline_pictures)
 }
 
+/// Whether the display on the front of this computer is used.
+pub fn front_panel(data: &Path) -> Result<bool> {
+    Ok(kept(data)?.front_panel)
+}
+
 pub fn view(data: &Path) -> Result<ChoicesView> {
     let mut players = vec![FilmPlayer::System];
     players.extend(power_dvd().map(|_| FilmPlayer::PowerDvd));
@@ -99,6 +106,7 @@ pub fn view(data: &Path) -> Result<ChoicesView> {
         store_facts: !kept.no_store_facts,
         scraper: kept.scraper,
         timeline_pictures: !kept.no_timeline_pictures,
+        front_panel: kept.front_panel,
     })
 }
 
@@ -127,7 +135,8 @@ pub fn choose(data: &Path, wanted: &Choose) -> Result<()> {
         || wanted.sounds.is_some()
         || wanted.store_facts.is_some()
         || wanted.scraper.is_some()
-        || wanted.timeline_pictures.is_some();
+        || wanted.timeline_pictures.is_some()
+        || wanted.front_panel.is_some();
     if is_kept_here {
         let mut kept = kept(data)?;
         kept.large_text = wanted.large_text.unwrap_or(kept.large_text);
@@ -138,6 +147,7 @@ pub fn choose(data: &Path, wanted: &Choose) -> Result<()> {
         kept.no_timeline_pictures = wanted
             .timeline_pictures
             .map_or(kept.no_timeline_pictures, |on| !on);
+        kept.front_panel = wanted.front_panel.unwrap_or(kept.front_panel);
         keep(data, &kept)?;
     }
     if let Some(opens) = wanted.opens_at_sign_in {
@@ -359,6 +369,17 @@ mod tests {
         super::choose(&data, &more).unwrap();
         assert_eq!(facts(&data).unwrap(), (false, Scraper::Igdb));
         assert_eq!(view(&data).unwrap().sounds, Sounds::Off);
+        assert!(
+            !front_panel(&data).unwrap(),
+            "it is off until somebody turns it on"
+        );
+        let shows = Choose {
+            front_panel: Some(true),
+            ..Choose::default()
+        };
+        super::choose(&data, &shows).unwrap();
+        assert!(front_panel(&data).unwrap());
+        assert_eq!(facts(&data).unwrap(), (false, Scraper::Igdb));
         assert_eq!(fs::read(data.join("player.json")).unwrap(), b"{}");
         fs::remove_dir_all(data).unwrap();
     }

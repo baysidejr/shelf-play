@@ -339,6 +339,18 @@
       "given": "a game from both stores and stand-ins for GOG, Steam, IGDB and TheGamesDB",
       "when": "the stores have answered, then the owner chooses an extra source and enters its key",
       "then": "the game's page shows one year, both ratings and a description, the extra source only fills gaps, and its key is in no answer or log."
+    },
+    {
+      "id": "AC-33",
+      "name": "A display in the case",
+      "references": [
+        "FR-36",
+        "FR-37",
+        "FR-38"
+      ],
+      "given": "a stand-in for the display that answers, is missing, is busy, or never finishes a message",
+      "when": "the owner turns the display on, starts a film and comes back from it",
+      "then": "the display shows the title and then the time, no launch waits for it, and it shows the newest title once it answers again."
     }
   ],
   "edgeCases": [
@@ -441,6 +453,11 @@
       "id": "EC-20",
       "condition": "One store is slow or does not answer",
       "expected": "Show the other one's games at once and say which store is missing."
+    },
+    {
+      "id": "EC-21",
+      "condition": "A device has the USB ID of a display but doesn't answer like one",
+      "expected": "Close its port, leave it alone for a minute and send it no title."
     }
   ]
 }

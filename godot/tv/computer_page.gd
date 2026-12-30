@@ -10,6 +10,9 @@ func rows() -> Array[SettingsRow]:
 		var opens: bool = now["opensAtSignIn"]
 		result.append(SettingsRow.switch("Open when this computer starts", opens, _open_at_start.bind(not opens),
 			"Media Center comes up by itself, for a living-room PC"))
+	var shows: bool = now.get("frontPanel", false)
+	result.append(SettingsRow.switch("Front-panel display", shows, _use_front_panel.bind(not shows),
+		"Shows what plays, or the time, on a small LED display in the case"))
 	result.append(SettingsRow.new("What works on this computer", _explain,
 		"And what to do about the rest"))
 	result.append(SettingsRow.new("Try the remote and the reader", _try_devices,
@@ -22,6 +25,11 @@ func rows() -> Array[SettingsRow]:
 func _open_at_start(wanted: bool) -> void:
 	await _choose({"opensAtSignIn": wanted}, "Media Center opens when this computer starts."
 		if wanted else "Media Center waits until you open it.")
+
+
+func _use_front_panel(wanted: bool) -> void:
+	await _choose({"frontPanel": wanted}, "The display in the case is on now."
+		if wanted else "The display in the case is off now.")
 
 
 func _explain() -> void:

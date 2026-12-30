@@ -26,6 +26,7 @@
 //! | `POST /v1/launches` | Start a title. Needs an `Idempotency-Key` header |
 //! | `POST /v1/preferences` | Start this copy from now on, without asking |
 //! | `GET /v1/launches/{id}` | What became of a launch |
+//! | `POST /v1/in-use` | The TV app has been in front for a while, so nothing that was handed off is |
 //! | `GET /v1/store` | Games in GOG and Steam with their prices. Takes `stores`, `shelf`, `query`, `page` and `country` |
 //! | `GET /v1/store/settings` | The country for the prices, and the stores that may be signed in |
 //! | `POST /v1/store/visits` | Open a store's own pages, with a game for the cart |
@@ -94,6 +95,7 @@ use crate::cartridges::{CartridgeError, Cartridges};
 use crate::choices;
 use crate::covers::Covers;
 use crate::discs::{DiscError, Discs};
+use crate::display::Display;
 use crate::event_pictures::EventPictures;
 use crate::home::{Home, HomeError};
 use crate::keys::Keys;
@@ -131,6 +133,7 @@ pub struct Service<L> {
     pub library: Arc<Mutex<Library>>,
     pub broker: Arc<Broker<L>>,
     pub tags: Arc<Tags>,
+    pub display: Arc<Display>,
     pub themes: Themes,
     pub home: Arc<Home>,
     pub cartridges: Arc<Cartridges>,
@@ -189,6 +192,7 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/history/{id}/progress", post(progress))
         .route("/v1/assets/{id}", get(picture))
         .route("/v1/launches", post(launch))
+        .route("/v1/in-use", post(in_use))
         .route("/v1/preferences", post(prefer))
         .route("/v1/launches/{id}", get(launched))
         .route("/v1/store", get(store_page))
@@ -477,16 +481,22 @@ async fn choose<L: Launcher + 'static>(
 ) -> Result<StatusCode, Refused> {
     let Json(wanted) = body?;
     let asks_others = wanted.store_facts.is_some() || wanted.scraper.is_some();
+    let front_panel = wanted.front_panel;
     let wants_pictures = wanted.timeline_pictures == Some(true);
-    let (look_now, event_pictures) = (service.look_now.clone(), service.event_pictures.clone());
-    let done = tokio::task::spawn_blocking(move || choices::choose(&service.data, &wanted)).await;
+    let data = service.data.clone();
+    let done = tokio::task::spawn_blocking(move || choices::choose(&data, &wanted)).await;
     match done.map_err(std::io::Error::other).flatten() {
         Ok(()) => {
             if asks_others {
-                look_now.notify_one();
+                service.look_now.notify_one();
             }
             if wants_pictures {
-                event_pictures.look_soon();
+                service.event_pictures.look_soon();
+            }
+            if let Some(on) = front_panel {
+                // Whoever is in Settings has come back from what was handed off.
+                service.display.leave_behind(&service.library).await;
+                service.display.turn(on);
             }
             Ok(StatusCode::NO_CONTENT)
         }
@@ -659,6 +669,7 @@ async fn capabilities<L: Launcher + 'static>(
         reader: service.tags.is_connected(),
         covers: service.covers.status(),
         store_window: service.stores.visits.is_set_up(),
+        display: service.display.answers(),
     };
     let report = tokio::task::spawn_blocking(move || report(&service.data, now)).await;
     Ok(Json(report.map_err(|error| {
@@ -1023,6 +1034,12 @@ async fn prefer<L: Launcher + 'static>(
     let mut library = service.library.lock().await;
     library.prefer(&profile, &source_id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The display on the front of this computer goes back to the clock.
+async fn in_use<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> StatusCode {
+    service.display.in_use();
+    StatusCode::NO_CONTENT
 }
 
 async fn launched<L: Launcher + 'static>(

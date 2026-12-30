@@ -184,6 +184,21 @@ impl Library {
         receipt(&mut self.db, id).await
     }
 
+    /// The newest launch of anybody with its title, because there is one screen.
+    pub async fn last_launch(&mut self) -> Result<Option<(Id, LaunchState, String)>> {
+        let row = sqlx::query(
+            "SELECT l.id, l.state, w.title FROM launch_intents l JOIN works w ON w.id = l.work_id
+             ORDER BY l.rowid DESC LIMIT 1",
+        )
+        .fetch_optional(&mut self.db)
+        .await?;
+        row.map(|row| {
+            let state = stored(row.try_get(1)?)?;
+            Ok((stored_id(row.try_get(0)?)?, state, row.try_get(2)?))
+        })
+        .transpose()
+    }
+
     /// Records what is known about a launch now.
     pub async fn advance(
         &mut self,

@@ -14,6 +14,8 @@ const FIRST_THEME: String = "stadia"
 const NOTICE_SECONDS: float = 1.5
 ## Somebody who stays this long at an event of a timeline has read it.
 const READING_SECONDS: float = 2.0
+## Windows that only flash by are gone before this.
+const IN_USE_SECONDS: float = 3.0
 const DESTINATIONS: Dictionary[String, String] = {
 	"open_artifact": "Opening pictures",
 	"shuffle": "Shuffle", "show_sources": "Opening sources",
@@ -57,6 +59,8 @@ var _away: bool = false
 var _last_read: String = ""
 var _window_mode: Window.Mode = Window.MODE_WINDOWED
 var _calm: Timer = Timer.new()
+## Runs while this app is in front again.
+var _back: Timer = Timer.new()
 ## Frames that took longer than two should, while somebody used the remote.
 var late_frames: int = 0
 var _numbers: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -72,6 +76,10 @@ func _init(view: MediaThemeView) -> void:
 	_calm.wait_time = CALM_AFTER_SECONDS
 	_calm.timeout.connect(_wait_up_to.bind(CALM))
 	add_child(_calm)
+	_back.one_shot = true
+	_back.wait_time = IN_USE_SECONDS
+	_back.timeout.connect(_say_in_use)
+	add_child(_back)
 
 
 func _notification(what: int) -> void:
@@ -79,8 +87,11 @@ func _notification(what: int) -> void:
 		NOTIFICATION_APPLICATION_FOCUS_IN:
 			_away = false
 			wake()
+			if _back.is_inside_tree():
+				_back.start()
 		NOTIFICATION_APPLICATION_FOCUS_OUT:
 			_away = true
+			_back.stop()
 			_calm.stop()
 			_wait_up_to(RESTING)
 
@@ -134,6 +145,13 @@ func wake() -> void:
 		_calm.start()
 
 
+## A store client rarely says that its game is over. Somebody who stays here has left it.
+func _say_in_use() -> void:
+	# Before the first theme there may be no service yet.
+	if not _heard.is_empty():
+		await client.write("/in-use", {})
+
+
 func _wait_up_to(microseconds: int) -> void:
 	OS.low_processor_usage_mode_sleep_usec = microseconds
 
@@ -171,6 +189,8 @@ func open(data: String) -> void:
 	if not library.is_complete:
 		library.reload()
 	await tags.follow(true)
+	if not _away:
+		_back.start()
 
 
 ## Remote keys go to what is in front.
