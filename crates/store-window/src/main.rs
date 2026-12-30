@@ -325,7 +325,8 @@ impl Store {
             Mode::Page => self.press_page(input, flow),
             Mode::Keyboard => {
                 let key = match input {
-                    "back" => return self.type_here(false),
+                    // Through the keyboard, so that a letter pressed just before still counts.
+                    "back" => "close",
                     "x" => "backspace",
                     "y" => " ",
                     "lb" => "shift",
