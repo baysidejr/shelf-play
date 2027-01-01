@@ -18,6 +18,7 @@
 //! | `GET`, `POST /v1/computer` | The version of our own system, and sleep, restart or update it |
 //! | `GET`, `POST /v1/gog` | The games of the owner's GOG account. Install, update or remove one |
 //! | `POST`, `DELETE /v1/gog/sign-in` | Open GOG's own sign-in, or forget it |
+//! | `POST /v1/steam` | Open Steam for a person with a controller |
 //! | `GET /v1/library` | A page of titles. Takes `kind`, `provider`, `available`, `hidden`, `query`, `cursor` and `limit` |
 //! | `GET /v1/recent` | What the profile played last |
 //! | `GET /v1/works/{id}` | A title with its editions and copies |
@@ -211,6 +212,7 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
             "/v1/gog/sign-in",
             post(sign_in_to_gog).delete(sign_out_of_gog),
         )
+        .route("/v1/steam", post(open_steam))
         .route("/v1/devices", get(devices))
         .route("/v1/devices/look", post(look))
         .route("/v1/devices/{id}/film", post(add_film))
@@ -1260,6 +1262,18 @@ async fn sign_out_of_gog<L: Launcher + 'static>(
 ) -> Result<StatusCode, Refused> {
     service.gog.sign_out()?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn open_steam(_: Caller) -> Result<StatusCode, Refused> {
+    let done = tokio::task::spawn_blocking(desktop::open_steam).await;
+    match done.map_err(std::io::Error::other).flatten() {
+        Ok(()) => Ok(StatusCode::ACCEPTED),
+        Err(_) => Err(Refused::new(
+            StatusCode::CONFLICT,
+            "NO_STEAM",
+            "Steam could not be opened.",
+        )),
+    }
 }
 
 async fn devices<L: Launcher + 'static>(

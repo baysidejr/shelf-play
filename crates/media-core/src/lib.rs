@@ -78,6 +78,8 @@ pub type Failure = Box<dyn std::error::Error + Send + Sync>;
 /// A new drive or game shows up within this time.
 const LOOK_AGAIN: Duration = Duration::from_secs(10 * 60);
 
+const STEAM_AGAIN: Duration = Duration::from_secs(30);
+
 const CLOSING: Duration = Duration::from_millis(500);
 /// A busy TV app asks for news a little later. One that finds no service would start another.
 const TELLING: Duration = Duration::from_secs(5);
@@ -223,6 +225,7 @@ pub async fn run(
     )?);
     let gog = GogGames::open(data, options.gog, look_now.clone(), log.clone())?;
     let gog = Arc::new(gog);
+    let is_ours = options.computer.is_ours();
     let quit = Arc::new(Notify::new());
     let told = Arc::new(Notify::new());
     let router = server::router(Service {
@@ -277,8 +280,21 @@ pub async fn run(
         () = timelines.look_for_shared() => {}
         () = event_pictures.work(&library, &log) => {}
         () = show => {}
+        () = wait_for_steam(data, &look_now, &log), if is_ours => {}
     }
     Ok(Some(()))
+}
+
+/// On a system that is all ours, nobody else would tell this service that Steam has games now.
+async fn wait_for_steam(data: &Path, look_now: &Notify, log: &Log) {
+    loop {
+        match roots::add_steam(data) {
+            Ok(true) => break look_now.notify_one(),
+            Ok(false) => tokio::time::sleep(STEAM_AGAIN).await,
+            Err(error) => break log.problem("the folder of Steam", &error),
+        }
+    }
+    std::future::pending().await
 }
 
 /// Looks for games now and then. The cached library answers meanwhile.

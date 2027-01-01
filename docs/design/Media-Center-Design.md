@@ -511,6 +511,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `POST /v1/folders/look` | None | Looks for new games and films now. |
 | `GET /v1/gog` | None | Whether somebody is signed in, and the account's games: installed or not, and what gets done with each. |
 | `POST /v1/gog` | A game and `install`, `update`, `remove` or `null` | Does that in the background, one game after the other. `null` takes it back. |
+| `POST /v1/steam` | None | Steam opens its Big Picture. |
 | `POST /v1/gog/sign-in` | None | GOG's own sign-in opens in the window for the stores. `DELETE` forgets it. |
 | `GET /v1/computer` | None | The version of the Media Center system, and the ones before and after it. Not there on any other system. |
 | `POST /v1/computer` | `sleep`, `restart`, `turnOff`, `update` or `goBack` | The computer does that. |

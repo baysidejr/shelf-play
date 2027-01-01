@@ -213,7 +213,7 @@ sleep 3
 
 say "Steam gets to its first window"
 # Only to look at, because it needs Valve's servers.
-on_tv 'bazzite-steam' >"$pictures/steam.log" 2>&1 &
+api steam '{}'
 sleep 100
 picture steam || true
 say "Everything works"

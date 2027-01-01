@@ -106,7 +106,26 @@ pub fn needs_administrator(error: &io::Error) -> bool {
 
 /// Asks the Steam client to start a game. The client starts too if it has to.
 pub fn start_with_steam(app: u32) -> io::Result<()> {
-    open(steam_address(app).as_ref())
+    tell_steam(&steam_address(app))
+}
+
+/// Opens Steam for a person with a controller, who installs games there.
+pub fn open_steam() -> io::Result<()> {
+    tell_steam("steam://open/bigpicture")
+}
+
+fn tell_steam(address: &str) -> io::Result<()> {
+    // Without a desktop, nothing may know which program takes such an address. Bazzite starts Steam with more
+    // than its own program does.
+    let folders = std::env::var_os("PATH").filter(|_| cfg!(target_os = "linux"));
+    let found = ["bazzite-steam", "steam"].into_iter().find_map(|name| {
+        let mut folders = std::env::split_paths(folders.as_ref()?);
+        folders.find_map(|folder| Some(folder.join(name)).filter(|program| program.is_file()))
+    });
+    match found {
+        Some(steam) => spawn(Command::new(steam).arg(address)),
+        None => open(address.as_ref()),
+    }
 }
 
 /// Opens a file in the program that the owner uses for its kind.
@@ -127,8 +146,12 @@ fn open(target: &OsStr) -> io::Result<()> {
     } else {
         Command::new("xdg-open")
     };
-    let mut child = quiet(command.arg(target)).spawn()?;
-    // It is done in a moment. Without this, Linux would keep a trace of it.
+    spawn(command.arg(target))
+}
+
+fn spawn(command: &mut Command) -> io::Result<()> {
+    let mut child = quiet(command).spawn()?;
+    // Without this, Linux would keep a trace of it once it is done.
     std::thread::spawn(move || child.wait());
     Ok(())
 }

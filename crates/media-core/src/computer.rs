@@ -40,6 +40,10 @@ struct State {
 const UPDATE: &str = "media-center-update.service";
 
 impl Computer {
+    pub fn is_ours(&self) -> bool {
+        self.state.is_file()
+    }
+
     /// `None` on a system that isn't ours.
     pub fn view(&self) -> Result<Option<ComputerView>> {
         let text = match std::fs::read(&self.state) {
