@@ -55,6 +55,31 @@ pub async fn copy_before_upgrade(root: &Path) -> Result<Option<PathBuf>> {
     copy.map(Some)
 }
 
+/// The newest copy that this version of the app can open, from before a newer one changed the library.
+pub fn copy_for_this_version(root: &Path) -> Result<Option<PathBuf>> {
+    let folder = match fs::read_dir(root.join("backups")) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        folder => folder?,
+    };
+    let mut newest = None;
+    for entry in folder {
+        let path = entry?.path();
+        let named = path.file_name().and_then(|name| name.to_str());
+        let parts = named
+            .and_then(|name| name.strip_prefix("library-v")?.strip_suffix(".db"))
+            .and_then(|name| name.split_once('-'))
+            .and_then(|(version, time)| Some((version.parse().ok()?, time.parse().ok()?)));
+        let Some((version, time)) = parts else {
+            continue;
+        };
+        let (version, time): (usize, i64) = (version, time);
+        if version <= VERSION && newest.as_ref().is_none_or(|(best, _)| time > *best) {
+            newest = Some((time, path));
+        }
+    }
+    Ok(newest.map(|(_, path)| path))
+}
+
 pub(crate) async fn open(root: &Path) -> Result<SqliteConnection> {
     fs::create_dir_all(root.join("assets"))?;
     open_with(root, STEPS).await

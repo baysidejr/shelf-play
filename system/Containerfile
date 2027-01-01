@@ -1,0 +1,23 @@
+# The Media Center system: Bazzite for a TV, which opens Media Center instead of Steam.
+# `tools/package.sh` makes the folder that `programs` names. README.md here says more.
+
+# The edition for AMD and Intel graphics. `bazzite-deck-nvidia` is the one for NVIDIA.
+ARG BASE=ghcr.io/ublue-os/bazzite-deck:stable
+
+FROM scratch AS from
+COPY system /system
+COPY tools/installers/icons /icons
+COPY programs /programs
+
+FROM ${BASE}
+ARG VERSION=dev
+RUN --mount=type=bind,from=from,source=/,target=/from \
+    --mount=type=cache,dst=/var/cache \
+    --mount=type=cache,dst=/var/log \
+    --mount=type=tmpfs,dst=/tmp \
+    VERSION="$VERSION" bash /from/system/build.sh
+RUN bootc container lint
+LABEL org.opencontainers.image.title="Media Center system" \
+      org.opencontainers.image.description="Starts a living-room PC in Media Center" \
+      org.opencontainers.image.source="https://github.com/baysidejr/shelf-play" \
+      org.opencontainers.image.version="$VERSION"

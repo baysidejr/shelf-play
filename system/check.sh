@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# Starts the system image in a virtual machine and looks at it: does it open Media Center, does a game get in
+# front and Media Center come back, and do an update and going back work?
+# Needs root, KVM and 60 GB, so it only runs on a CI runner. Usage: system/check.sh <image> <folder for pictures>
+set -euo pipefail
+[[ -n "${CI:-}" ]] || { echo "This needs a machine of its own" >&2; exit 1; }
+image="$1"
+pictures="$(realpath -m "$2")"
+room="$(mktemp -d /var/tmp/system-check.XXXXXX)"
+mkdir -p "$pictures"
+# The same registry, as this computer and as the virtual one see it.
+here=localhost:5000/media-center
+there=10.0.2.2:5000/media-center
+serial="$pictures/serial.log"
+
+say() { echo "== $(date +%T) $*"; }
+inside() {
+  ssh -i "$room/key" -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+    -o ConnectTimeout=5 root@127.0.0.1 "$@"
+}
+fail() {
+  echo "FAILED: $1" >&2
+  picture failed || true
+  inside 'systemctl --failed --no-pager; journalctl -b --no-pager -t media-center-session | tail -60;
+    journalctl -b --no-pager -p warning | tail -80; bootc status' || tail -60 "$serial"
+  exit 1
+}
+clean_up() {
+  [[ ! -f "$room/qemu.pid" ]] || kill "$(cat "$room/qemu.pid")" || true
+  podman rm --force registry >/dev/null || true
+}
+trap clean_up EXIT
+# The screen of the virtual machine.
+picture() {
+  echo "screendump $room/$1.ppm" | socat - "UNIX-CONNECT:$room/monitor" >/dev/null
+  sleep 1
+  convert "$room/$1.ppm" -quality 80 "$pictures/$1.jpg"
+}
+# How much two pictures differ, from 0 to 100.
+difference() {
+  local result
+  result="$(compare -metric RMSE "$pictures/$1.jpg" "$pictures/$2.jpg" null: 2>&1 || true)"
+  sed -E 's/.*\((.*)\).*/\1/' <<<"$result" | awk '{ printf "%d", $1 * 100 }'
+}
+wait_for() {
+  local what="$1" seconds="$2"
+  shift 2
+  local end=$((SECONDS + seconds))
+  until "$@" >/dev/null 2>&1; do
+    ((SECONDS < end)) || fail "$what did not happen within $seconds seconds"
+    sleep 2
+  done
+  say "$what"
+}
+boot_id() { inside cat /proc/sys/kernel/random/boot_id; }
+is_another_boot() { local now; now="$(boot_id)" && [[ "$now" != "$last_boot" ]]; }
+restart() {
+  last_boot="$(boot_id)"
+  inside systemctl reboot || true
+  wait_for "The restart" 300 is_another_boot
+}
+shows_media_center() {
+  wait_for "Media Center opened" 180 inside \
+    'test -s "/home/player/.local/share/Media Center/library/core.endpoint.json" && pgrep -x media-center'
+  sleep 15
+}
+version() { inside cat /usr/lib/media-center/system-version; }
+# Runs something on the TV, as Media Center does when it starts a game.
+on_tv() {
+  inside "pid=\$(pgrep -x media-center | head -1)
+    export \$(tr '\\0' '\\n' </proc/\$pid/environ | grep -E '^(DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|XDG_SESSION_TYPE|XDG_CURRENT_DESKTOP)=')
+    exec runuser -u player -- $1"
+}
+
+say "A place that the update comes from"
+podman run --detach --name registry --publish 5000:5000 docker.io/library/registry:2 >/dev/null
+podman tag "$image" "$here:latest"
+podman push --quiet --tls-verify=false --compression-format zstd --compression-level 1 "$here:latest"
+
+say "Install on an empty disk"
+ssh-keygen -q -t ed25519 -N '' -f "$room/key"
+truncate --size 40G "$room/disk.raw"
+podman run --rm --privileged --pid=host --security-opt label=type:unconfined_t \
+  --volume /dev:/dev --volume /var/lib/containers:/var/lib/containers --volume "$room:/room" "$image" \
+  bootc install to-disk --via-loopback --generic-image --wipe --filesystem btrfs \
+  --root-ssh-authorized-keys /room/key.pub --target-imgref "$there:latest" \
+  --karg systemd.wants=sshd.service --karg console=ttyS0 --karg console=tty0 --karg plymouth.ignore-serial-consoles /room/disk.raw
+podman image rm "$image" >/dev/null || true
+df -h /var/tmp
+
+say "Start"
+cp /usr/share/OVMF/OVMF_VARS_4M.fd "$room/vars.fd"
+qemu-system-x86_64 -enable-kvm -cpu host -smp "$(nproc)" -m 8G -machine q35 \
+  -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+  -drive "if=pflash,format=raw,file=$room/vars.fd" \
+  -drive "if=virtio,format=raw,cache=unsafe,discard=unmap,file=$room/disk.raw" \
+  -device virtio-vga,xres=1920,yres=1080 -device qemu-xhci -device usb-kbd \
+  -device intel-hda -device hda-duplex,audiodev=none -audiodev none,id=none \
+  -nic user,model=virtio,hostfwd=tcp:127.0.0.1:2222-:22 \
+  -display none -serial "file:$serial" -monitor "unix:$room/monitor,server,nowait" \
+  -daemonize -pidfile "$room/qemu.pid"
+for second in 15 15 15; do
+  sleep "$second"
+  picture "starting-$SECONDS"
+done
+wait_for "The system answers" 300 inside true
+shows_media_center
+picture media-center
+first="$(version)"
+inside 'systemctl --failed --no-pager; systemd-analyze; journalctl -b --no-pager -t media-center-session | head -40'
+[[ "$(inside 'passwd --status player')" == "player L"* ]] || fail "The account should have no password"
+
+say "A game gets in front, and Media Center comes back after it"
+on_tv 'vkcube --c 1500 --width 1920 --height 1080' >"$pictures/game.log" 2>&1 &
+game=$!
+sleep 12
+picture game
+kill -0 "$game" || { cat "$pictures/game.log"; fail "The game didn't stay open"; }
+inside pkill vkcube
+wait "$game" || true
+sleep 4
+picture after-game
+echo "Game: $(difference media-center game), after it: $(difference media-center after-game)"
+(($(difference media-center game) >= 10)) || fail "The game was not in front"
+(($(difference media-center after-game) <= 9)) || fail "Media Center did not come back"
+
+say "The TV app comes back when it closes"
+old="$(inside pgrep -x media-center)"
+inside pkill -x media-center
+opened_again() { [[ "$(inside pgrep -x media-center)" != "$old" ]] && inside pgrep -x media-center; }
+wait_for "Another one" 30 opened_again
+
+say "An update"
+printf 'FROM %s\nRUN echo newer >/usr/lib/media-center/system-version\n' "$here:latest" >"$room/Containerfile"
+podman build --quiet --tls-verify=false --tag "$here:newer" "$room"
+podman push --quiet --tls-verify=false "$here:newer" "$here:latest"
+inside "printf '[[registry]]\nlocation = \"10.0.2.2:5000\"\ninsecure = true\n' >/etc/containers/registries.conf.d/check.conf"
+inside systemctl start media-center-update.service || fail "The update failed"
+[[ "$(version)" == "$first" ]] || fail "The system changed while it ran"
+restart
+[[ "$(version)" == newer ]] || fail "The update is not there after a restart"
+shows_media_center
+picture after-update
+
+say "Going back"
+inside bootc rollback
+restart
+[[ "$(version)" == "$first" ]] || fail "It did not go back"
+shows_media_center
+picture after-going-back
+
+say "Steam gets to its first window"
+# Only to look at, because it needs Valve's servers.
+on_tv 'bazzite-steam' >"$pictures/steam.log" 2>&1 &
+sleep 100
+picture steam || true
+say "Everything works"

@@ -1,0 +1,45 @@
+#!/usr/bin/bash
+# Everything that is on the TV. Whatever opens last is in front, and Media Center is behind all of it.
+# That holds for every store alike: nothing here knows about Steam.
+set -u
+exec > >(systemd-cat --identifier=media-center-session) 2>&1
+
+app=/usr/libexec/media-center/app
+export MEDIA_CENTER_READY="$XDG_RUNTIME_DIR/media-center-ready"
+export XDG_CURRENT_DESKTOP=media-center
+
+# Runs the app in a compositor. Fails if that didn't get as far as starting it.
+show_with() {
+  rm -f "$MEDIA_CENTER_READY"
+  "$@" -- "$app" &
+  local compositor=$!
+  for _ in {1..200}; do
+    if [[ -e "$MEDIA_CENTER_READY" ]]; then
+      wait "$compositor"
+      return 0
+    fi
+    kill -0 "$compositor" 2>/dev/null || return 1
+    sleep 0.1
+  done
+  kill -KILL "$compositor"
+  wait "$compositor"
+  return 1
+}
+
+with_gamescope() {
+  # Made for games. Needs a graphics card that it knows, so not every virtual machine will do.
+  ENABLE_GAMESCOPE_WSI=1 vk_xwayland_wait_ready=false SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS=0 \
+    show_with gamescope --backend drm --adaptive-sync --prefer-output '*,eDP-1' --hide-cursor-delay 3000
+}
+
+with_cage() {
+  WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_LIBINPUT_NO_DEVICES=1 show_with cage -s
+}
+
+with_gamescope && exit
+echo "Gamescope doesn't work here, so games will run without it"
+with_cage && exit
+echo "There is no picture at all"
+# SDDM starts this again at once.
+sleep 5
+exit 1

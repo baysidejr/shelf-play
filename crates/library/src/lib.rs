@@ -43,7 +43,7 @@ pub use matches::{Moved, Preference};
 pub use pictures::Shown;
 pub use scan::{Outcome, Scan};
 pub use stories::StoreGame;
-pub use upgrade::{VERSION, copy_before_upgrade, version_of};
+pub use upgrade::{VERSION, copy_before_upgrade, copy_for_this_version, version_of};
 
 #[derive(Debug, thiserror::Error)]
 pub enum LibraryError {

@@ -1,0 +1,19 @@
+#!/usr/bin/bash
+# Signs the owner of this computer in without asking. Makes an account for them the first time.
+set -euo pipefail
+
+if ! name="$(id -nu 1000 2>/dev/null)"; then
+  name=player
+  # It has no password, so nobody can use it from elsewhere.
+  useradd --uid 1000 --create-home --comment "Media Center" --groups wheel "$name"
+fi
+mkdir -p /etc/sddm.conf.d
+# The last file counts, and this name comes after those of the base system.
+cat >/etc/sddm.conf.d/zzz-media-center.conf <<END
+[Autologin]
+User=$name
+Session=media-center.desktop
+Relogin=true
+END
+# SDDM skips a file from the future, which one is when the clock was wrong.
+touch -d @0 /etc/sddm.conf.d/zzz-media-center.conf

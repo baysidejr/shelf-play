@@ -28,3 +28,5 @@ rustc-ice-*.txt
 /.tools/
 /.library/
 /dist/
+# Programs for system/Containerfile
+/programs/

@@ -1,0 +1,19 @@
+#!/usr/bin/bash
+# Keeps Media Center open, because there is nothing behind it.
+set -u
+programs=/usr/lib/media-center
+
+touch "$MEDIA_CENTER_READY"
+# For what the system itself starts, such as the windows in which a program asks for a file.
+dbus-update-activation-environment --systemd DISPLAY WAYLAND_DISPLAY XDG_CURRENT_DESKTOP || true
+
+# Without the compositor there is nothing to show it on.
+while kill -0 "$PPID" 2>/dev/null; do
+  # After going back to an older system, the library may be too new for it.
+  "$programs/media-center-setup" --fit-library
+  began=$SECONDS
+  "$programs/media-center"
+  echo "Media Center closed with $?"
+  # Don't hurry if it can't open.
+  ((SECONDS - began > 10)) || sleep 3
+done

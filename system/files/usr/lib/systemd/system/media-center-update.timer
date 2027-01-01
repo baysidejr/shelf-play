@@ -1,0 +1,10 @@
+[Unit]
+Description=Look for a new Media Center system
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1d
+RandomizedDelaySec=20min
+
+[Install]
+WantedBy=timers.target

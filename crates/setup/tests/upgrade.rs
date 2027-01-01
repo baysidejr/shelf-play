@@ -162,6 +162,30 @@ async fn a_version_that_changed_the_library_gives_the_old_one_back() {
     assert!(kept.count() > 0, "the newer library is not lost");
 }
 
+/// The Media Center system holds one version, and the owner can go back to the system before.
+#[tokio::test]
+async fn an_older_system_gets_a_library_that_fits() {
+    let room = Room::new("fit");
+    let data = &room.setup.data;
+    assert!(!setup::fit_library(data).await.unwrap());
+    room.note("before").await;
+    assert!(!setup::fit_library(data).await.unwrap());
+    library::copy_before_upgrade(data).await.unwrap();
+    room.note("after").await;
+    let mut newer = Library::open(data).await.unwrap();
+    let version = format!("PRAGMA user_version = {}", library::VERSION + 1);
+    let changed = sqlx::raw_sql(sqlx::AssertSqlSafe(version)).execute(newer.database());
+    changed.await.unwrap();
+    drop(newer);
+    // That system made a copy of its own library later.
+    let copy = format!("backups/library-v{}-{}.db", library::VERSION + 1, i64::MAX);
+    fs::write(data.join(copy), "newer").unwrap();
+
+    assert!(setup::fit_library(data).await.unwrap());
+    assert_eq!(room.notes().await, ["before"]);
+    assert!(!setup::fit_library(data).await.unwrap());
+}
+
 #[tokio::test]
 async fn a_version_with_the_same_library_keeps_what_happened_since() {
     let room = Room::new("same");
