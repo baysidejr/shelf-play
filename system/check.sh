@@ -73,7 +73,8 @@ state_has() {
 }
 ask_computer() {
   local answer
-  answer="$(api computer "{\"task\": \"$1\"}")"
+  # It may be gone before it can answer.
+  answer="$(api computer "{\"task\": \"$1\"}")" || (($? == 255)) || fail "The computer could not be asked to $1"
   [[ -z "$answer" ]] || fail "The computer refused to $1: $answer"
 }
 restart_with() {
