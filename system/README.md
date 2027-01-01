@@ -16,6 +16,14 @@ opens something in front of Media Center, updates it and goes back. Only an imag
 `ghcr.io/baysidejr/media-center-system`. That happens after each release, and once a week for what is new in Bazzite.
 In a pull request, the `system` label runs the same without publishing.
 
+## Install it
+
+[`installer/`](installer) makes the image for a USB stick from Fedora's small installer. It asks for a language and a
+disk, and downloads the newest system. The same workflow installs a virtual machine with it, and puts it at
+[system-installer](https://github.com/baysidejr/shelf-play/releases/tag/system-installer), which also says how to use it.
+
+## Build it
+
 To build it on a Linux computer with Podman, put the folder that `tools/package.sh` makes at `programs`:
 
 ```sh
@@ -24,7 +32,6 @@ podman build --tag media-center-system --file system/Containerfile .
 
 ## Not there yet
 
-- A way to install it from a USB stick.
 - Pages for Wi-Fi, Bluetooth, sound, the screen, updates and turning the computer off.
 - Starting and installing GOG games.
 - A signature on the image. Until then, a computer trusts what GitHub serves under that name.
