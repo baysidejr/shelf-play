@@ -63,7 +63,7 @@ api() {
     "/home/player/.local/share/Media Center/library/core.endpoint.json"')
   token="$(inside "curl -fsS http://$address/v1/session --json '{\"secret\": \"$secret\", \"version\": 1}'" | jq -r .token)"
   # shellcheck disable=SC2016
-  inside "curl -sS -H 'Authorization: Bearer $token' http://$address/v1/$1 ${2:+--json '$2'}"
+  inside "curl -sS -H 'Authorization: Bearer $token' -H 'Idempotency-Key: check-$RANDOM' http://$address/v1/$1 ${2:+--json '$2'}"
 }
 state_has() {
   local now
