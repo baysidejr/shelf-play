@@ -460,8 +460,28 @@ func _close_settings() -> void:
 
 
 func offer_to_leave() -> void:
+	# There is nothing behind Media Center where it is the whole system.
+	var system: Dictionary = await client.read("/computer")
+	if system["status"] == 200:
+		await offer_power()
+		return
 	if await ask("Leave Media Center?", "", ["Stay", "Close Media Center"]) == 1:
 		await close()
+
+
+func offer_power() -> void:
+	var tasks: Array[String] = ["sleep", "restart", "turnOff"]
+	var choice: int = await ask("Turn off this computer?", "", ["Stay", "Sleep", "Restart", "Turn off"])
+	if choice > 0:
+		await run_on_computer(tasks[choice - 1])
+
+
+## Says so if it did not work.
+func run_on_computer(task: String) -> bool:
+	var reply: Dictionary = await client.write("/computer", {"task": task})
+	if reply["status"] != 204:
+		say_why(reply)
+	return reply["status"] == 204
 
 
 func show_sheet_of(kind: GDScript) -> void:

@@ -3,6 +3,7 @@
 mod appearance;
 mod capability;
 mod choice;
+mod computer;
 mod device;
 mod fixture;
 mod job;
@@ -19,6 +20,7 @@ pub use appearance::{
 };
 pub use capability::{Capability, CapabilityReport, Diagnostics, Status};
 pub use choice::{ChoicesView, Choose, FilmPlayer, Scraper, Sounds};
+pub use computer::{ComputerTask, ComputerView, RunOnComputer};
 pub use device::{
     CartridgeSummary, DevicesView, DiscDriveView, DiscFilm, DiscKind, Drive, DriveGame,
     RegisterCartridge, TitleMatch,

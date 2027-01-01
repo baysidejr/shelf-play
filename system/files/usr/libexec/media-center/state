@@ -1,0 +1,15 @@
+#!/usr/bin/bash
+# Writes which systems there are for the TV app, which may not ask for that itself.
+set -euo pipefail
+mkdir -p /run/media-center
+draft="$(mktemp /run/media-center/state.XXXXXX)"
+# The installer leaves the same system there twice.
+bootc status --json | jq '.status
+  | (.booted.image // {}) as $now
+  | def other($one): if $one.image == null or $one.image.imageDigest == $now.imageDigest then null
+      else $one.image.version end;
+    (if .rollbackQueued then .rollback else .staged end) as $next
+  | {version: ($now.version // "unknown"), next: other($next),
+     before: (if .rollbackQueued then null else other(.rollback) end)}' >"$draft"
+chmod 0644 "$draft"
+mv "$draft" /run/media-center/system.json

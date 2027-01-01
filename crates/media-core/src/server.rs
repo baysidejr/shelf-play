@@ -15,6 +15,7 @@
 //! | `DELETE /v1/folders/{name}` | Take a folder off the list. Nothing in it changes |
 //! | `POST /v1/folders/look` | Look for new games and films now |
 //! | `GET /v1/capabilities` | What works on this computer, and why the rest does not |
+//! | `GET`, `POST /v1/computer` | The version of our own system, and sleep, restart or update it |
 //! | `GET /v1/library` | A page of titles. Takes `kind`, `provider`, `available`, `hidden`, `query`, `cursor` and `limit` |
 //! | `GET /v1/recent` | What the profile played last |
 //! | `GET /v1/works/{id}` | A title with its editions and copies |
@@ -71,12 +72,13 @@ use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
     API_VERSION, ActivatePackage, AddFolder, Appearance, AppearanceView, BackupPlan,
-    CapabilityReport, Changes, CheckedCollection, ChoicesView, Choose, DeviceState, DevicesView,
-    Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView, Hello, HistoryPage,
-    HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView, LaunchRequest,
-    LaunchState, Problem, RegisterCartridge, ShareTimelines, SharedTimelines, ShownTheme,
-    StartBackup, StoreCountry, StoreName, StorePage, StoreSettings, StoreShelf, TagNews, TagTarget,
-    TagsView, TimelinesView, VisitStore, WaitingPackage, WorkPage, WorkView, WriteTimelines,
+    CapabilityReport, Changes, CheckedCollection, ChoicesView, Choose, ComputerView, DeviceState,
+    DevicesView, Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView, Hello,
+    HistoryPage, HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView,
+    LaunchRequest, LaunchState, Problem, RegisterCartridge, RunOnComputer, ShareTimelines,
+    SharedTimelines, ShownTheme, StartBackup, StoreCountry, StoreName, StorePage, StoreSettings,
+    StoreShelf, TagNews, TagTarget, TagsView, TimelinesView, VisitStore, WaitingPackage, WorkPage,
+    WorkView, WriteTimelines,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -92,6 +94,7 @@ use crate::backups::{BackupError, Backups};
 use crate::capabilities::{Now, report};
 use crate::cartridges::{CartridgeError, Cartridges};
 use crate::choices;
+use crate::computer::Computer;
 use crate::covers::Covers;
 use crate::discs::{DiscError, Discs};
 use crate::event_pictures::EventPictures;
@@ -143,6 +146,7 @@ pub struct Service<L> {
     pub look_now: Arc<Notify>,
     pub event_pictures: Arc<EventPictures>,
     pub stores: Arc<Stores>,
+    pub computer: Computer,
     pub endpoint: Endpoint,
     pub data: PathBuf,
     pub quit: Arc<Notify>,
@@ -165,6 +169,7 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/capabilities", get(capabilities))
         .route("/v1/diagnostics", get(diagnostics))
         .route("/v1/choices", get(chosen).put(choose))
+        .route("/v1/computer", get(computer).post(run_computer_task))
         .route("/v1/keys", get(known_keys))
         .route("/v1/keys/{name}", put(keep_key))
         .route("/v1/keys/{name}/check", post(check_key))
@@ -468,6 +473,35 @@ async fn chosen<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> 
     let view = tokio::task::spawn_blocking(move || choices::view(&service.data)).await;
     let view = view.map_err(std::io::Error::other).flatten();
     Ok(Json(view.map_err(LibraryError::Io)?))
+}
+
+async fn computer<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Reply<ComputerView> {
+    let view = tokio::task::spawn_blocking(move || service.computer.view()).await;
+    let view = view.map_err(std::io::Error::other).flatten();
+    let view = view.map_err(LibraryError::Io)?;
+    view.map(Json).ok_or_else(Refused::not_found)
+}
+
+async fn run_computer_task<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<RunOnComputer>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(RunOnComputer { task }) = body?;
+    let log = service.log.clone();
+    let done = tokio::task::spawn_blocking(move || service.computer.run_task(task)).await;
+    match done.map_err(std::io::Error::other).flatten() {
+        Ok(()) => Ok(StatusCode::NO_CONTENT),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(Refused::not_found()),
+        Err(error) => {
+            log.problem("the computer", &error);
+            let message = "This computer did not do that. Try again.";
+            Err(Refused::new(StatusCode::CONFLICT, "REFUSED", message))
+        }
+    }
 }
 
 async fn choose<L: Launcher + 'static>(

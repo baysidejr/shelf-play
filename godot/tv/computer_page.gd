@@ -4,7 +4,7 @@ extends SettingsPage
 
 
 func rows() -> Array[SettingsRow]:
-	var result: Array[SettingsRow] = []
+	var result: Array[SettingsRow] = await _system_rows()
 	var now: Dictionary = await _read("/choices")
 	if now.get("opensAtSignIn") != null:
 		var opens: bool = now["opensAtSignIn"]
@@ -17,6 +17,50 @@ func rows() -> Array[SettingsRow]:
 	result.append(SettingsRow.new("How it runs", _show_counters,
 		"What the background service did since it started"))
 	return result
+
+
+## Only where the whole system is Media Center.
+func _system_rows() -> Array[SettingsRow]:
+	var system: Dictionary = await _read("/computer")
+	var result: Array[SettingsRow] = []
+	if system.is_empty():
+		return result
+	result.append(SettingsRow.new("Sleep, restart or turn off", _host.offer_power))
+	if system["next"] != null:
+		result.append(SettingsRow.new("Restart to update", _restart_to_update.bind(system["next"]),
+			"Version %s is ready" % system["next"], system["version"]))
+	elif system["isUpdating"]:
+		result.append(SettingsRow.new("Getting the newest version", _tell_about_updating,
+			"You can go on playing meanwhile", system["version"]))
+	else:
+		result.append(SettingsRow.new("Look for an update", _update, "The last try did not work"
+			if system["updateFailed"] else "This also happens by itself once a day", system["version"]))
+	if system["before"] != null:
+		result.append(SettingsRow.new("Go back to the version before", _go_back.bind(system["before"]),
+			"If something stopped working after an update", system["before"]))
+	return result
+
+
+func _restart_to_update(version: String) -> void:
+	if await _host.ask("Restart now?", "It starts with version %s." % version, ["Later", "Restart"]) == 1:
+		await _host.run_on_computer("restart")
+
+
+func _update() -> void:
+	if await _host.run_on_computer("update"):
+		_host.noticed.emit("Media Center looks for an update. This page says when one is ready.")
+
+
+func _tell_about_updating() -> void:
+	_host.noticed.emit("This page says when it is ready.")
+
+
+func _go_back(version: String) -> void:
+	var text: String = ("This computer restarts with version %s. Your games and films stay. If that version " +
+		"can't read your library, it uses its copy from before the update. Media Center then waits for a newer " +
+		"version than the one you leave.") % version
+	if await _host.ask("Go back?", text, ["Stay", "Go back"]) == 1:
+		await _host.run_on_computer("goBack")
 
 
 func _open_at_start(wanted: bool) -> void:

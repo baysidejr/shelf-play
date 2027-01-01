@@ -13,7 +13,7 @@ for program in media-center media-core store-window media-center-setup; do
   missing="$(ldd "/usr/lib/media-center/$program" | grep "not found" || true)"
   [[ -z "$missing" ]] || { echo "$program needs: $missing" >&2; exit 1; }
 done
-for program in gamescope cage; do
+for program in gamescope cage jq skopeo; do
   command -v "$program"
 done
 
@@ -26,7 +26,7 @@ systemctl mask plasma-setup.service bazzite-autologin.service
 # This one hands the power button to Steam.
 systemctl --global disable steamos-powerbuttond.service || true
 rm -f /usr/lib/systemd/user/gamescope-session-plus@ogui-steam.service.wants/steamos-powerbuttond.service
-systemctl enable media-center-user.service media-center-update.timer
+systemctl enable media-center-user.service media-center-state.service media-center-update.timer
 
 # The ID stays, because programs of the base system ask for it.
 sed -i \

@@ -1,0 +1,7 @@
+#!/usr/bin/bash
+# Restarts with the system from before the last update, and remembers not to get the same one again.
+set -euo pipefail
+mkdir -p /var/lib/media-center
+bootc status --json | jq -er .status.booted.image.imageDigest >/var/lib/media-center/left
+bootc rollback
+systemctl reboot

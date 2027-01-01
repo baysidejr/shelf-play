@@ -17,7 +17,8 @@ use desktop::{Disc, DiscDrive, Volume};
 use futures_util::SinkExt;
 use library::{Installed, Library};
 use media_core::{
-    ClaudeSite, Drives, FactSites, FilmSite, Options, PictureSites, StoreSites, endpoint_file, run,
+    ClaudeSite, Computer, Drives, FactSites, FilmSite, Options, PictureSites, StoreSites,
+    endpoint_file, run,
 };
 use packaging::Kind;
 use serde_json::{Value, json};
@@ -147,6 +148,22 @@ fn plays_makemkv() {
         fs::write(film, [0x1A, 0x45, 0xDF, 0xA3]).unwrap();
         // Long enough to look at the progress.
         std::thread::sleep(Duration::from_secs(2));
+    }
+}
+
+/// Takes the tasks for the computer, and notes them.
+#[test]
+#[ignore = "a test below starts it"]
+fn plays_the_computer() {
+    let mut arguments = std::env::args().skip_while(|text| text != "--").skip(1);
+    // `--ignored` alone starts it as a test, with nothing to do.
+    let Some(notes) = arguments.next() else {
+        return;
+    };
+    let task: Vec<_> = arguments.collect();
+    if task[0] != "show" {
+        let before = fs::read_to_string(&notes).unwrap_or_default();
+        fs::write(&notes, format!("{before}{}\n", task.join(" "))).unwrap();
     }
 }
 
@@ -339,6 +356,19 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
     let arguments = ["--exact", "plays_a_store", "--ignored", "--"];
     let mut store_window = vec![std::env::current_exe().unwrap().into_os_string()];
     store_window.extend(arguments.map(Into::into));
+    if part == "store" {
+        // This one runs the Media Center system.
+        let state = json!({"version": "0.1.7", "next": null, "before": "0.1.6"});
+        fs::write(data.join("system.json"), state.to_string()).unwrap();
+    }
+    let arguments = ["--exact", "plays_the_computer", "--ignored", "--"];
+    let mut control = vec![std::env::current_exe().unwrap().into_os_string()];
+    control.extend(arguments.map(Into::into));
+    control.push(data.join("tasks").into());
+    let computer = Computer {
+        state: data.join("system.json"),
+        control,
+    };
     let service = tokio::spawn({
         let (data, started) = (data.clone(), started.clone());
         async move {
@@ -382,6 +412,7 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
                 claude_site: ClaudeSite(services),
                 shared_site,
                 store_window: Some(store_window),
+                computer,
                 ..Options::default()
             };
             run(&data, started, options).await
@@ -435,6 +466,15 @@ async fn somebody_shops_on_the_tv() {
         "{visit}"
     );
     assert!(!data.join("stores/steam").exists(), "it was forgotten");
+    let tasks = fs::read_to_string(data.join("tasks")).unwrap();
+    assert_eq!(
+        tasks.lines().collect::<Vec<_>>(),
+        [
+            "suspend",
+            "start --no-block media-center-update.service",
+            "start --no-block media-center-go-back.service"
+        ]
+    );
     let _ = fs::remove_dir_all(&data);
 }
 

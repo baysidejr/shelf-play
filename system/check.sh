@@ -55,9 +55,29 @@ wait_for() {
 }
 boot_id() { inside cat /proc/sys/kernel/random/boot_id; }
 is_another_boot() { local now; now="$(boot_id)" && [[ "$now" != "$last_boot" ]]; }
-restart() {
+# What the service answers the TV app. It belongs to the session of the TV, so this also shows what that may do.
+api() {
+  local address secret token
+  read -r address secret < <(inside 'jq -r "[.address, .secret] | @tsv" \
+    "/home/player/.local/share/Media Center/library/core.endpoint.json"')
+  token="$(inside "curl -fsS http://$address/v1/session --json '{\"secret\": \"$secret\", \"version\": 1}'" | jq -r .token)"
+  # shellcheck disable=SC2016
+  inside "curl -sS -H 'Authorization: Bearer $token' http://$address/v1/$1 ${2:+--json '$2'}"
+}
+state_has() {
+  local now
+  now="$(api computer)"
+  echo "It says: $now" >&2
+  [[ "$now" == *"$1"* ]]
+}
+ask_computer() {
+  local answer
+  answer="$(api computer "{\"task\": \"$1\"}")"
+  [[ -z "$answer" ]] || fail "The computer refused to $1: $answer"
+}
+restart_with() {
   last_boot="$(boot_id)"
-  inside systemctl reboot || true
+  ask_computer "$1"
   wait_for "The restart" 300 is_another_boot
 }
 shows_media_center() {
@@ -131,23 +151,29 @@ inside pkill -x media-center
 opened_again() { [[ "$(inside pgrep -x media-center)" != "$old" ]] && inside pgrep -x media-center; }
 wait_for "Another one" 30 opened_again
 
-say "An update"
-printf 'FROM %s\nRUN echo newer >/usr/lib/media-center/system-version\n' "$here:latest" >"$room/Containerfile"
+say "An update, asked for on the TV"
+printf 'FROM %s\nRUN echo newer >/usr/lib/media-center/system-version\nLABEL org.opencontainers.image.version=newer\n' \
+  "$here:latest" >"$room/Containerfile"
 podman build --quiet --tls-verify=false --tag "$here:newer" "$room"
 podman push --quiet --tls-verify=false "$here:newer" "$here:latest"
 inside "printf '[[registry]]\nlocation = \"10.0.2.2:5000\"\ninsecure = true\n' >/etc/containers/registries.conf.d/check.conf"
-inside systemctl start media-center-update.service || fail "The update failed"
+state_has '"next":null,"before":null' || fail "It names other systems before there are any"
+ask_computer update
+update_is_ready() { state_has '"next":"newer"'; }
+wait_for "The update is ready" 400 update_is_ready
 [[ "$(version)" == "$first" ]] || fail "The system changed while it ran"
-restart
+restart_with restart
 [[ "$(version)" == newer ]] || fail "The update is not there after a restart"
 shows_media_center
 picture after-update
 
-say "Going back"
-inside bootc rollback
-restart
+say "Going back, asked for on the TV"
+state_has "\"next\":null,\"before\":\"$first\"" || fail "It doesn't name the system before"
+restart_with goBack
 [[ "$(version)" == "$first" ]] || fail "It did not go back"
 shows_media_center
+inside systemctl start media-center-update.service
+state_has '"next":null' || fail "It got the system again that the owner left"
 picture after-going-back
 
 say "Steam gets to its first window"

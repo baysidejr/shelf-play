@@ -37,6 +37,7 @@ mod capabilities;
 mod cartridges;
 mod choices;
 mod claude;
+mod computer;
 mod covers;
 mod discs;
 mod event_pictures;
@@ -57,6 +58,7 @@ mod tags;
 mod timelines;
 
 pub use cartridges::Drives;
+pub use computer::Computer;
 pub use covers::FilmSite;
 pub use event_pictures::{PictureSites, Reach};
 pub use facts::FactSites;
@@ -138,6 +140,8 @@ pub struct Options {
     pub shared_site: SharedSite,
     /// The program that shows the stores' own pages, with its first arguments, instead of the usual one.
     pub store_window: Option<Vec<OsString>>,
+    /// The computer itself, where the whole system is ours.
+    pub computer: Computer,
 }
 
 /// Runs until something fails. `Ok(None)` means that another one has this folder already.
@@ -228,6 +232,7 @@ pub async fn run(
         look_now: look_now.clone(),
         event_pictures: event_pictures.clone(),
         stores,
+        computer: options.computer,
         endpoint,
         data: data.into(),
         quit: quit.clone(),

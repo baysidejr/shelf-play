@@ -1,0 +1,35 @@
+use serde::{Deserialize, Serialize};
+
+/// The Media Center system that runs this computer. Only its own system has one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ComputerView {
+    pub version: String,
+    /// Waits for the next start.
+    pub next: Option<String>,
+    /// What the owner can go back to.
+    pub before: Option<String>,
+    /// Whether it looks for an update now, or gets one.
+    pub is_updating: bool,
+    /// Whether the last look for an update failed.
+    pub update_failed: bool,
+}
+
+/// What the owner can tell this computer to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ComputerTask {
+    Sleep,
+    Restart,
+    TurnOff,
+    /// Look for an update, and get it ready for the next start.
+    Update,
+    /// Restart with the system from before the last update.
+    GoBack,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RunOnComputer {
+    pub task: ComputerTask,
+}

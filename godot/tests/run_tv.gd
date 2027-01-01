@@ -657,6 +657,31 @@ func _shop() -> void:
 	await _notice("The Store shows prices for Argentina.")
 	await _choose_in_settings("Sign out of Steam in the Store")
 	await _notice("Steam asks you to sign in next time.")
+	await _look_after_the_computer()
+
+
+## Where the whole system is Media Center, it also updates the computer and turns it off.
+func _look_after_the_computer() -> void:
+	await _open_page("This computer")
+	_expect(_row("Look for an update").value == "0.1.7", "the version is there")
+	await _picture("system")
+	await _open_page("About")
+	_expect(_row("Leave Media Center") == null, "there is nothing to leave it for")
+	_leave_settings()
+	_live.offer_to_leave()
+	await _sheet("Turn off this computer?")
+	_live.press("down")
+	await _picture("turn-off")
+	_live.press("ok")
+	await _no_sheet()
+	await _choose_in_settings("Look for an update")
+	await _notice("Media Center looks for an update. This page says when one is ready.")
+	await _choose_in_settings("Go back to the version before")
+	await _sheet("Go back?")
+	_live.press("down")
+	await _picture("go-back")
+	_live.press("ok")
+	await _no_sheet()
 
 
 func _buy_a_game(store: StoreScreen) -> void:
