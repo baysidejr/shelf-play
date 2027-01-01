@@ -485,6 +485,12 @@ func _use_a_cartridge() -> void:
 	await _notice("Orbit is not connected any more.")
 	_plug_in("unplugged", "plugged")
 	await _sheet("Orbit")
+	_plug_in("plugged", "unplugged")
+	await _notice("Orbit is not connected any more.")
+	# Nothing is left to play.
+	await _no_sheet()
+	_plug_in("unplugged", "plugged")
+	await _sheet("Orbit")
 	await _picture("cartridge")
 	_live.press("ok")
 	await _notice("Starting Orbit")

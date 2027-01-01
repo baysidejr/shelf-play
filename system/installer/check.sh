@@ -111,4 +111,5 @@ sleep 10
 picture installed
 grep -aq "MEDIA CENTER IS OPEN" "$room/serial.log" || fail "The installed system did not open Media Center"
 sed -n '/MEDIA CENTER IS OPEN/,/THAT IS ALL/p' "$room/serial.log"
+! grep -aq "service.*loaded failed" "$room/serial.log" || fail "Something did not start on the installed system"
 say "Everything works"

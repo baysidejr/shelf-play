@@ -266,7 +266,7 @@ film() {
   echo "The folder: $(api folders "{\"path\": \"$films\"}")"
   work=""
   is_in_the_library() {
-    work="$(api library | jq -er '[.. | objects | select(.title? == "Test Film")][0] | .id')"
+    work="$(api library | jq -er '[.. | objects | select(.title? == "Test Film (2001)")][0] | .id')"
   }
   wait_for "The film is in the library" 60 is_in_the_library
   sleep 5

@@ -10,6 +10,9 @@ var _host: LiveHost
 var _ready: Dictionary[String, String] = {}
 ## The drive that the owner is approving. It was connected all along, so it gets no sheet of its own.
 var _approving: String = ""
+## The sheet that offers to play the cartridge in `_offered`.
+var _offer: Sheet
+var _offered: String = ""
 ## Whether a game is on its way to a drive, as far as somebody here knows.
 var _copies: bool = false
 
@@ -30,6 +33,8 @@ func follow() -> void:
 	for id: String in before:
 		if not _ready.has(id):
 			_host.noticed.emit("%s is not connected any more." % before[id])
+			if _offer != null and _offered == id:
+				_offer.close(-1)
 	if _copies:
 		await _follow_copy()
 	if _host.sheet != null or _host.is_away():
@@ -38,7 +43,11 @@ func follow() -> void:
 		var is_new: bool = _ready.has(drive["id"]) and not before.has(drive["id"])
 		if is_new and drive["id"] != _approving:
 			var title: String = _ready[drive["id"]]
-			if await _host.ask(title, "The cartridge is connected.", ["Play", "Not now"]) == 0:
+			_offered = drive["id"]
+			var choice: int = await _host.ask(title, "The cartridge is connected.", ["Play", "Not now"],
+				func(sheet: Sheet) -> void: _offer = sheet)
+			_offer = null
+			if choice == 0:
 				await _play(drive)
 			return
 
