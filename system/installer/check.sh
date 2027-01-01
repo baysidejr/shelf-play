@@ -20,8 +20,6 @@ trap 'stop; podman rm --force registry >/dev/null || true' EXIT
 fail() {
   echo "FAILED: $1" >&2
   picture failed || true
-  inside 'systemctl get-default; systemctl --failed --no-pager; bootc status | grep image:
-    journalctl -b --no-pager -p warning | tail -60' 2>/dev/null || true
   tr -d '\033' <"$room/serial.log" | tail -c 20000 || true
   exit 1
 }
@@ -36,15 +34,11 @@ start() {
     -drive "if=pflash,format=raw,file=$room/vars.fd" \
     -drive "if=virtio,format=raw,cache=unsafe,discard=unmap,file=$room/disk.raw" \
     -device virtio-vga,xres=1920,yres=1080 -device qemu-xhci -device usb-kbd \
-    -nic user,model=virtio,hostfwd=tcp:127.0.0.1:2222-:22 \
+    -nic user,model=virtio \
     -display none -serial "file:$room/serial.log" -monitor "unix:$room/monitor,server,nowait" \
     -daemonize -pidfile "$room/qemu.pid" "$@"
 }
 as_stick() { echo "-drive if=none,id=stick,format=raw,readonly=on,file=$1 -device usb-storage,drive=stick,bootindex=0"; }
-inside() {
-  ssh -i "$room/key" -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
-    -o ConnectTimeout=5 root@127.0.0.1 "$@"
-}
 
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$room/vars.fd"
 truncate --size 40G "$room/disk.raw"
@@ -68,7 +62,6 @@ say "The same, with answers to its questions and a system from here"
 podman run --detach --name registry --publish 5000:5000 docker.io/library/registry:2 >/dev/null
 podman tag "$image" localhost:5000/media-center:latest
 podman push --quiet --tls-verify=false --compression-format zstd --compression-level 1 localhost:5000/media-center:latest
-ssh-keygen -q -t ed25519 -N '' -f "$room/key"
 cat >"$room/answers" <<END
 text
 lang en_US.UTF-8
@@ -78,15 +71,10 @@ network --bootproto=dhcp
 zerombr
 clearpart --all --initlabel
 autopart --type=btrfs
-bootloader --append="systemd.wants=sshd.service console=ttyS0 console=tty0 plymouth.ignore-serial-consoles"
+bootloader --append="rootflags=compress=zstd:1 systemd.wants=check.service console=ttyS0 console=tty0 plymouth.ignore-serial-consoles"
 %pre
 mkdir -p /etc/containers/registries.conf.d
 printf '[[registry]]\nlocation = "10.0.2.2:5000"\ninsecure = true\n' >/etc/containers/registries.conf.d/check.conf
-%end
-%post
-mkdir -p -m 700 /root/.ssh
-echo "$(cat "$room/key.pub")" >/root/.ssh/authorized_keys
-restorecon -R /root/.ssh || true
 %end
 END
 CMDLINE="console=tty0 console=ttyS0" system/installer/build.sh "$room/test.iso" 10.0.2.2:5000/media-center:latest "$room/answers"
@@ -101,15 +89,25 @@ done
 rm -f "$room/qemu.pid"
 
 say "Start from the disk"
-start
-for _ in {1..90}; do
-  if inside 'test -s "/home/player/.local/share/Media Center/library/core.endpoint.json"' 2>/dev/null; then
-    sleep 15
-    picture installed
-    inside 'findmnt -no SOURCE,FSTYPE,OPTIONS /sysroot; bootc status | grep "image:"; systemctl --failed --no-pager'
-    say "Everything works"
-    exit 0
-  fi
+# The installed system is as people get it, without a way in. So the virtual machine gives it one more unit, as
+# https://systemd.io/CREDENTIALS describes, and that one says over the serial line how it is.
+cat >"$room/check.service" <<'END'
+[Service]
+ExecStart=/bin/sh -c 'exec >/dev/ttyS0 2>&1; \
+  for second in `seq 120`; do \
+    test -s "/home/player/.local/share/Media Center/library/core.endpoint.json" && echo MEDIA CENTER IS OPEN && break; \
+    sleep 2; \
+  done; \
+  systemctl get-default; findmnt -no SOURCE,FSTYPE,OPTIONS /sysroot; bootc status | grep image:; \
+  systemctl --failed --no-pager; journalctl -b --no-pager -p err | tail -30; echo THAT IS ALL'
+END
+start -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.check.service=$(base64 -w0 "$room/check.service")"
+for _ in {1..120}; do
+  ! grep -aq "THAT IS ALL" "$room/serial.log" || break
   sleep 3
 done
-fail "The installed system did not open Media Center"
+sleep 10
+picture installed
+grep -aq "MEDIA CENTER IS OPEN" "$room/serial.log" || fail "The installed system did not open Media Center"
+sed -n '/MEDIA CENTER IS OPEN/,/THAT IS ALL/p' "$room/serial.log"
+say "Everything works"
