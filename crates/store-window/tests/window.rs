@@ -150,7 +150,8 @@ fn a_page_does_not_click_by_itself() {
             .spawn()
             .unwrap(),
     );
-    let next = || heard.recv_timeout(Duration::from_secs(30)).unwrap();
+    // The first window on a fresh computer once took longer than 30 seconds to open.
+    let next = || heard.recv_timeout(Duration::from_secs(90)).unwrap();
     assert_eq!(next(), "ready");
     window.press("ok");
     assert_eq!(next(), "clicked=1");
