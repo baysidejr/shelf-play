@@ -1,0 +1,14 @@
+[Unit]
+Description=Get the newest Media Center system
+Wants=network-online.target
+After=network-online.target
+# Somebody who tries a system from a stick has nothing to update.
+ConditionPathExists=/run/ostree-booted
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/media-center/update
+# A game comes first.
+Nice=19
+CPUWeight=idle
+IOSchedulingClass=idle

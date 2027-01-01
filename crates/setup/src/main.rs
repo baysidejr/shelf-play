@@ -27,6 +27,8 @@ enum What {
     Remove,
     /// Asked by a newer version that is being left.
     Restore(PathBuf),
+    /// Asked by the Media Center system before it opens the TV app.
+    FitLibrary,
 }
 
 struct Asked {
@@ -53,6 +55,7 @@ fn read(mut arguments: impl Iterator<Item = OsString>) -> Option<Asked> {
             "--no-tv-at-sign-in" => asked.what = What::TvAtSignIn(false),
             "--remove" => asked.what = What::Remove,
             "--restore" => asked.what = What::Restore(arguments.next()?.into()),
+            "--fit-library" => asked.what = What::FitLibrary,
             _ => return None,
         }
     }
@@ -95,6 +98,13 @@ async fn work(asked: Asked) -> Result<String> {
         Library::restore(&data, &copy).await?;
         return Ok("The library is back.".into());
     }
+    if let What::FitLibrary = asked.what {
+        let text = match setup::fit_library(&data).await? {
+            true => "The library is the one from before the upgrade again.",
+            false => "The library fits.",
+        };
+        return Ok(text.into());
+    }
     let setup = Setup {
         programs: asked.programs.or_else(usual_programs).ok_or_else(no_home)?,
         data,
@@ -125,7 +135,7 @@ async fn work(asked: Asked) -> Result<String> {
                 setup.data.display()
             )
         }
-        What::Install | What::Restore(_) => {
+        What::Install | What::Restore(_) | What::FitLibrary => {
             let program = std::env::current_exe()?;
             let from = program.parent().ok_or(SetupError::Incomplete)?;
             let folder = setup.install(from, &Version::this()).await?;

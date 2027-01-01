@@ -1,0 +1,5 @@
+#!/usr/bin/bash
+# Gets the newest system next to the one that runs. The computer uses it from its next start on, and keeps
+# the one before.
+set -euo pipefail
+exec bootc upgrade --quiet

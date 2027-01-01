@@ -1,0 +1,30 @@
+# The Media Center system
+
+A Linux system for the living-room PC that starts in Media Center. It is an image on top of
+[Bazzite](https://bazzite.gg), which brings the graphics drivers, controllers, Steam, Proton and the way to update.
+
+| What | How |
+|---|---|
+| Start | SDDM signs the owner in, and [`session`](files/usr/libexec/media-center/session) opens Media Center in Gamescope. Where Gamescope can't run, such as in most virtual machines, Cage takes its place. |
+| Games | Whatever window opens last is in front. Media Center is behind it, and comes back when it closes. Nothing there knows one store from another. |
+| Updates | Once a day the computer gets the newest image in the background. It uses it from its next start on. |
+| Going back | The image before stays on the disk: `bootc rollback`. If the library is too new for it, the copy from before the upgrade comes back. |
+| Account | `player`, without a password. Only somebody at the computer can use it. |
+
+`../.github/workflows/system.yml` builds the image and runs [`check.sh`](check.sh), which starts it in a virtual machine,
+opens something in front of Media Center, updates it and goes back. Only an image that got through is published, as
+`ghcr.io/baysidejr/media-center-system`. That happens after each release, and once a week for what is new in Bazzite.
+In a pull request, the `system` label runs the same without publishing.
+
+To build it on a Linux computer with Podman, put the folder that `tools/package.sh` makes at `programs`:
+
+```sh
+podman build --tag media-center-system --file system/Containerfile .
+```
+
+## Not there yet
+
+- A way to install it from a USB stick.
+- Pages for Wi-Fi, Bluetooth, sound, the screen, updates and turning the computer off.
+- Starting and installing GOG games.
+- A signature on the image. Until then, a computer trusts what GitHub serves under that name.

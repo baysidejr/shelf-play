@@ -1,0 +1,12 @@
+[Unit]
+Description=Account of this Media Center
+Before=display-manager.service systemd-user-sessions.service
+After=local-fs.target systemd-sysusers.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/media-center/user
+
+[Install]
+WantedBy=multi-user.target

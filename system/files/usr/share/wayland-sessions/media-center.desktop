@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Media Center
+Comment=The TV app, with games and films in front of it
+Exec=/usr/libexec/media-center/session
+Type=Application
+DesktopNames=media-center

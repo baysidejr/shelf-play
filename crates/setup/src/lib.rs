@@ -263,6 +263,18 @@ impl<S: Shortcuts> Setup<S> {
     }
 }
 
+/// For programs that come with the system. When the owner went back to an older system, the library can
+/// be too new for it, and goes back to the copy from before the upgrade. Says whether it did.
+pub async fn fit_library(data: &Path) -> Result<bool> {
+    let now = library::version_of(data).await?;
+    if now.is_none_or(|now| now <= library::VERSION) {
+        return Ok(false);
+    }
+    let copy = library::copy_for_this_version(data)?.ok_or(SetupError::NoCopy)?;
+    library::Library::restore(data, &copy).await?;
+    Ok(true)
+}
+
 fn program(name: &str) -> String {
     format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }

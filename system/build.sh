@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Turns the base system into ours. The Containerfile runs this inside it.
+set -xeuo pipefail
+
+cp -R --no-preserve=ownership /from/system/files/. /
+chmod 0755 /usr/libexec/media-center/*
+mkdir -p /usr/lib/media-center
+cp -R --no-preserve=ownership /from/programs/. /usr/lib/media-center/
+
+# What the window of the stores is made of.
+rpm -q webkit2gtk4.1 || dnf5 -y install --setopt=install_weak_deps=False webkit2gtk4.1
+for program in media-center media-core store-window media-center-setup; do
+  missing="$(ldd "/usr/lib/media-center/$program" | grep "not found" || true)"
+  [[ -z "$missing" ]] || { echo "$program needs: $missing" >&2; exit 1; }
+done
+for program in gamescope cage; do
+  command -v "$program"
+done
+
+# Nobody sits at a desk here, so the base system's own first questions, its choice of a session and its
+# updates through Steam make way for ours.
+for unit in plasma-setup.service bazzite-autologin.service uupd.timer; do
+  systemctl disable "$unit" || true
+done
+systemctl mask plasma-setup.service bazzite-autologin.service
+# This one hands the power button to Steam.
+systemctl --global disable steamos-powerbuttond.service || true
+rm -f /usr/lib/systemd/user/gamescope-session-plus@ogui-steam.service.wants/steamos-powerbuttond.service
+systemctl enable media-center-user.service media-center-update.timer
+
+# The ID stays, because programs of the base system ask for it.
+sed -i \
+  -e 's|^NAME=.*|NAME="Media Center"|' \
+  -e "s|^PRETTY_NAME=.*|PRETTY_NAME=\"Media Center $VERSION\"|" \
+  -e "s|^BOOTLOADER_NAME=.*|BOOTLOADER_NAME=\"Media Center $VERSION\"|" \
+  -e 's|^DEFAULT_HOSTNAME=.*|DEFAULT_HOSTNAME="media-center"|' \
+  -e 's|^HOME_URL=.*|HOME_URL="https://github.com/baysidejr/shelf-play"|' \
+  -e 's|^SUPPORT_URL=.*|SUPPORT_URL="https://github.com/baysidejr/shelf-play/issues"|' \
+  -e 's|^BUG_REPORT_URL=.*|BUG_REPORT_URL="https://github.com/baysidejr/shelf-play/issues"|' \
+  /usr/lib/os-release
+echo "$VERSION" >/usr/lib/media-center/system-version
+
+# The picture while the computer starts. It lives in the first part of the system that is loaded.
+cp /from/icons/media-center.png /usr/share/plymouth/themes/spinner/watermark.png
+kernel="$(ls /usr/lib/modules)"
+[[ "$kernel" != *$'\n'* ]] || { echo "There is more than one kernel" >&2; exit 1; }
+# It is a link to a folder that only an installed system has.
+mkdir -p "$(realpath -m /root)"
+DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "$kernel" --reproducible --add "ostree fido2" \
+  --force "/usr/lib/modules/$kernel/initramfs.img"
+chmod 0600 "/usr/lib/modules/$kernel/initramfs.img"
+
+rm -rf /boot/{*,.[!.]*} /var/lib/dnf
