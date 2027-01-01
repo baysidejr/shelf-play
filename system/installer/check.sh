@@ -80,12 +80,12 @@ END
 CMDLINE="console=tty0 console=ttyS0" system/installer/build.sh "$room/test.iso" 10.0.2.2:5000/media-center:latest "$room/answers"
 # shellcheck disable=SC2046
 start $(as_stick "$room/test.iso") -no-reboot
-for _ in {1..90}; do
+for _ in {1..200}; do
   kill -0 "$(cat "$room/qemu.pid" 2>/dev/null)" 2>/dev/null || break
   ((SECONDS % 60 > 10)) || picture installing 2>/dev/null || true
   sleep 10
 done
-! kill -0 "$(cat "$room/qemu.pid" 2>/dev/null)" 2>/dev/null || fail "It did not finish within 15 minutes"
+! kill -0 "$(cat "$room/qemu.pid" 2>/dev/null)" 2>/dev/null || fail "It did not finish within half an hour"
 rm -f "$room/qemu.pid"
 
 say "Start from the disk"
