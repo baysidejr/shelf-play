@@ -22,9 +22,11 @@ done
 gogdl=/usr/lib/media-center/gogdl
 curl -fsSL --retry 3 --output "$gogdl" \
   https://github.com/Heroic-Games-Launcher/heroic-gogdl/releases/download/v1.4.1/gogdl_linux_x86_64
-sha256sum "$gogdl"
+sha256sum --check --quiet <<<"685d550ee0ccc509e368da375822a44226206ffe39c5ed1bb8967014aab3dd2c  $gogdl"
 chmod 0755 "$gogdl"
-export GOGDL_CONFIG_PATH=/tmp/gogdl
+# It unpacks a part of itself at home, which isn't there yet.
+mkdir -p /tmp/home
+export HOME=/tmp/home GOGDL_CONFIG_PATH=/tmp/gogdl
 "$gogdl" --auth-config-path /tmp/gogdl.json auth --help
 takes="$("$gogdl" --auth-config-path /tmp/gogdl.json repair --help)"
 echo "$takes"
