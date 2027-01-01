@@ -131,6 +131,11 @@ first="$(version)"
 inside 'systemctl --failed --no-pager; systemd-analyze; journalctl -b --no-pager -t media-center-session | grep -v "INFO\|> \|xkbcomp" | head -60'
 [[ "$(inside 'passwd --status player')" == "player L"* ]] || fail "The account should have no password"
 
+say "What did not start"
+# Only to look at.
+inside 'systemctl --failed --no-pager --plain; journalctl -b --no-pager | grep -i "avc:\|ostreed.*\(denied\|Failed\)" | tail -20
+  ls -ldZ / /etc /var /var/home' || true
+
 say "A game gets in front, and Media Center comes back after it"
 on_tv 'vkcube --c 1500 --width 1920 --height 1080' >"$pictures/game.log" 2>&1 &
 game=$!

@@ -99,7 +99,7 @@ ExecStart=/bin/sh -c 'exec >/dev/ttyS0 2>&1; \
     sleep 2; \
   done; \
   systemctl get-default; findmnt -no SOURCE,FSTYPE,OPTIONS /sysroot; bootc status | grep image:; \
-  systemctl --failed --no-pager; journalctl -b --no-pager -p err | tail -30; echo THAT IS ALL'
+  systemctl --failed --no-pager; journalctl -b --no-pager -p err | grep -v "resolve group" | tail -30; journalctl -b --no-pager | grep -i avc: | tail -20; ls -ldZ / /etc /var /var/home; echo THAT IS ALL'
 END
 start -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.check.service=$(base64 -w0 "$room/check.service")"
 for _ in {1..120}; do
