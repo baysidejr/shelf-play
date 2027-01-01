@@ -15,7 +15,7 @@ use local_games::{CannotPlay, Contents, Film, PlayTask, Seen, film, gog_task, sc
 use serde::Deserialize;
 
 use crate::cartridges::{Distrust, Drives, find};
-use crate::choices::{film_player, power_dvd, vlc};
+use crate::choices::{brings_vlc, film_player, power_dvd, vlc};
 use crate::discs;
 use crate::proton;
 use crate::roots::{Root, read_roots};
@@ -263,7 +263,13 @@ pub fn player(data: &Path) -> std::io::Result<Option<Player>> {
         // It closes when the film is over, so that the TV app comes back.
         FilmPlayer::Vlc => Player {
             program: vlc().ok_or(ErrorKind::NotFound)?,
-            arguments: VLC.map(Into::into).into(),
+            arguments: if brings_vlc() {
+                // Its first question is for a mouse, and the title is on the TV already.
+                let quiet = ["--no-qt-privacy-ask", "--no-video-title-show"];
+                quiet.into_iter().chain(VLC).map(Into::into).collect()
+            } else {
+                VLC.map(Into::into).into()
+            },
             disc_arguments: None,
             stays: cfg!(not(target_os = "macos")),
         },

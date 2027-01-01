@@ -9,11 +9,14 @@ cp -R --no-preserve=ownership /from/programs/. /usr/lib/media-center/
 
 # What the window of the stores is made of.
 rpm -q webkit2gtk4.1 || dnf5 -y install --setopt=install_weak_deps=False webkit2gtk4.1
+# Plays films. Its parts for the usual kinds of video are packages of their own in some places.
+rpm -q vlc || dnf5 -y install --setopt=install_weak_deps=False vlc
+rpm -qa 'vlc*' 'ffmpeg*' 'libav*' | sort
 for program in media-center media-core store-window media-center-setup; do
   missing="$(ldd "/usr/lib/media-center/$program" | grep "not found" || true)"
   [[ -z "$missing" ]] || { echo "$program needs: $missing" >&2; exit 1; }
 done
-for program in gamescope cage jq skopeo umu-run nmcli bluetoothctl pactl udisksctl lsblk; do
+for program in gamescope cage jq skopeo umu-run nmcli bluetoothctl pactl udisksctl lsblk vlc; do
   command -v "$program"
 done
 

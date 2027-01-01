@@ -9,6 +9,7 @@ use std::process::{Command, Stdio};
 use contracts::{ChoicesView, Choose, FilmPlayer, Scraper, Sounds};
 use serde::{Deserialize, Serialize};
 
+use crate::computer::Computer;
 use crate::login_agent::LoginAgent;
 use crate::stores::{Country, country};
 
@@ -58,8 +59,15 @@ pub fn film_player(data: &Path) -> Result<FilmPlayer> {
     Ok(match kept(data)?.player {
         Some(player) => player,
         None if data.join("player.json").exists() => FilmPlayer::Own,
+        // Our own system has no programs of a desktop that a film could open in.
+        None if brings_vlc() => FilmPlayer::Vlc,
         None => FilmPlayer::System,
     })
+}
+
+/// Whether this is our own system, which comes with VLC.
+pub fn brings_vlc() -> bool {
+    Computer::default().is_ours() && vlc().is_some()
 }
 
 /// Whether the stores are asked about games, and who else.
@@ -74,7 +82,10 @@ pub fn timeline_pictures(data: &Path) -> Result<bool> {
 }
 
 pub fn view(data: &Path) -> Result<ChoicesView> {
-    let mut players = vec![FilmPlayer::System];
+    let mut players = Vec::new();
+    if !brings_vlc() {
+        players.push(FilmPlayer::System);
+    }
     players.extend(power_dvd().map(|_| FilmPlayer::PowerDvd));
     players.extend(vlc().map(|_| FilmPlayer::Vlc));
     if data.join("player.json").exists() {

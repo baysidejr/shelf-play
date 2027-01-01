@@ -92,7 +92,7 @@ version() { inside cat /usr/lib/media-center/system-version; }
 failures=()
 goes_on_without() {
   ("$1") || failures+=("$1")
-  inside 'pkill vkcube; pkill -f game.exe' || true
+  inside 'pkill vkcube; pkill -f game.exe; pkill vlc' || true
   sleep 3
 }
 # Runs something on the TV, as Media Center does when it starts a game.
@@ -252,6 +252,37 @@ cartridge() {
   wait_for "The drive can be unplugged" 30 is_gone
 }
 goes_on_without cartridge
+
+film() {
+  say "A film"
+  films="/var/home/player/Films"
+  # The usual kind of film: H.264 with AAC. It is all red, and half a minute long.
+  ffmpeg -loglevel error -f lavfi -i color=red:size=1280x720:rate=24 -f lavfi -i sine -t 30 \
+    -c:v libx264 -pix_fmt yuv420p -c:a aac "$room/film.mp4"
+  inside "runuser -u player -- mkdir -p '$films'"
+  inside "runuser -u player -- tee '$films/Test Film (2001).mp4' >/dev/null" <"$room/film.mp4"
+  echo "The folder: $(api folders "{\"path\": \"$films\"}")"
+  work=""
+  is_in_the_library() {
+    work="$(api library | jq -er '[.. | objects | select(.title? == "Test Film")][0] | .id')"
+  }
+  wait_for "The film is in the library" 60 is_in_the_library
+  sleep 5
+  picture with-film
+  echo "The launch: $(api launches "{\"workId\": \"$work\"}")"
+  sleep 15
+  picture film
+  # The middle of the screen and what is near its edges, so that a window of VLC doesn't count.
+  for place in 960+540 100+100 1800+1000; do
+    color="$(convert "$pictures/film.jpg" -crop "1x1+$place" -format '%[fx:r>0.7&&g<0.3&&b<0.3]' info:)"
+    [[ "$color" == 1 ]] || fail "The film does not fill the screen at $place"
+  done
+  sleep 25
+  ! inside pgrep -x vlc || fail "VLC did not close after the film"
+  picture after-film
+  (($(difference with-film after-film) <= 9)) || fail "Media Center did not come back after the film"
+}
+goes_on_without film
 
 say "An update, asked for on the TV"
 printf 'FROM %s\nRUN echo newer >/usr/lib/media-center/system-version\nLABEL org.opencontainers.image.version=newer\n' \

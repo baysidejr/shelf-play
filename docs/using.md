@@ -210,6 +210,7 @@ own, in `windows-games` next to the library folder.
 Films open in the program that this computer uses for
 them. If PowerDVD or [VLC](https://www.videolan.org) is installed, Settings offers it too, also for discs and for
 folders with a copy of a whole disc. VLC is free and closes by itself after a film, so Media Center comes back.
+The Media Center system comes with VLC and uses it from the start.
 
 If Windows has no player for a kind of film yet, it asks which one to use. That question can hide behind other windows.
 Double-click a film once, choose a player and then **Always**.
