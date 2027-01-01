@@ -24,7 +24,9 @@ fail() {
   inside 'tail -n 20 "/home/player/.local/share/Media Center/library/log/"*.log' || true
   inside 'systemctl --failed --no-pager; bootc status | grep -i "image\|version"
     journalctl -b --no-pager -p warning | grep -v "udev\|NameOwnerChanged" | tail -40
-    journalctl -b --no-pager -t media-center-session | grep -v "INFO\|> \|xkbcomp" | tail -80' || tail -60 "$serial"
+    journalctl -b --no-pager -t media-center-session | grep -v "\[I[Nn][Ff][Oo]\]\|> \|xkbcomp" | tail -80
+    ps -u player -o pid,etimes,stat,args --sort=pid | cut -c1-200 | tail -40
+    du -sh /home/player/.local/share/{umu,Steam/compatibilitytools.d} /home/player/.cache/umu 2>/dev/null; true' || tail -60 "$serial"
   exit 1
 }
 clean_up() {
