@@ -5,6 +5,11 @@ rootpw --lock
 firstboot --disable
 reboot
 
+# After an installation in text mode, the installer would choose a system without a picture.
+%post
+systemctl set-default graphical.target
+%end
+
 # The system makes its own account when it starts. With Secure Boot, the computer asks once whether it may
 # trust the key of the base system. It wants to hear a password then, which is universalblue.
 %post

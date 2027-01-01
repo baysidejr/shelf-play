@@ -20,6 +20,8 @@ trap 'stop; podman rm --force registry >/dev/null || true' EXIT
 fail() {
   echo "FAILED: $1" >&2
   picture failed || true
+  inside 'systemctl get-default; systemctl --failed --no-pager; bootc status | grep image:
+    journalctl -b --no-pager -p warning | tail -60' 2>/dev/null || true
   tr -d '\033' <"$room/serial.log" | tail -c 20000 || true
   exit 1
 }

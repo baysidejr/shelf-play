@@ -38,6 +38,8 @@ sed -i \
   -e 's|^SUPPORT_URL=.*|SUPPORT_URL="https://github.com/baysidejr/shelf-play/issues"|' \
   -e 's|^BUG_REPORT_URL=.*|BUG_REPORT_URL="https://github.com/baysidejr/shelf-play/issues"|' \
   /usr/lib/os-release
+# The menu of the computer itself, where somebody picks a disk to start from, shows this one.
+sed -i --follow-symlinks 's/Bazzite/Media Center/' /etc/system-release
 echo "$VERSION" >/usr/lib/media-center/system-version
 
 # The picture while the computer starts. It lives in the first part of the system that is loaded.
