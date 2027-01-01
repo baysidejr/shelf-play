@@ -249,6 +249,13 @@ cartridge() {
   wait_for "It is a cartridge" 60 drive_is ready
   sleep 3
   picture cartridge
+  local note="/run/media/player/CARTRIDGE/Games/Test Game/bin/started.txt"
+  # It came along with the copy.
+  inside "rm '$note'"
+  echo "The launch: $(api launches "$(api devices \
+    | jq -c '.drives[] | select(.name == "CARTRIDGE") | .cartridge | {workId, sourceId}')")"
+  wait_for "The game runs from the cartridge" 120 inside "test -s '$note'"
+  sleep 45
   echo "Letting go: $(api "devices/$drive/eject" '{}')"
   is_gone() { ! api devices | grep CARTRIDGE; }
   wait_for "The drive can be unplugged" 30 is_gone
@@ -261,14 +268,17 @@ film() {
   # The usual kind of film: H.264 with AAC. It is all red, and half a minute long.
   ffmpeg -loglevel error -f lavfi -i color=red:size=1280x720:rate=24 -f lavfi -i sine -t 30 \
     -c:v libx264 -pix_fmt yuv420p -c:a aac "$room/film.mp4"
-  inside "runuser -u player -- mkdir -p '$films'"
-  inside "runuser -u player -- tee '$films/Test Film (2001).mp4' >/dev/null" <"$room/film.mp4"
+  convert -size 400x600 gradient:orange-navy "$room/poster.jpg"
+  inside "runuser -u player -- mkdir -p '$films/Test Film (2001)'"
+  inside "runuser -u player -- tee '$films/Test Film (2001)/Test Film (2001).mp4' >/dev/null" <"$room/film.mp4"
+  inside "runuser -u player -- tee '$films/Test Film (2001)/poster.jpg' >/dev/null" <"$room/poster.jpg"
   echo "The folder: $(api folders "{\"path\": \"$films\"}")"
   work=""
   is_in_the_library() {
     work="$(api library | jq -er '[.. | objects | select(.title? == "Test Film (2001)")][0] | .id')"
   }
   wait_for "The film is in the library" 60 is_in_the_library
+  echo "The film: $(api "works/$work")"
   sleep 5
   picture with-film
   echo "The launch: $(api launches "{\"workId\": \"$work\"}")"
@@ -285,6 +295,34 @@ film() {
   (($(difference with-film after-film) <= 9)) || fail "Media Center did not come back after the film"
 }
 goes_on_without film
+
+# It has no copy protection, so this says nothing about discs from a shop.
+disc() {
+  say "A DVD"
+  ffmpeg -loglevel error -f lavfi -i color=blue:size=720x480:rate=30000/1001 -f lavfi -i sine -t 30 \
+    -target ntsc-dvd -aspect 16:9 "$room/disc.mpg"
+  VIDEO_FORMAT=NTSC dvdauthor -o "$room/disc" -t "$room/disc.mpg"
+  VIDEO_FORMAT=NTSC dvdauthor -o "$room/disc" -T
+  genisoimage -quiet -dvd-video -V TEST_DISC -o "$room/disc.iso" "$room/disc"
+  echo "change ide2-cd0 $room/disc.iso" | socat - "UNIX-CONNECT:$room/monitor"
+  disc_is_there() { api devices | jq -e '.discDrives[] | select(.film != null)'; }
+  wait_for "The disc opened by itself" 60 disc_is_there
+  echo "The drive: $(api devices | jq -c .discDrives)"
+  picture with-disc
+  local drive
+  drive="$(api devices | jq -r '.discDrives[] | select(.film != null) | .id')"
+  echo "The launch: $(api launches "$(api "devices/$drive/film" '{}' | jq -c '{workId, sourceId}')")"
+  sleep 20
+  picture disc
+  color="$(convert "$pictures/disc.jpg" -crop 1x1+960+540 -format '%[fx:b>0.7&&r<0.3&&g<0.3]' info:)"
+  [[ "$color" == 1 ]] || fail "The DVD does not play"
+  sleep 25
+  ! inside pgrep -x vlc || fail "VLC did not close after the DVD"
+  echo "Letting go: $(api "devices/$drive/eject" '{}')"
+  disc_is_gone() { ! disc_is_there; }
+  wait_for "The disc is out" 30 disc_is_gone
+}
+goes_on_without disc
 
 say "An update, asked for on the TV"
 printf 'FROM %s\nRUN echo newer >/usr/lib/media-center/system-version\nLABEL org.opencontainers.image.version=newer\n' \
@@ -325,5 +363,27 @@ say "Steam gets to its first window"
 api steam '{}'
 sleep 100
 picture steam || true
+
+sleeps() {
+  say "Sleep, asked for on the TV"
+  inside 'pkill -u player steam' || true
+  sleep 10
+  picture before-sleep
+  # Nobody is there to press a button.
+  inside 'rtcwake --mode no --seconds 40'
+  ask_computer sleep
+  sleep 60
+  wait_for "It woke up" 120 inside 'journalctl -b -k | grep "PM: suspend exit"'
+  api computer
+  sleep 5
+  picture after-sleep
+  (($(difference before-sleep after-sleep) <= 9)) || fail "The TV shows something else after sleeping"
+}
+goes_on_without sleeps
+
+say "Turning off, asked for on the TV"
+ask_computer turnOff
+is_off() { [[ ! -e "$room/qemu.pid" ]]; }
+wait_for "It is off" 120 is_off
 [[ -z "${failures[*]}" ]] || { echo "FAILED: ${failures[*]}" >&2; exit 1; }
 say "Everything works"

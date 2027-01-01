@@ -13,6 +13,8 @@ pub struct ComputerView {
     pub is_updating: bool,
     /// Whether the last look for an update failed.
     pub update_failed: bool,
+    /// Where the library and the games are. `None` when the system doesn't say.
+    pub free_bytes: Option<u64>,
 }
 
 /// What the owner can tell this computer to do.

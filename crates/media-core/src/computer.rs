@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 use std::io::{Error, ErrorKind, Result};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use contracts::{ComputerTask, ComputerView};
@@ -49,7 +49,7 @@ impl Computer {
     }
 
     /// `None` on a system that isn't ours.
-    pub fn view(&self) -> Result<Option<ComputerView>> {
+    pub fn view(&self, data: &Path) -> Result<Option<ComputerView>> {
         let text = match std::fs::read(&self.state) {
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
             text => text?,
@@ -62,6 +62,7 @@ impl Computer {
             before: state.before,
             is_updating: update == "activating",
             update_failed: update == "failed",
+            free_bytes: desktop::free_space(data),
         }))
     }
 
@@ -110,14 +111,14 @@ mod tests {
                 .into(),
             connections: Connections::default(),
         };
-        assert!(computer.view().unwrap().is_none());
+        assert!(computer.view(&folder).unwrap().is_none());
         let refused = computer.run_task(ComputerTask::Restart).unwrap_err();
         assert_eq!(refused.kind(), ErrorKind::NotFound);
         assert!(!notes.exists());
 
         let state = r#"{"version": "0.1.7", "next": "0.1.8", "before": null}"#;
         std::fs::write(&computer.state, state).unwrap();
-        let view = computer.view().unwrap().unwrap();
+        let view = computer.view(&folder).unwrap().unwrap();
         assert_eq!(view.next.as_deref(), Some("0.1.8"));
         assert!(view.is_updating && !view.update_failed && view.before.is_none());
         computer.run_task(ComputerTask::GoBack).unwrap();
