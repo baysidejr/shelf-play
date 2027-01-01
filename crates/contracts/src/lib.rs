@@ -3,8 +3,11 @@
 mod appearance;
 mod capability;
 mod choice;
+mod computer;
+mod connections;
 mod device;
 mod fixture;
+mod gog;
 mod job;
 mod launch;
 mod projection;
@@ -19,11 +22,17 @@ pub use appearance::{
 };
 pub use capability::{Capability, CapabilityReport, Diagnostics, Status};
 pub use choice::{ChoicesView, Choose, FilmPlayer, Scraper, Sounds};
+pub use computer::{Behind, ComputerTask, ComputerView, RunOnComputer};
+pub use connections::{
+    AskBluetooth, AskSound, AskWifi, BluetoothDevice, BluetoothView, SoundOutput, SoundView,
+    WifiNetwork, WifiView,
+};
 pub use device::{
-    CartridgeSummary, DevicesView, DiscDriveView, DiscFilm, DiscKind, Drive, DriveGame,
-    RegisterCartridge, TitleMatch,
+    CartridgeSummary, CopiesView, CopyGame, CopyState, CopyView, DevicesView, DiscDriveView,
+    DiscFilm, DiscKind, Drive, DriveGame, InstalledGame, RegisterCartridge, TitleMatch,
 };
 pub use fixture::{ArtFallback, DeviceState, Devices, Fixture, FixtureError, LaunchAdapter};
+pub use gog::{AskGog, GogGame, GogTask, GogTaskState, GogView};
 pub use job::{BackupMode, BackupPlan, Destination, JobState, JobView, StartBackup};
 pub use launch::{Anchor, Choice, LaunchReceipt, LaunchRequest, LaunchState};
 pub use projection::{

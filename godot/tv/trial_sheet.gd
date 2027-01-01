@@ -56,7 +56,7 @@ func hear(news: Dictionary) -> void:
 func press(input: String) -> void:
 	_backs = _backs + 1 if input == "back" else 0
 	if _backs == 2:
-		_close(-1)
+		close(-1)
 
 
 func _input(event: InputEvent) -> void:

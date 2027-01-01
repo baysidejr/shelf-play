@@ -46,6 +46,30 @@ struct Task {
     arguments: String,
 }
 
+/// Windows doesn't care about capital letters, so a game may write a path in another way than it is on the
+/// disk. Linux does care.
+fn as_on_disk(folder: &Path, path: &str) -> String {
+    let mut found = String::new();
+    for part in path.split('/') {
+        let here = folder.join(&found);
+        let same = |name: &String| name.to_lowercase() == part.to_lowercase();
+        let other = || {
+            let names = here.read_dir().ok()?.flatten();
+            let mut names = names.filter_map(|entry| entry.file_name().into_string().ok());
+            names.find(same)
+        };
+        let name = match here.join(part).exists() {
+            true => None,
+            false => other(),
+        };
+        if !found.is_empty() {
+            found.push('/');
+        }
+        found.push_str(name.as_deref().unwrap_or(part));
+    }
+    found
+}
+
 /// Reads the main task of the game in `relative`, which is below the approved folder `root`.
 pub fn gog_task(root: &Path, relative: &str, game: &str) -> Result<PlayTask, CannotPlay> {
     let real = root.canonicalize().map_err(|_| CannotPlay::Missing)?;
@@ -76,6 +100,7 @@ pub fn gog_task(root: &Path, relative: &str, game: &str) -> Result<PlayTask, Can
         if !domain::is_contained(path) {
             return Err(CannotPlay::Unclear);
         }
+        let path = &as_on_disk(&folder, path);
         let found = inside(&folder, path).ok_or(CannotPlay::Missing)?;
         Ok((found, root.join(relative).join(path)))
     };

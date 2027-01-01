@@ -71,6 +71,8 @@ pub struct CartridgeSummary {
 pub struct DriveGame {
     pub id: Id,
     pub title: String,
+    /// GOG's own ID, for a game from there.
+    pub gog: Option<String>,
     /// The same release is in the library already.
     pub work_id: Option<Id>,
     /// A title with the same name, which may be the same game.
@@ -93,4 +95,48 @@ pub struct RegisterCartridge {
     /// The title it belongs to. Without this the game gets a title of its own.
     #[serde(default)]
     pub work_id: Option<Id>,
+}
+
+/// The games that can go on a cartridge, and the copy that is being made or was made last.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopiesView {
+    pub games: Vec<InstalledGame>,
+    pub current: Option<CopyView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstalledGame {
+    /// GOG's own ID.
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopyView {
+    pub title: String,
+    /// What the owner calls the drive.
+    pub drive: String,
+    pub state: CopyState,
+    pub percent: u8,
+    /// Why it did not work, and what to do about it.
+    pub reason: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CopyState {
+    Running,
+    Done,
+    Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CopyGame {
+    pub drive_id: Id,
+    /// GOG's own ID.
+    pub game_id: String,
 }

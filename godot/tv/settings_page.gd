@@ -19,6 +19,14 @@ func _read(path: String) -> Dictionary:
 	return reply["body"] if reply["status"] == 200 and reply["body"] is Dictionary else {}
 
 
+## Whether something works on this computer.
+func _can(id: String) -> bool:
+	var report: Dictionary = await _read("/capabilities")
+	var all: Array = report.get("capabilities", [])
+	return all.any(func(one: Dictionary) -> bool:
+		return one["id"] == id and one["status"] == "available")
+
+
 ## Changes something, and says so or why not.
 func _choose(wanted: Dictionary, done: String = "") -> bool:
 	var reply: Dictionary = await _host.client.write("/choices", wanted, "", HTTPClient.METHOD_PUT)

@@ -56,6 +56,8 @@ fn answer(mut stream: TcpStream, bank: u16, heard: &Sender<String>) -> std::io::
     let path = first.split(' ').nth(1).unwrap_or("").to_owned();
     let page = match path.as_str() {
         "/game" => GAME.to_owned(),
+        "/sign-in" => "<button onclick=\"location = '/let-in'\">Sign in</button>".to_owned(),
+        "/done" | "/done?code=ab-1" => "<script>fetch('/heard?shown')</script>".to_owned(),
         "/pushy" => PUSHY.to_owned(),
         "/cart" => CART.replace("BANK", &bank.to_string()),
         "/" => BANK.to_owned(),
@@ -63,6 +65,10 @@ fn answer(mut stream: TcpStream, bank: u16, heard: &Sender<String>) -> std::io::
     };
     if let Some((_, what)) = path.split_once("/heard?") {
         let _ = heard.send(what.to_owned());
+    }
+    if path == "/let-in" {
+        let back = "HTTP/1.1 302 Found\r\nLocation: /done?code=ab-1\r\nContent-Length: 0\r\n\r\n";
+        return stream.write_all(back.as_bytes());
     }
     write!(
         stream,
@@ -144,10 +150,43 @@ fn a_page_does_not_click_by_itself() {
             .spawn()
             .unwrap(),
     );
-    let next = || heard.recv_timeout(Duration::from_secs(30)).unwrap();
+    // The first window on a fresh computer once took longer than 30 seconds to open.
+    let next = || heard.recv_timeout(Duration::from_secs(90)).unwrap();
     assert_eq!(next(), "ready");
     window.press("ok");
     assert_eq!(next(), "clicked=1");
+    drop(window);
+    let _ = std::fs::remove_dir_all(profile);
+}
+
+#[test]
+#[ignore = "needs a display"]
+fn a_sign_in_ends_with_the_address_that_it_was_for() {
+    let _screen = SCREEN.lock().unwrap_or_else(PoisonError::into_inner);
+    let (tell, heard) = channel();
+    let store = format!("http://127.0.0.1:{}", serve(0, &tell));
+    let name = format!("sign-in-{}", std::process::id());
+    let profile = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let mut window = Window(
+        Command::new(env!("CARGO_BIN_EXE_store-window"))
+            .args(["--store", "gog", "--read-input"])
+            .args(["--cart", &format!("{store}/sign-in")])
+            .args(["--until", &format!("{store}/done")])
+            .arg("--profile")
+            .arg(&profile)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    std::thread::sleep(Duration::from_secs(3));
+    window.press("down ok");
+    let mut said = String::new();
+    let mut output = BufReader::new(window.0.stdout.take().unwrap());
+    output.read_line(&mut said).unwrap();
+    assert_eq!(said.trim(), format!("{store}/done?code=ab-1"));
+    assert!(window.0.wait().unwrap().success());
+    assert!(heard.try_recv().is_err(), "that page is not shown");
     drop(window);
     let _ = std::fs::remove_dir_all(profile);
 }

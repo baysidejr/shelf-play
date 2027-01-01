@@ -46,6 +46,9 @@ Your library is in this folder:
 Arrows, OK and Back work as on any remote. On a keyboard, use the arrow keys, Enter and Escape. M opens Settings, and
 P plays the selected title. A controller works too, with its left stick or its direction pad.
 
+On Linux, hold the button in the middle of a controller to get back to Media Center from a game. On the Media Center
+system, you can then return to the game or close it.
+
 ## Settings
 
 The left side has the pages, and the right side what you can choose on each. Back goes to the pages, and once more
@@ -61,7 +64,7 @@ closes Settings.
 | Film player | The player for films and discs, and where covers come from |
 | Online services | Your keys for The Movie Database, Claude, GitHub, IGDB and TheGamesDB, and whether they work |
 | Store | The country for prices, and signing out |
-| This computer | Opening at the start, what works here, and trying out the remote |
+| This computer | Opening at the start, what works here, and trying out the remote. On the Media Center system also Wi-Fi, Bluetooth, sound, updates, going back and turning the computer off |
 
 ## Store
 
@@ -167,6 +170,12 @@ Choose **Add a folder** in Settings, under **Games and films**, and go to the fo
 whether it has Steam games, GOG games or films. The folders of Steam and GOG on this computer are offered already.
 Their titles show up within a moment.
 
+**Open Steam** there opens its Big Picture, where you sign in and install games. They show up here within ten minutes.
+
+On Linux, the Media Center system also gets the games of your GOG account. Choose **Your GOG games** there, sign in on
+GOG's own page, and choose a game to install, update or delete it. One game comes after the other, and goes on after a
+restart. What a game saved stays when it is deleted.
+
 The list is also in `roots.json` in the library folder. Changes there count within ten minutes:
 
 ```json
@@ -193,9 +202,15 @@ Both the short key and the long token work. Media Center then sends the title an
 nothing else. It shows a cover only when exactly one film fits, so name the folder with the year:
 `Heat (1995)`. It asks again after a month when it found nothing. Take the key away to stop.
 
-GOG games start directly, and Steam games start through Steam. Films open in the program that this computer uses for
+GOG games start directly, and Steam games start through Steam. On Linux, GOG games for Windows need
+[umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), which the Media Center system brings along. The
+first one takes a few minutes to start, because Proton is downloaded then. Each game saves in a Windows folder of its
+own, in `windows-games` next to the library folder.
+
+Films open in the program that this computer uses for
 them. If PowerDVD or [VLC](https://www.videolan.org) is installed, Settings offers it too, also for discs and for
 folders with a copy of a whole disc. VLC is free and closes by itself after a film, so Media Center comes back.
+The Media Center system comes with VLC and uses it from the start.
 
 If Windows has no player for a kind of film yet, it asks which one to use. That question can hide behind other windows.
 Double-click a film once, choose a player and then **Always**.
@@ -213,6 +228,10 @@ Settings hides the selected title under **This title**, and **Games and films** 
 A drive with a GOG game, or with a folder that has one program in it, can become a cartridge. Connect it and open
 Cartridges. From then on it offers that game whenever it is connected, and needs your approval again if the game's
 program changes.
+
+Cartridges also copies a game to a drive: choose **Copy a game to** the drive, and then one of the GOG games on this
+computer. Use a drive that is formatted as exFAT if it should work on Windows and on the Media Center system. What a game
+saves stays on each computer, as far as the game itself saves it outside of its folder.
 
 ## Discs
 

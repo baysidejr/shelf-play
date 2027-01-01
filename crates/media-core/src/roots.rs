@@ -115,6 +115,31 @@ fn usual_folders() -> Vec<(PathBuf, Contents)> {
     folders
 }
 
+/// Lists the folder of Steam once it is there, and says whether that is done. Only for a system that is all
+/// ours, where nobody else would. Who takes it off the list again is not asked twice.
+pub fn add_steam(data: &Path) -> Result<bool, FolderError> {
+    let done = data.join("steam-added");
+    if done.exists() {
+        return Ok(true);
+    }
+    let mut usual = usual_folders().into_iter();
+    let is_steam = |(path, contents): &(PathBuf, Contents)| {
+        *contents == Contents::Steam && path.join("steamapps").is_dir()
+    };
+    let Some((path, _)) = usual.find(is_steam) else {
+        return Ok(false);
+    };
+    let wanted = AddFolder {
+        path: path.to_string_lossy().into_owned(),
+        contents: Some(FolderContents::Steam),
+    };
+    match add_folder(data, &wanted) {
+        Ok(_) | Err(FolderError::Listed) => std::fs::write(done, "")?,
+        Err(error) => return Err(error),
+    }
+    Ok(true)
+}
+
 fn is_same(one: &Path, other: &Path) -> bool {
     match (one.canonicalize(), other.canonicalize()) {
         (Ok(one), Ok(other)) => one == other,

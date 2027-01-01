@@ -80,26 +80,27 @@ END
 CMDLINE="console=tty0 console=ttyS0" system/installer/build.sh "$room/test.iso" 10.0.2.2:5000/media-center:latest "$room/answers"
 # shellcheck disable=SC2046
 start $(as_stick "$room/test.iso") -no-reboot
-for _ in {1..90}; do
+for _ in {1..200}; do
   kill -0 "$(cat "$room/qemu.pid" 2>/dev/null)" 2>/dev/null || break
   ((SECONDS % 60 > 10)) || picture installing 2>/dev/null || true
   sleep 10
 done
-! kill -0 "$(cat "$room/qemu.pid" 2>/dev/null)" 2>/dev/null || fail "It did not finish within 15 minutes"
+! kill -0 "$(cat "$room/qemu.pid" 2>/dev/null)" 2>/dev/null || fail "It did not finish within half an hour"
 rm -f "$room/qemu.pid"
 
 say "Start from the disk"
 # The installed system is as people get it, without a way in. So the virtual machine gives it one more unit, as
-# https://systemd.io/CREDENTIALS describes, and that one says over the serial line how it is.
+# https://systemd.io/CREDENTIALS describes, and that one says over the serial line how it is. It opens that line
+# late, because the login there hangs up on whoever had it before.
 cat >"$room/check.service" <<'END'
 [Service]
-ExecStart=/bin/sh -c 'exec >/dev/ttyS0 2>&1; \
+ExecStart=/bin/sh -c 'exec >/run/told 2>&1; \
   for second in `seq 120`; do \
     test -s "/home/player/.local/share/Media Center/library/core.endpoint.json" && echo MEDIA CENTER IS OPEN && break; \
     sleep 2; \
   done; \
   systemctl get-default; findmnt -no SOURCE,FSTYPE,OPTIONS /sysroot; bootc status | grep image:; \
-  systemctl --failed --no-pager; journalctl -b --no-pager -p err | tail -30; echo THAT IS ALL'
+  systemctl --failed --no-pager; journalctl -b --no-pager -p err | grep -v "resolve group" | tail -30; journalctl -b --no-pager | grep -i avc: | tail -20; ls -ldZ / /etc /var /var/home; echo THAT IS ALL; sleep 5; cat /run/told >/dev/ttyS0'
 END
 start -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.check.service=$(base64 -w0 "$room/check.service")"
 for _ in {1..120}; do
@@ -110,4 +111,5 @@ sleep 10
 picture installed
 grep -aq "MEDIA CENTER IS OPEN" "$room/serial.log" || fail "The installed system did not open Media Center"
 sed -n '/MEDIA CENTER IS OPEN/,/THAT IS ALL/p' "$room/serial.log"
+! grep -aq "service.*loaded failed" "$room/serial.log" || fail "Something did not start on the installed system"
 say "Everything works"

@@ -268,6 +268,7 @@ impl Cartridges {
             games.push(DriveGame {
                 id: payload_id(&game.payload)?,
                 title: game.title,
+                gog: game.payload.gog,
                 work_id,
                 alike: alike.map(|(work_id, title)| TitleMatch { work_id, title }),
             });
@@ -360,7 +361,7 @@ impl Cartridges {
     }
 
     /// The volume behind a drive that the TV app shows, if it is still the same one.
-    async fn volume(&self, drive: &Id) -> Result<Volume, CartridgeError> {
+    pub async fn volume(&self, drive: &Id) -> Result<Volume, CartridgeError> {
         let volume = self.slot(drive).await?.volume;
         let drives = self.drives.clone();
         let now = blocking(move || drives.list()).await?;

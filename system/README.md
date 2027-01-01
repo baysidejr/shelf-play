@@ -7,12 +7,15 @@ A Linux system for the living-room PC that starts in Media Center. It is an imag
 |---|---|
 | Start | SDDM signs the owner in, and [`session`](files/usr/libexec/media-center/session) opens Media Center in Gamescope. Where Gamescope can't run, such as in most virtual machines, Cage takes its place. |
 | Games | Whatever window opens last is in front. Media Center is behind it, and comes back when it closes. Nothing there knows one store from another. |
-| Updates | Once a day the computer gets the newest image in the background. It uses it from its next start on. |
-| Going back | The image before stays on the disk: `bootc rollback`. If the library is too new for it, the copy from before the upgrade comes back. |
+| GOG | [gogdl](https://github.com/Heroic-Games-Launcher/heroic-gogdl) installs the games of an account, and umu starts them with Proton. GOG's own page takes the password. |
+| Films | VLC comes along and plays them on the whole screen. |
+| Updates | Once a day the computer gets the newest image in the background. It uses it from its next start on. Settings shows when one is ready. |
+| Going back | The image before stays on the disk. Settings offers it under **This computer**, and the computer then skips the image that was left. If the library is too new for it, the copy from before the upgrade comes back. |
 | Account | `player`, without a password. Only somebody at the computer can use it. |
 
 `../.github/workflows/system.yml` builds the image and runs [`check.sh`](check.sh), which starts it in a virtual machine,
-opens something in front of Media Center, updates it and goes back. Only an image that got through is published, as
+opens something in front of Media Center, leaves it with the Home button, starts a small game for Windows,
+copies that game to a drive, plays a film, updates the system and goes back. Only an image that got through is published, as
 `ghcr.io/baysidejr/media-center-system`. That happens after each release, and once a week for what is new in Bazzite.
 In a pull request, the `system` label runs the same without publishing.
 
@@ -32,6 +35,6 @@ podman build --tag media-center-system --file system/Containerfile .
 
 ## Not there yet
 
-- Pages for Wi-Fi, Bluetooth, sound, the screen, updates and turning the computer off.
-- Starting and installing GOG games.
+- A page for the screen, and Wi-Fi of a company or school, which asks for more than a password.
+- Updating GOG games by themselves, and what some old ones need besides their files.
 - A signature on the image. Until then, a computer trusts what GitHub serves under that name.

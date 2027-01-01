@@ -1,0 +1,8 @@
+[Unit]
+Description=Go back to the Media Center system from before the last update
+Conflicts=media-center-update.service
+After=media-center-update.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/media-center/go-back

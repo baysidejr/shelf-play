@@ -25,11 +25,27 @@ func rows() -> Array[SettingsRow]:
 		var answer: Dictionary = reply["body"]
 		result.append(SettingsRow.new("The list of folders can't be read", Callable(),
 			str(answer.get("message", ""))))
+	if await _can("install.gog"):
+		result.append(SettingsRow.new("Your GOG games", _show_gog_games, "Install the games of your account"))
+	result.append(SettingsRow.new("Open Steam", _open_steam,
+		"Sign in and install games there. They show up here by themselves"))
 	result.append(SettingsRow.new("Add a folder", _browse, "With Steam games, GOG games or films"))
 	result.append(SettingsRow.new("Look for new games and films", _look_now,
 		"This also happens by itself every ten minutes"))
 	result.append(SettingsRow.new("Show hidden titles", _choose_hidden, "And put one back"))
 	return result
+
+
+func _show_gog_games() -> void:
+	_host.settings.show_guest(GogPage.new(_host), "Your GOG games")
+
+
+func _open_steam() -> void:
+	var reply: Dictionary = await _host.client.write("/steam", {})
+	if reply["status"] == 202:
+		_host.noticed.emit("Opening Steam")
+	else:
+		_host.say_why(reply)
 
 
 func _look_at(folder: Dictionary) -> void:

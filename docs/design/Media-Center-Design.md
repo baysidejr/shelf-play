@@ -509,6 +509,18 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `POST /v1/folders` | Path, and optionally what it holds | The new folder. `NOTHING_FOUND` when it holds no games or films. |
 | `DELETE /v1/folders/{name}` | Name | Takes it off the list. Its titles stay in the library, and can't start. No file changes. |
 | `POST /v1/folders/look` | None | Looks for new games and films now. |
+| `GET /v1/gog` | None | Whether somebody is signed in, and the account's games: installed or not, and what gets done with each. |
+| `POST /v1/gog` | A game and `install`, `update`, `remove` or `null` | Does that in the background, one game after the other. `null` takes it back. |
+| `POST /v1/steam` | None | Steam opens its Big Picture. |
+| `POST /v1/gog/sign-in` | None | GOG's own sign-in opens in the window for the stores. `DELETE` forgets it. |
+| `GET /v1/computer` | None | The version of the Media Center system, and the ones before and after it. Not there on any other system. |
+| `POST /v1/computer` | `sleep`, `restart`, `turnOff`, `update` or `goBack` | The computer does that. |
+| `GET /v1/wifi`, `/v1/bluetooth`, `/v1/sound` | None | The networks, the devices without a cable and the outputs for sound around the Media Center system. Not there on any other system. |
+| `POST /v1/wifi` | `connect` with a name and perhaps a password, or `forget` | The computer does that. |
+| `POST /v1/bluetooth` | `connect` or `forget`, with an address | The computer does that, and pairs the device first if that is needed. |
+| `POST /v1/sound` | An output, a volume or both | The sound goes there from now on. |
+| `GET /v1/behind` | None | The title of the game or program behind the TV app on the Media Center system. Not there if nothing else is open. |
+| `POST`, `DELETE /v1/behind` | None | Goes back to it, or closes it. |
 | `GET /v1/timelines` | None | The histories that Claude writes or wrote and that wait for the owner, how many games have none, and about what the answers cost so far. |
 | `POST /v1/timelines` | Work ID, or `null` for every game without a history | Puts them in line. `NOT_SET_UP` without a key. |
 | `DELETE /v1/timelines` | None | Stops the one being written and forgets the ones in line. |
@@ -542,6 +554,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `PUT`, `POST` and `DELETE /v1/tags/pairing` | Work ID and optional source ID to begin | The next tap pairs that tag, a tag of another title is taken over, or pairing stops. |
 | `PUT` and `DELETE /v1/tags/trial` | None | For a minute, or until it stops, a tap only says what it would start. |
 | `DELETE /v1/works/{id}/tags` | Work ID | Its tags start nothing any more. |
+| `GET`, `POST`, `DELETE /v1/copies` | To start: drive ID and GOG ID | Copies an installed GOG game to the drive, which then is a cartridge. Shows how far that is, and stops it. |
 | `POST /v1/registrations` | Drive ID, game ID and optional work ID | The drive is a cartridge. Only the TV app's own sheet asks for this. |
 | `DELETE /v1/registrations/{id}` | Cartridge ID | It starts nothing any more. Its title and history stay. |
 | `GET /v1/recent` | None | The titles last played. |

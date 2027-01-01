@@ -1,0 +1,10 @@
+[Unit]
+Description=Tell Media Center which system runs
+ConditionPathExists=/run/ostree-booted
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/media-center/state
+
+[Install]
+WantedBy=multi-user.target

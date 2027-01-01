@@ -2,4 +2,16 @@
 # Gets the newest system next to the one that runs. The computer uses it from its next start on, and keeps
 # the one before.
 set -euo pipefail
-exec bootc upgrade --quiet
+
+left=/var/lib/media-center/left
+if [[ -s "$left" ]]; then
+  # The owner went back from this one, so it waits for another.
+  image="$(bootc status --json | jq -r .status.booted.image.image.image)"
+  newest="$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://$image")"
+  if [[ "$newest" == "$(<"$left")" ]]; then
+    echo "The newest system is the one that the owner left"
+    exit 0
+  fi
+fi
+bootc upgrade --quiet
+/usr/libexec/media-center/state

@@ -20,10 +20,13 @@ inside() {
 }
 fail() {
   echo "FAILED: $1" >&2
-  picture failed || true
+  picture "failed-$SECONDS" || true
+  inside 'tail -n 20 "/home/player/.local/share/Media Center/library/log/"*.log' || true
   inside 'systemctl --failed --no-pager; bootc status | grep -i "image\|version"
     journalctl -b --no-pager -p warning | grep -v "udev\|NameOwnerChanged" | tail -40
-    journalctl -b --no-pager -t media-center-session | grep -v "INFO\|> \|xkbcomp" | tail -80' || tail -60 "$serial"
+    journalctl -b --no-pager -t media-center-session | grep -v "\[I[Nn][Ff][Oo]\]\|> \|xkbcomp" | tail -80
+    ps -u player -o pid,etimes,stat,args --sort=pid | cut -c1-200 | tail -40
+    du -sh /home/player/.local/share/{umu,Steam/compatibilitytools.d} /home/player/.cache/umu 2>/dev/null; true' || tail -60 "$serial"
   exit 1
 }
 clean_up() {
@@ -55,9 +58,30 @@ wait_for() {
 }
 boot_id() { inside cat /proc/sys/kernel/random/boot_id; }
 is_another_boot() { local now; now="$(boot_id)" && [[ "$now" != "$last_boot" ]]; }
-restart() {
+# What the service answers the TV app. It belongs to the session of the TV, so this also shows what that may do.
+api() {
+  local address secret token
+  read -r address secret < <(inside 'jq -r "[.address, .secret] | @tsv" \
+    "/home/player/.local/share/Media Center/library/core.endpoint.json"')
+  token="$(inside "curl -fsS http://$address/v1/session --json '{\"secret\": \"$secret\", \"version\": 1}'" | jq -r .token)"
+  # shellcheck disable=SC2016
+  inside "curl -sS -H 'Authorization: Bearer $token' -H 'Idempotency-Key: check-$RANDOM' http://$address/v1/$1 ${2:+--json '$2'}"
+}
+state_has() {
+  local now
+  now="$(api computer)"
+  echo "It says: $now" >&2
+  [[ "$now" == *"$1"* ]]
+}
+ask_computer() {
+  local answer
+  # It may be gone before it can answer.
+  answer="$(api computer "{\"task\": \"$1\"}")" || (($? == 255)) || fail "The computer could not be asked to $1"
+  [[ -z "$answer" ]] || fail "The computer refused to $1: $answer"
+}
+restart_with() {
   last_boot="$(boot_id)"
-  inside systemctl reboot || true
+  ask_computer "$1"
   wait_for "The restart" 300 is_another_boot
 }
 shows_media_center() {
@@ -66,6 +90,13 @@ shows_media_center() {
   sleep 15
 }
 version() { inside cat /usr/lib/media-center/system-version; }
+# The rest still gets its turn if this fails, because each run takes half an hour.
+failures=()
+goes_on_without() {
+  ("$1") || failures+=("$1")
+  inside 'pkill vkcube; pkill -f game.exe; pkill vlc' || true
+  sleep 3
+}
 # Runs something on the TV, as Media Center does when it starts a game.
 on_tv() {
   inside "pid=\$(pgrep -x media-center | head -1)
@@ -111,6 +142,18 @@ first="$(version)"
 inside 'systemctl --failed --no-pager; systemd-analyze; journalctl -b --no-pager -t media-center-session | grep -v "INFO\|> \|xkbcomp" | head -60'
 [[ "$(inside 'passwd --status player')" == "player L"* ]] || fail "The account should have no password"
 
+say "What did not start"
+# Only to look at.
+inside 'systemctl --failed --no-pager --plain; journalctl -b --no-pager | grep -i "avc:\|ostreed.*\(denied\|Failed\)" | tail -20
+  ls -ldZ / /etc /var /var/home' || true
+
+say "The pages for the internet, Bluetooth and sound can be read"
+wifi="$(api wifi)" sound="$(api sound)" bluetooth="$(api bluetooth)"
+echo "$wifi $sound $bluetooth"
+[[ "$wifi" == *'"wired":true'* ]] || fail "It doesn't see the network cable"
+[[ "$sound" == *'"inUse":true'* ]] || fail "It doesn't see where the sound goes"
+[[ "$bluetooth" == *'"hasBluetooth":false'* ]] || fail "There should be no Bluetooth here"
+
 say "A game gets in front, and Media Center comes back after it"
 on_tv 'vkcube --c 1500 --width 1920 --height 1080' >"$pictures/game.log" 2>&1 &
 game=$!
@@ -125,34 +168,162 @@ echo "Game: $(difference media-center game), after it: $(difference media-center
 (($(difference media-center game) >= 10)) || fail "The game was not in front"
 (($(difference media-center after-game) <= 9)) || fail "Media Center did not come back"
 
+home_button() {
+  say "The Home button leaves a game, and goes back to it"
+  inside 'cat >/root/controller' <"$(dirname "$0")/controller.py"
+  inside 'systemd-run --quiet --unit=controller python3 /root/controller'
+  wait_for "The controller is there" 20 inside 'test -p /run/controller'
+  # Only to look at.
+  # shellcheck disable=SC2016
+  inside 'getfacl --omit-header --absolute-names $(ls /dev/input/event* | tail -1)
+    tr "\0" "\n" </proc/$(pgrep -x media-core | head -1)/environ | grep "DISPLAY\|DESKTOP"' || true
+  press() { inside "echo '$*' >/run/controller"; sleep 4; }
+  on_tv 'vkcube --wsi xcb --c 100000 --width 1920 --height 1080' >"$pictures/game.log" 2>&1 &
+  sleep 8
+  press home
+  picture home-button
+  (($(difference game home-button) >= 10)) || fail "The Home button did not leave the game"
+  press down ok
+  picture back-in-game
+  (($(difference game back-in-game) < $(difference home-button back-in-game))) || fail "It did not go back to the game"
+  press home
+  press down down ok
+  wait_for "The game closed" 20 inside '! pgrep vkcube'
+  picture after-home-button
+  (($(difference media-center after-home-button) <= 9)) || fail "Media Center did not stay after closing the game"
+}
+goes_on_without home_button
+
 say "The TV app comes back when it closes"
 old="$(inside pgrep -x media-center)"
 inside pkill -x media-center
 opened_again() { [[ "$(inside pgrep -x media-center)" != "$old" ]] && inside pgrep -x media-center; }
 wait_for "Another one" 30 opened_again
 
-say "An update"
-printf 'FROM %s\nRUN echo newer >/usr/lib/media-center/system-version\n' "$here:latest" >"$room/Containerfile"
+windows_game() {
+  say "A game for Windows from GOG, started on the TV"
+  # The first time, this downloads Proton and what it runs in.
+  x86_64-w64-mingw32-gcc -O2 -static -mwindows -o "$room/game.exe" "$(dirname "$0")/test-game/game.c" -lgdi32
+  games="/var/home/player/GOG Games"
+  inside "runuser -u player -- mkdir -p '$games/Test Game/bin'"
+  inside "runuser -u player -- tee '$games/Test Game/bin/game.exe' >/dev/null" <"$room/game.exe"
+  inside "runuser -u player -- tee '$games/Test Game/goggame-1.info' >/dev/null" <"$(dirname "$0")/test-game/goggame-1.info"
+  echo "The folder: $(api folders "{\"path\": \"$games\"}")"
+  work=""
+  is_in_the_library() {
+    work="$(api library | jq -er '[.. | objects | select(.title? == "Test Game")][0] | .id')"
+  }
+  wait_for "The game is in the library" 60 is_in_the_library
+  sleep 5
+  picture with-windows-game
+  echo "The launch: $(api launches "{\"workId\": \"$work\"}")"
+  wait_for "The game for Windows runs" 900 inside "test -s '$games/Test Game/bin/started.txt'"
+  sleep 8
+  picture windows-game
+  (($(difference with-windows-game windows-game) >= 10)) || fail "The game for Windows was not in front"
+  told="$(inside "cat '$games/Test Game/bin/started.txt'" | tr -d '\r')"
+  [[ "$told" == $'-conf\n..\\two words.conf' ]] || fail "The game for Windows got other arguments: $told"
+  sleep 45
+  picture after-windows-game
+  (($(difference with-windows-game after-windows-game) <= 9)) || fail "Media Center did not come back after the game for Windows"
+}
+goes_on_without windows_game
+
+cartridge() {
+  say "A drive that somebody plugs in becomes a cartridge"
+  truncate --size 1G "$room/stick.raw"
+  mkfs.vfat -F 32 -n CARTRIDGE "$room/stick.raw" >/dev/null
+  echo "drive_add 0 if=none,id=stick,format=raw,file=$room/stick.raw" | socat - "UNIX-CONNECT:$room/monitor"
+  echo "device_add usb-storage,drive=stick,id=stick" | socat - "UNIX-CONNECT:$room/monitor"
+  drive_is() {
+    local now
+    now="$(api devices | jq -c '.drives[] | select(.name == "CARTRIDGE")')"
+    echo "The drive: $now" >&2
+    [[ "$(jq -r .state <<<"$now")" == "$1" ]]
+  }
+  wait_for "The drive opened by itself" 60 drive_is empty
+  echo "All drives: $(api devices)"
+  local drive
+  drive="$(api devices | jq -r '.drives[] | select(.name == "CARTRIDGE") | .id')"
+  echo "The copy: $(api copies "{\"driveId\": \"$drive\", \"gameId\": \"1\"}")"
+  wait_for "It is a cartridge" 60 drive_is ready
+  sleep 3
+  picture cartridge
+  echo "Letting go: $(api "devices/$drive/eject" '{}')"
+  is_gone() { ! api devices | grep CARTRIDGE; }
+  wait_for "The drive can be unplugged" 30 is_gone
+}
+goes_on_without cartridge
+
+film() {
+  say "A film"
+  films="/var/home/player/Films"
+  # The usual kind of film: H.264 with AAC. It is all red, and half a minute long.
+  ffmpeg -loglevel error -f lavfi -i color=red:size=1280x720:rate=24 -f lavfi -i sine -t 30 \
+    -c:v libx264 -pix_fmt yuv420p -c:a aac "$room/film.mp4"
+  inside "runuser -u player -- mkdir -p '$films'"
+  inside "runuser -u player -- tee '$films/Test Film (2001).mp4' >/dev/null" <"$room/film.mp4"
+  echo "The folder: $(api folders "{\"path\": \"$films\"}")"
+  work=""
+  is_in_the_library() {
+    work="$(api library | jq -er '[.. | objects | select(.title? == "Test Film (2001)")][0] | .id')"
+  }
+  wait_for "The film is in the library" 60 is_in_the_library
+  sleep 5
+  picture with-film
+  echo "The launch: $(api launches "{\"workId\": \"$work\"}")"
+  sleep 15
+  picture film
+  # The middle of the screen and what is near its edges, so that a window of VLC doesn't count.
+  for place in 960+540 100+100 1800+1000; do
+    color="$(convert "$pictures/film.jpg" -crop "1x1+$place" -format '%[fx:r>0.7&&g<0.3&&b<0.3]' info:)"
+    [[ "$color" == 1 ]] || fail "The film does not fill the screen at $place"
+  done
+  sleep 25
+  ! inside pgrep -x vlc || fail "VLC did not close after the film"
+  picture after-film
+  (($(difference with-film after-film) <= 9)) || fail "Media Center did not come back after the film"
+}
+goes_on_without film
+
+say "An update, asked for on the TV"
+printf 'FROM %s\nRUN echo newer >/usr/lib/media-center/system-version\nLABEL org.opencontainers.image.version=newer\n' \
+  "$here:latest" >"$room/Containerfile"
 podman build --quiet --tls-verify=false --tag "$here:newer" "$room"
 podman push --quiet --tls-verify=false "$here:newer" "$here:latest"
 inside "printf '[[registry]]\nlocation = \"10.0.2.2:5000\"\ninsecure = true\n' >/etc/containers/registries.conf.d/check.conf"
-inside systemctl start media-center-update.service || fail "The update failed"
+state_has '"next":null,"before":null' || fail "It names other systems before there are any"
+ask_computer update
+update_is_ready() { state_has '"next":"newer"'; }
+wait_for "The update is ready" 400 update_is_ready
 [[ "$(version)" == "$first" ]] || fail "The system changed while it ran"
-restart
+restart_with restart
 [[ "$(version)" == newer ]] || fail "The update is not there after a restart"
 shows_media_center
 picture after-update
 
-say "Going back"
-inside bootc rollback
-restart
+say "Going back, asked for on the TV"
+state_has "\"next\":null,\"before\":\"$first\"" || fail "It doesn't name the system before"
+restart_with goBack
 [[ "$(version)" == "$first" ]] || fail "It did not go back"
 shows_media_center
+inside systemctl start media-center-update.service
+state_has '"next":null' || fail "It got the system again that the owner left"
 picture after-going-back
+
+say "The sign-in of GOG opens"
+# Only to look at, because it is GOG's own page.
+[[ "$(api gog)" == *'"signedIn":false'* ]] || fail "It can't get games from GOG"
+api gog/sign-in '{}'
+sleep 20
+picture gog-sign-in
+inside pkill store-window || true
+sleep 3
 
 say "Steam gets to its first window"
 # Only to look at, because it needs Valve's servers.
-on_tv 'bazzite-steam' >"$pictures/steam.log" 2>&1 &
+api steam '{}'
 sleep 100
 picture steam || true
+[[ -z "${failures[*]}" ]] || { echo "FAILED: ${failures[*]}" >&2; exit 1; }
 say "Everything works"

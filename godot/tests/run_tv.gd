@@ -4,10 +4,12 @@ extends SceneTree
 ## with `--part=store`. With a renderer,
 ## `--pictures=<directory>` saves a picture of each sheet.
 
-const TIME_LIMIT: float = 60.0
+const TIME_LIMIT: float = 120.0
 const STEPS: int = 600
 
 var _failures: int = 0
+## For whoever reads why it failed.
+var _waits_for: String = ""
 var _pictures: String = ""
 var _live: LiveHost
 var _view: MediaThemeView
@@ -17,7 +19,7 @@ var _taps: int = 0
 
 func _initialize() -> void:
 	create_timer(TIME_LIMIT).timeout.connect(func() -> void:
-		push_error("The TV app did not get to the end in time")
+		push_error("The TV app did not get to the end in time. It waited until %s. %s" % [_waits_for, _notices])
 		quit(1))
 	for argument: String in OS.get_cmdline_user_args():
 		if argument.begins_with("--pictures="):
@@ -483,6 +485,12 @@ func _use_a_cartridge() -> void:
 	await _notice("Orbit is not connected any more.")
 	_plug_in("unplugged", "plugged")
 	await _sheet("Orbit")
+	_plug_in("plugged", "unplugged")
+	await _notice("Orbit is not connected any more.")
+	# Nothing is left to play.
+	await _no_sheet()
+	_plug_in("unplugged", "plugged")
+	await _sheet("Orbit")
 	await _picture("cartridge")
 	_live.press("ok")
 	await _notice("Starting Orbit")
@@ -657,6 +665,127 @@ func _shop() -> void:
 	await _notice("The Store shows prices for Argentina.")
 	await _choose_in_settings("Sign out of Steam in the Store")
 	await _notice("Steam asks you to sign in next time.")
+	await _get_a_gog_game()
+	await _make_a_cartridge()
+	await _look_after_the_computer()
+
+
+## The games of a GOG account come without GOG Galaxy.
+func _get_a_gog_game() -> void:
+	await _choose_in_settings("Your GOG games")
+	await _until("the sign-in is offered", func() -> bool: return _row("Sign in to GOG") != null)
+	_live.press("ok")
+	await _notice("Opening GOG")
+	await _notice("Welcome back")
+	await _until("the games are there", func() -> bool: return _row("Night Market") != null)
+	_expect(_row("Steel Sky").value == "Installed", "it knows what is here")
+	_live.settings.list.place = _live.settings.list.rows.find(_row("Night Market"))
+	_live.press("ok")
+	await _sheet("Night Market")
+	_live.press("down")
+	_live.press("ok")
+	await _no_sheet()
+	await _until("it is on its way", func() -> bool: return _row("Night Market").value == "Installing, 64%")
+	await _picture("gog-games")
+	await _until("it is installed", func() -> bool: return _row("Night Market").value == "Installed")
+	_live.press("back")
+
+
+func _make_a_cartridge() -> void:
+	_leave_settings()
+	_plug_in("unplugged", "plugged")
+	await _until("the drive is there", func() -> bool:
+		return _live.library.devices["drives"] != [])
+	_live._on_requested({"action": "open_cartridges"})
+	await _sheet("Cartridges")
+	_expect(_live.sheet.rows[1] == "Copy a game to Red", _live.sheet.rows[1])
+	_live.press("down")
+	_live.press("ok")
+	await _sheet("Which game goes on Red?")
+	var games: Array[String] = _live.sheet.rows
+	for step: int in games.find("Night Market"):
+		_live.press("down")
+	_live.press("ok")
+	await _sheet("Make Red a cartridge with Night Market?")
+	await _picture("copy-to-a-cartridge")
+	_live.press("down")
+	_live.press("ok")
+	await _notice("Copying Night Market. Cartridges shows how far it is.")
+	await _sheet("Night Market")
+	_expect(_live.sheet.rows[0] == "Play", "it is a cartridge now")
+	_live.press("back")
+	await _no_sheet()
+
+
+## Where the whole system is Media Center, it also updates the computer and turns it off.
+func _look_after_the_computer() -> void:
+	await _open_page("This computer")
+	_expect(_row("Look for an update").value == "0.1.7", "the version is there")
+	await _picture("system")
+	await _open_page("About")
+	_expect(_row("Leave Media Center") == null, "there is nothing to leave it for")
+	_leave_settings()
+	_live.offer_to_leave()
+	await _sheet("Turn off this computer?")
+	_live.press("down")
+	await _picture("turn-off")
+	_live.press("ok")
+	await _no_sheet()
+	await _choose_in_settings("Look for an update")
+	await _notice("Media Center looks for an update. This page says when one is ready.")
+	await _choose_in_settings("Go back to the version before")
+	await _sheet("Go back?")
+	_live.press("down")
+	await _picture("go-back")
+	_live.press("ok")
+	await _no_sheet()
+	await _connect_things()
+
+
+## The programs of the system are stand-ins that know two networks, two devices and two outputs.
+func _connect_things() -> void:
+	await _choose_in_settings("Internet")
+	await _until("the networks are there", func() -> bool: return _row("Home") != null)
+	_expect(_row("Home").value == "Connected", "the network in use comes first")
+	await _picture("wifi")
+	await _down_to("Cafe")
+	_live.press("ok")
+	await _until("the keyboard is open", func() -> bool: return _live.settings.keys.visible)
+	await process_frame
+	for letter: String in "secret12":
+		_type(letter)
+	for input: String in ["right", "right", "right", "ok"] as Array[String]:
+		_live.press(input)
+	await _notice("Connecting to Cafe")
+	await _notice("Connected to Cafe")
+	await _choose_in_settings("Controllers and headphones")
+	await _until("the devices are there", func() -> bool: return _row("Headphones") != null)
+	_expect(_row("Pad").value == "Connected", "the controller works")
+	await _picture("bluetooth")
+	await _down_to("Headphones")
+	_live.press("ok")
+	await _sheet("Headphones")
+	_live.press("down")
+	_live.press("ok")
+	await _notice("Connecting to Headphones")
+	await _notice("Headphones is connected")
+	await _choose_in_settings("Sound")
+	await _until("the outputs are there", func() -> bool: return _row("TV") != null)
+	_expect(_row("Volume").value == "45%", "the volume is there")
+	await _picture("sound-output")
+	await _down_to("Box")
+	_live.press("ok")
+	await _notice("The sound comes from Box")
+
+
+func _down_to(label: String) -> void:
+	await _until("nothing else happens", func() -> bool: return not _live.settings.is_busy)
+	var list: SettingsList = _live.settings.list
+	for step: int in list.rows.size():
+		if list.rows[list.place].label == label:
+			return
+		_live.press("down")
+	_expect(false, "there is a row " + label)
 
 
 func _buy_a_game(store: StoreScreen) -> void:
@@ -800,11 +929,12 @@ func _notice(text: String) -> void:
 
 
 func _until(what: String, ready: Callable) -> void:
+	_waits_for = what
 	for step: int in STEPS:
 		if await ready.call():
 			return
 		await create_timer(0.02).timeout
-	push_error("%s, but it did not happen. Nothing after this can be right." % what)
+	push_error("%s, but it did not happen. Nothing after this can be right. %s" % [what, _notices])
 	quit(1)
 	await create_timer(TIME_LIMIT).timeout
 

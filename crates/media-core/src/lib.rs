@@ -12,10 +12,12 @@ use std::time::Duration;
 use backups::Backups;
 use broker::{Broker, Launcher};
 use cartridges::Cartridges;
+use copies::Copies;
 use covers::Covers;
 use discs::Discs;
 use event_pictures::EventPictures;
 use facts::Facts;
+use gog_games::GogGames;
 use home::Home;
 use keys::Keys;
 use library::{Library, LibraryError};
@@ -37,11 +39,15 @@ mod capabilities;
 mod cartridges;
 mod choices;
 mod claude;
+mod computer;
+mod connections;
+mod copies;
 mod covers;
 mod discs;
 mod event_pictures;
 mod facts;
 mod github;
+mod gog_games;
 mod home;
 mod keys;
 mod launcher;
@@ -49,6 +55,8 @@ mod log;
 mod login_agent;
 mod makemkv;
 mod pictures;
+mod plugs;
+mod proton;
 mod roots;
 mod server;
 mod shared;
@@ -57,9 +65,12 @@ mod tags;
 mod timelines;
 
 pub use cartridges::Drives;
+pub use computer::Computer;
+pub use connections::Connections;
 pub use covers::FilmSite;
 pub use event_pictures::{PictureSites, Reach};
 pub use facts::FactSites;
+pub use gog_games::GogOptions;
 pub use home::{ask_home, ask_to_quit, put_in_front, tell_tv_app};
 pub use launcher::ThisComputer;
 pub use pictures::PictureFinder;
@@ -71,6 +82,8 @@ pub type Failure = Box<dyn std::error::Error + Send + Sync>;
 
 /// A new drive or game shows up within this time.
 const LOOK_AGAIN: Duration = Duration::from_secs(10 * 60);
+
+const STEAM_AGAIN: Duration = Duration::from_secs(30);
 
 const CLOSING: Duration = Duration::from_millis(500);
 /// A busy TV app asks for news a little later. One that finds no service would start another.
@@ -138,6 +151,10 @@ pub struct Options {
     pub shared_site: SharedSite,
     /// The program that shows the stores' own pages, with its first arguments, instead of the usual one.
     pub store_window: Option<Vec<OsString>>,
+    /// The computer itself, where the whole system is ours.
+    pub computer: Computer,
+    /// What gets the games of a GOG account.
+    pub gog: GogOptions,
 }
 
 /// Runs until something fails. `Ok(None)` means that another one has this folder already.
@@ -211,6 +228,10 @@ pub async fn run(
         options.store_sites,
         options.store_window,
     )?);
+    let gog = GogGames::open(data, options.gog, look_now.clone(), log.clone())?;
+    let gog = Arc::new(gog);
+    let is_ours = options.computer.is_ours();
+    let tools = options.computer.connections.clone();
     let quit = Arc::new(Notify::new());
     let told = Arc::new(Notify::new());
     let router = server::router(Service {
@@ -220,6 +241,12 @@ pub async fn run(
         themes,
         home: home.clone(),
         cartridges: cartridges.clone(),
+        copies: Arc::new(Copies::new(
+            gog.clone(),
+            cartridges.clone(),
+            library.clone(),
+            log.clone(),
+        )),
         discs: discs.clone(),
         backups,
         covers: covers.clone(),
@@ -228,6 +255,8 @@ pub async fn run(
         look_now: look_now.clone(),
         event_pictures: event_pictures.clone(),
         stores,
+        computer: options.computer,
+        gog: gog.clone(),
         endpoint,
         data: data.into(),
         quit: quit.clone(),
@@ -259,11 +288,26 @@ pub async fn run(
         } => {}
         () = tags.watch(&library, &broker, &home) => {}
         () = timelines.work() => {}
+        () = gog.work() => {}
         () = timelines.look_for_shared() => {}
         () = event_pictures.work(&library, &log) => {}
         () = show => {}
+        () = wait_for_steam(data, &look_now, &log), if is_ours => {}
+        () = plugs::Plugs::default().watch(tools, &log), if is_ours && cfg!(target_os = "linux") => {}
     }
     Ok(Some(()))
+}
+
+/// On a system that is all ours, nobody else would tell this service that Steam has games now.
+async fn wait_for_steam(data: &Path, look_now: &Notify, log: &Log) {
+    loop {
+        match roots::add_steam(data) {
+            Ok(true) => break look_now.notify_one(),
+            Ok(false) => tokio::time::sleep(STEAM_AGAIN).await,
+            Err(error) => break log.problem("the folder of Steam", &error),
+        }
+    }
+    std::future::pending().await
 }
 
 /// Looks for games now and then. The cached library answers meanwhile.

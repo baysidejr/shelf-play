@@ -280,6 +280,7 @@ func _on_changed(topics: Array[String]) -> void:
 	elif topics.has("home.asked"):
 		_playing = ""
 		_come_to_front()
+		_ask_about_what_is_behind()
 	elif topics.has("launch.changed"):
 		_follow_game()
 	if topics.has("tag.used"):
@@ -333,6 +334,24 @@ func _come_to_front() -> void:
 		window.mode = _window_mode
 	window.grab_focus()
 	noticed.emit("Welcome back")
+
+
+## On our own system nothing else can go back to a game that still runs, or close it.
+func _ask_about_what_is_behind() -> void:
+	if sheet != null:
+		return
+	var reply: Dictionary = await client.read("/behind")
+	if reply["status"] != 200 or sheet != null:
+		return
+	var title: String = reply["body"]["title"]
+	if title.is_empty():
+		title = "what is open"
+	match await ask("Something is still open", title, ["Stay in Media Center", "Go back to it", "Close it"]):
+		1:
+			await client.write("/behind", {})
+		2:
+			noticed.emit("It closes now.")
+			await client.write("/behind", {}, "", HTTPClient.METHOD_DELETE)
 
 
 ## The Home command of `media-core` starts the TV app this way when it is closed.
@@ -460,8 +479,28 @@ func _close_settings() -> void:
 
 
 func offer_to_leave() -> void:
+	# There is nothing behind Media Center where it is the whole system.
+	var system: Dictionary = await client.read("/computer")
+	if system["status"] == 200:
+		await offer_power()
+		return
 	if await ask("Leave Media Center?", "", ["Stay", "Close Media Center"]) == 1:
 		await close()
+
+
+func offer_power() -> void:
+	var tasks: Array[String] = ["sleep", "restart", "turnOff"]
+	var choice: int = await ask("Turn off this computer?", "", ["Stay", "Sleep", "Restart", "Turn off"])
+	if choice > 0:
+		await run_on_computer(tasks[choice - 1])
+
+
+## Says so if it did not work.
+func run_on_computer(task: String) -> bool:
+	var reply: Dictionary = await client.write("/computer", {"task": task})
+	if reply["status"] != 204:
+		say_why(reply)
+	return reply["status"] == 204
 
 
 func show_sheet_of(kind: GDScript) -> void:

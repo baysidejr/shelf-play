@@ -32,6 +32,8 @@ if [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null; then
   xvfb-run --auto-servernum "${contrast[@]}"
   EXPECT_PICTURES=1 xvfb-run --auto-servernum "${preview[@]}"
   xvfb-run --auto-servernum "${shop[@]}"
+  windows=screen::tests::the_home_button_goes_to_media_center_and_back
+  xvfb-run --auto-servernum cargo test --profile "$profile" --locked -p desktop --lib -- --ignored --exact "$windows"
 else
   "${preview[@]}"
   # macOS asks a person first whether a program may move the pointer.

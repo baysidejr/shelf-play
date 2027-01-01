@@ -59,11 +59,26 @@ impl Visits {
         if self.is_open.swap(true, SeqCst) {
             return Err(VisitError::Busy);
         }
-        let result = self.start(store, cart, offer).await;
-        if result.is_err() {
-            self.closed();
+        let mut arguments: Vec<&str> = Vec::new();
+        if let Some((page, item)) = &offer {
+            arguments.extend(["--page", page]);
+            arguments.extend(item.iter().flat_map(|item| ["--item", item]));
         }
-        result
+        self.start(store, cart, &arguments).await
+    }
+
+    /// Opens a store's own sign-in, until the store leads to an address that starts with `until`. The window
+    /// says that address on its standard output.
+    pub async fn sign_in(
+        &self,
+        store: StoreName,
+        page: &str,
+        until: &str,
+    ) -> Result<Child, VisitError> {
+        if self.is_open.swap(true, SeqCst) {
+            return Err(VisitError::Busy);
+        }
+        self.start(store, page, &["--until", until]).await
     }
 
     pub fn closed(&self) {
@@ -74,27 +89,34 @@ impl Visits {
         &self,
         store: StoreName,
         cart: &str,
-        offer: Option<(String, Option<String>)>,
+        more: &[&str],
+    ) -> Result<Child, VisitError> {
+        let result = self.open_window(store, cart, more).await;
+        if result.is_err() {
+            self.closed();
+        }
+        result
+    }
+
+    async fn open_window(
+        &self,
+        store: StoreName,
+        cart: &str,
+        more: &[&str],
     ) -> Result<Child, VisitError> {
         let window = self.window.as_deref().unwrap_or_default();
         let (program, first) = window.split_first().ok_or(VisitError::NoProgram)?;
         let mut command = Command::new(program);
         command.args(first);
         command.args(["--store", name(store), "--cart", cart, "--profile"]);
-        command.arg(self.folder.join(name(store)));
-        if let Some((page, item)) = offer {
-            command.args(["--page", &page]);
-            if let Some(item) = item {
-                command.args(["--item", &item]);
-            }
-        }
+        command.arg(self.folder.join(name(store))).args(more);
         // Only there may a program move the pointer. A Wayland session has room for such programs.
         if cfg!(target_os = "linux") {
             command.env("GDK_BACKEND", "x11");
         }
         command
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null());
         let mut window = command.spawn()?;
         match timeout(OPENING, window.wait()).await {

@@ -9,6 +9,7 @@ use local_games::Contents;
 use crate::home;
 use crate::launcher::player;
 use crate::makemkv::makemkv;
+use crate::proton::umu;
 use crate::roots::{Root, read_roots};
 
 /// What there is for discs.
@@ -31,6 +32,8 @@ pub struct Now {
     pub covers: (Status, &'static str),
     /// Whether the program that shows the stores' own pages is there.
     pub store_window: bool,
+    /// Whether the program that gets GOG games is there.
+    pub gogdl: bool,
 }
 
 /// What was found on this computer.
@@ -46,6 +49,9 @@ struct Found<'a> {
     reader: bool,
     covers: (Status, &'static str),
     store_window: bool,
+    gogdl: bool,
+    /// Whether games for Windows start here.
+    windows_games: bool,
 }
 
 pub fn report(data: &Path, now: Now) -> CapabilityReport {
@@ -63,6 +69,8 @@ pub fn report(data: &Path, now: Now) -> CapabilityReport {
         reader: now.reader,
         covers: now.covers,
         store_window: now.store_window,
+        gogdl: now.gogdl,
+        windows_games: cfg!(windows) || umu().is_some(),
     };
     describe(&found, |root| root.path.is_dir())
 }
@@ -94,14 +102,20 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
 
         let label = format!("Start {store} games");
         // The GOG folders that are recognized hold games for Windows.
-        let (status, reason) = if !steam && found.system != "windows" {
-            let reason = "The GOG games that are found are made for Windows.";
+        let (status, reason) = if !steam && !found.windows_games {
+            let reason = "GOG games are made for Windows. On Linux, umu-launcher starts them.";
             (Unsupported, reason.into())
         } else {
             (status, reason)
         };
         add(&format!("play.{id}"), &label, status, &reason);
     }
+    let status = if found.gogdl { Available } else { Unsupported };
+    let reason = match found.system {
+        "linux" => "The program gogdl is missing. The Media Center system brings it along.",
+        _ => "GOG Galaxy installs them on this system.",
+    };
+    add("install.gog", "Install GOG games", status, reason);
     let (status, reason) = folders(found, &Contents::Movies, "movie", &is_there);
     add("find.movies", "Find movies", status, &reason);
     let (status, reason) = match (status, found.player) {
@@ -246,6 +260,8 @@ mod tests {
                     reader: true,
                     covers: (Status::Available, ""),
                     store_window: true,
+                    gogdl: system == "linux",
+                    windows_games: system == "windows",
                 };
                 let report = describe(&found, |_| true);
                 assert_eq!(report.system, system);
@@ -274,6 +290,8 @@ mod tests {
             reader: false,
             covers: (Status::NeedsSetup, "There is no key."),
             store_window: false,
+            gogdl: false,
+            windows_games: true,
         };
         let report = describe(&found, |_| false);
         assert_eq!(status(&report, "play.gog"), Status::Unavailable);

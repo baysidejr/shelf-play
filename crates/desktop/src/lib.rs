@@ -10,9 +10,12 @@ use std::time::{Duration, Instant};
 
 mod discs;
 mod drives;
+#[cfg_attr(not(target_os = "linux"), path = "no_screen.rs")]
+mod screen;
 
 pub use discs::{Disc, DiscDrive, DiscWatch};
 pub use drives::{Volume, eject, free_space, volumes};
+pub use screen::{behind, close_behind, show_again, show_behind};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Program {
@@ -20,6 +23,8 @@ pub struct Program {
     /// Where it looks for its own files.
     pub folder: PathBuf,
     pub arguments: Arguments,
+    /// What it finds in its environment besides what this program has.
+    pub environment: Vec<(&'static str, OsString)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,6 +38,12 @@ pub enum Arguments {
 pub fn start(program: &Program) -> io::Result<Child> {
     let mut command = Command::new(&program.path);
     command.current_dir(&program.folder);
+    command.envs(
+        program
+            .environment
+            .iter()
+            .map(|(name, value)| (name, value)),
+    );
     match &program.arguments {
         Arguments::List(list) => {
             command.args(list);
@@ -43,10 +54,51 @@ pub fn start(program: &Program) -> io::Result<Child> {
         }
         #[cfg(not(windows))]
         Arguments::Line(line) => {
-            command.args(line.split_whitespace());
+            command.args(split(line));
         }
     }
     quiet(&mut command).spawn()
+}
+
+/// Splits a line as most Windows programs do: quotes keep spaces together, and a backslash only means
+/// something in front of a quote.
+#[cfg(not(windows))]
+pub fn split(line: &str) -> Vec<String> {
+    let mut all = Vec::new();
+    let mut current: Option<String> = None;
+    let mut quoted = false;
+    let mut backslashes = 0;
+    for letter in line.chars() {
+        if letter == '\\' {
+            backslashes += 1;
+            continue;
+        }
+        let meant = if letter == '"' {
+            backslashes / 2
+        } else {
+            backslashes
+        };
+        let escaped = letter == '"' && backslashes % 2 == 1;
+        if backslashes > 0 {
+            let text = current.get_or_insert_default();
+            text.extend(std::iter::repeat_n('\\', meant));
+            backslashes = 0;
+        }
+        match letter {
+            '"' if !escaped => {
+                quoted = !quoted;
+                current.get_or_insert_default();
+            }
+            ' ' | '\t' if !quoted => all.extend(current.take()),
+            letter => current.get_or_insert_default().push(letter),
+        }
+    }
+    if backslashes > 0 {
+        let text = current.get_or_insert_default();
+        text.extend(std::iter::repeat_n('\\', backslashes));
+    }
+    all.extend(current);
+    all
 }
 
 /// Whether Windows refused to start a program because it wants to run as administrator.
@@ -57,7 +109,26 @@ pub fn needs_administrator(error: &io::Error) -> bool {
 
 /// Asks the Steam client to start a game. The client starts too if it has to.
 pub fn start_with_steam(app: u32) -> io::Result<()> {
-    open(steam_address(app).as_ref())
+    tell_steam(&steam_address(app))
+}
+
+/// Opens Steam for a person with a controller, who installs games there.
+pub fn open_steam() -> io::Result<()> {
+    tell_steam("steam://open/bigpicture")
+}
+
+fn tell_steam(address: &str) -> io::Result<()> {
+    // Without a desktop, nothing may know which program takes such an address. Bazzite starts Steam with more
+    // than its own program does.
+    let folders = std::env::var_os("PATH").filter(|_| cfg!(target_os = "linux"));
+    let found = ["bazzite-steam", "steam"].into_iter().find_map(|name| {
+        let mut folders = std::env::split_paths(folders.as_ref()?);
+        folders.find_map(|folder| Some(folder.join(name)).filter(|program| program.is_file()))
+    });
+    match found {
+        Some(steam) => spawn(Command::new(steam).arg(address)),
+        None => open(address.as_ref()),
+    }
 }
 
 /// Opens a file in the program that the owner uses for its kind.
@@ -78,8 +149,12 @@ fn open(target: &OsStr) -> io::Result<()> {
     } else {
         Command::new("xdg-open")
     };
-    let mut child = quiet(command.arg(target)).spawn()?;
-    // It is done in a moment. Without this, Linux would keep a trace of it.
+    spawn(command.arg(target))
+}
+
+fn spawn(command: &mut Command) -> io::Result<()> {
+    let mut child = quiet(command).spawn()?;
+    // Without this, Linux would keep a trace of it once it is done.
     std::thread::spawn(move || child.wait());
     Ok(())
 }
@@ -167,7 +242,46 @@ pub fn on_home_button(pressed: impl Fn() + Send + 'static) -> io::Result<()> {
     registered.recv().map_err(io::Error::other)?
 }
 
-#[cfg(not(windows))]
+/// Calls `pressed` when somebody holds the button in the middle of a controller. A short press belongs to the
+/// game, or to Steam.
+#[cfg(target_os = "linux")]
+pub fn on_home_button(pressed: impl Fn() + Send + 'static) -> io::Result<()> {
+    use gilrs::{Button, EventType, Gilrs};
+
+    const LOOK: Duration = Duration::from_millis(100);
+    const LONG: Duration = Duration::from_millis(700);
+    let (answer, ready) = mpsc::channel();
+    // What reads the controllers stays in the thread that made it.
+    std::thread::spawn(move || {
+        let mut pads = match Gilrs::new() {
+            Ok(pads) => pads,
+            Err(error) => return drop(answer.send(Err(error.to_string()))),
+        };
+        let _ = answer.send(Ok(()));
+        let mut since: Option<Instant> = None;
+        loop {
+            let mut event = pads.next_event_blocking(Some(LOOK));
+            while let Some(gilrs::Event { event: what, .. }) = event {
+                match what {
+                    EventType::ButtonPressed(Button::Mode, _) => since = Some(Instant::now()),
+                    EventType::ButtonReleased(Button::Mode, _) | EventType::Disconnected => {
+                        since = None;
+                    }
+                    _ => {}
+                }
+                event = pads.next_event();
+            }
+            if since.is_some_and(|since| since.elapsed() >= LONG) {
+                since = None;
+                pressed();
+            }
+        }
+    });
+    let ready = ready.recv().map_err(io::Error::other)?;
+    ready.map_err(io::Error::other)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn on_home_button(_: impl Fn() + Send + 'static) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
 }
@@ -196,9 +310,13 @@ pub fn bring_to_front(title: &str) -> io::Result<bool> {
     Ok(true)
 }
 
-/// The TV app does this itself where the system lets it.
+/// The TV app does this itself where the system lets it. On our own system nobody else would.
 #[cfg(not(windows))]
-pub fn bring_to_front(_: &str) -> io::Result<bool> {
+pub fn bring_to_front(_title: &str) -> io::Result<bool> {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("XDG_CURRENT_DESKTOP").is_some_and(|name| name == "media-center") {
+        return show_again(_title);
+    }
     Ok(true)
 }
 
@@ -218,6 +336,7 @@ mod tests {
             path: std::env::current_exe().unwrap(),
             folder,
             arguments: Arguments::Line("--exact tests::is_started --ignored".into()),
+            environment: Vec::new(),
         };
         assert!(start(&program).unwrap().wait().unwrap().success());
         let list = ["--exact", "tests::is_started", "--ignored"];
@@ -231,6 +350,24 @@ mod tests {
             ..program
         };
         assert!(start(&gone).is_err());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_line_is_split_as_on_windows() {
+        for (line, expected) in [
+            ("", &[] as &[&str]),
+            ("  -a   b ", &["-a", "b"]),
+            (
+                r#"-conf "..\a b.conf" -c exit"#,
+                &["-conf", r"..\a b.conf", "-c", "exit"],
+            ),
+            (r#"-x="1 2"3 """#, &["-x=1 23", ""]),
+            (r#"a\"b c:\d\"#, &["a\"b", r"c:\d\"]),
+            (r#""c:\d e\\" f"#, &[r"c:\d e\", "f"]),
+        ] {
+            assert_eq!(split(line), expected, "{line}");
+        }
     }
 
     #[test]

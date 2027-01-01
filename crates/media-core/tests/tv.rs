@@ -17,7 +17,8 @@ use desktop::{Disc, DiscDrive, Volume};
 use futures_util::SinkExt;
 use library::{Installed, Library};
 use media_core::{
-    ClaudeSite, Drives, FactSites, FilmSite, Options, PictureSites, StoreSites, endpoint_file, run,
+    ClaudeSite, Computer, Connections, Drives, FactSites, FilmSite, GogOptions, Options,
+    PictureSites, StoreSites, endpoint_file, run,
 };
 use packaging::Kind;
 use serde_json::{Value, json};
@@ -150,6 +151,89 @@ fn plays_makemkv() {
     }
 }
 
+/// Gets a game from GOG, a part every now and then.
+#[test]
+#[ignore = "a test below starts it"]
+fn plays_gogdl() {
+    let arguments: Vec<String> = std::env::args().skip_while(|text| text != "--").collect();
+    let Some(task) = arguments.get(3) else {
+        return;
+    };
+    if task == "auth" {
+        fs::write(&arguments[2], "signed in").unwrap();
+        println!("\n{}", json!({"access_token": "pass"}));
+        return;
+    }
+    let place = arguments.iter().position(|argument| argument == "--path");
+    let folder = Path::new(&arguments[place.unwrap() + 1]).join("Night Market");
+    fs::create_dir_all(&folder).unwrap();
+    for percent in [7, 64] {
+        eprintln!("\n[PROGRESS] INFO: = Progress: {percent}.20 1/2, Running for: 00:00:01");
+        std::thread::sleep(Duration::from_secs(4));
+    }
+    let info = json!({"gameId": arguments[4], "rootGameId": arguments[4], "name": "Night Market",
+        "playTasks": [{"isPrimary": true, "type": "FileTask", "category": "game", "path": "market.exe"}]});
+    fs::write(folder.join("market.exe"), "program").unwrap();
+    let name = format!("goggame-{}.info", arguments[4]);
+    fs::write(folder.join(name), info.to_string()).unwrap();
+}
+
+/// Answers as the programs for Wi-Fi, Bluetooth and sound do.
+#[test]
+#[ignore = "a test below starts it"]
+fn plays_the_connections() {
+    let arguments = std::env::args().skip_while(|text| text != "--").skip(1);
+    let asked = arguments.collect::<Vec<_>>().join(" ");
+    // `--ignored` alone starts it as a test, with nothing to do.
+    if asked.is_empty() {
+        return;
+    }
+    let said = match &*asked {
+        "nmcli -t -f TYPE,STATE device" => "wifi:connected\nethernet:unavailable",
+        "nmcli -t -f TYPE,NAME connection" => "802-11-wireless:Home",
+        "nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID device wifi list" => {
+            " :55:WPA2:Cafe\n*:80:WPA2:Home"
+        }
+        "bluetoothctl list" => "Controller 00:00:00:00:00:00 tv",
+        "bluetoothctl devices" => {
+            "Device 00:00:00:00:00:01 Pad\nDevice 00:00:00:00:00:02 Headphones"
+        }
+        "bluetoothctl devices Paired" | "bluetoothctl devices Connected" => {
+            "Device 00:00:00:00:00:01 Pad"
+        }
+        "pactl get-default-sink" => "tv",
+        "pactl --format=json list sinks" => {
+            let output = |id: &str, name: &str| {
+                let volume = json!({"mono": {"value_percent": "45%"}});
+                json!({"name": id, "description": name, "mute": false, "volume": volume})
+            };
+            let all = json!([output("tv", "TV"), output("box", "Box")]);
+            println!("\n{all}");
+            // Before the test itself says more.
+            std::process::exit(0);
+        }
+        _ => "",
+    };
+    println!("\n{said}");
+    std::process::exit(0);
+}
+
+/// Takes the tasks for the computer, and notes them.
+#[test]
+#[ignore = "a test below starts it"]
+fn plays_the_computer() {
+    let mut arguments = std::env::args().skip_while(|text| text != "--").skip(1);
+    // `--ignored` alone starts it as a test, with nothing to do.
+    let Some(notes) = arguments.next() else {
+        return;
+    };
+    let task: Vec<_> = arguments.collect();
+    if task[0] != "show" {
+        let before = fs::read_to_string(&notes).unwrap_or_default();
+        fs::write(&notes, format!("{before}{}\n", task.join(" "))).unwrap();
+    }
+}
+
 /// The service opens this instead of a store. It notes what it was asked to open.
 #[test]
 #[ignore = "the test below starts it"]
@@ -163,6 +247,10 @@ fn plays_a_store() {
     let Some(profile) = after("--profile").map(PathBuf::from) else {
         return;
     };
+    if let Some(until) = after("--until") {
+        println!("\n{until}?origin=client&code=good-code");
+        return;
+    }
     fs::create_dir_all(&profile).unwrap();
     let visit = [after("--store"), after("--item"), after("--page")];
     let visit: Vec<String> = visit.into_iter().flatten().collect();
@@ -246,6 +334,12 @@ async fn plays_the_services() -> String {
             StatusCode::UNAUTHORIZED
         }
     };
+    let owned = async |headers: HeaderMap| {
+        assert_eq!(headers["authorization"], "Bearer pass");
+        let game = |id: u64, title: &str| json!({"id": id, "title": title});
+        Json(json!({"totalPages": 1,
+            "products": [game(21, "Steel Sky"), game(24, "Night Market"), game(25, "Rooftops")]}))
+    };
     let models = async |headers: HeaderMap| {
         if claude::has_key(&headers) {
             StatusCode::OK
@@ -277,6 +371,7 @@ async fn plays_the_services() -> String {
             "reviews": {"summary_filtered": {"review_count": 1200, "percent_positive": 91}}}]}}))
     };
     let router = Router::new()
+        .route("/owned", get(owned))
         .route("/games/{id}", get(game))
         .route("/ratings", get(ratings))
         .route("/steam", get(steam))
@@ -336,9 +431,36 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
     let name = "timelines/tide-gog-23.json";
     repository.files.insert(name.into(), tide);
     let (_github, shared_site) = collection::plays_github(repository).await;
-    let arguments = ["--exact", "plays_a_store", "--ignored", "--"];
+    let arguments = ["--exact", "plays_a_store", "--ignored", "--nocapture", "--"];
     let mut store_window = vec![std::env::current_exe().unwrap().into_os_string()];
     store_window.extend(arguments.map(Into::into));
+    if part == "store" {
+        // This one runs the Media Center system.
+        let state = json!({"version": "0.1.7", "next": null, "before": "0.1.6"});
+        fs::write(data.join("system.json"), state.to_string()).unwrap();
+    }
+    let arguments = ["--exact", "plays_the_computer", "--ignored", "--"];
+    let mut control = vec![std::env::current_exe().unwrap().into_os_string()];
+    control.extend(arguments.map(Into::into));
+    control.push(data.join("tasks").into());
+    let arguments = [
+        "--exact",
+        "plays_the_connections",
+        "--ignored",
+        "--nocapture",
+        "--",
+    ];
+    let mut tools = vec![std::env::current_exe().unwrap().into_os_string()];
+    tools.extend(arguments.map(Into::into));
+    let arguments = ["--exact", "plays_gogdl", "--ignored", "--nocapture", "--"];
+    let mut gogdl = vec![std::env::current_exe().unwrap().into_os_string()];
+    gogdl.extend(arguments.map(Into::into));
+    let owned = format!("{services}/owned");
+    let computer = Computer {
+        state: data.join("system.json"),
+        control,
+        connections: Connections::new(tools),
+    };
     let service = tokio::spawn({
         let (data, started) = (data.clone(), started.clone());
         async move {
@@ -382,6 +504,14 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
                 claude_site: ClaudeSite(services),
                 shared_site,
                 store_window: Some(store_window),
+                computer,
+                gog: GogOptions {
+                    program: Some(gogdl),
+                    sign_in: "https://auth.example/auth".into(),
+                    signed_in: "https://embed.example/done".into(),
+                    owned,
+                    folder: None,
+                },
                 ..Options::default()
             };
             run(&data, started, options).await
@@ -435,6 +565,15 @@ async fn somebody_shops_on_the_tv() {
         "{visit}"
     );
     assert!(!data.join("stores/steam").exists(), "it was forgotten");
+    let tasks = fs::read_to_string(data.join("tasks")).unwrap();
+    assert_eq!(
+        tasks.lines().collect::<Vec<_>>(),
+        [
+            "suspend",
+            "start --no-block media-center-update.service",
+            "start --no-block media-center-go-back.service"
+        ]
+    );
     let _ = fs::remove_dir_all(&data);
 }
 

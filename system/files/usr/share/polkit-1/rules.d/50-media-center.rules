@@ -1,0 +1,9 @@
+// Whoever sits at the TV may update this computer and go back, and nothing else of this kind.
+polkit.addRule(function(action, subject) {
+    var units = ["media-center-update.service", "media-center-go-back.service"];
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("verb") == "start" && units.indexOf(action.lookup("unit")) >= 0 &&
+        subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});

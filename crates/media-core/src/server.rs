@@ -15,6 +15,14 @@
 //! | `DELETE /v1/folders/{name}` | Take a folder off the list. Nothing in it changes |
 //! | `POST /v1/folders/look` | Look for new games and films now |
 //! | `GET /v1/capabilities` | What works on this computer, and why the rest does not |
+//! | `GET`, `POST /v1/computer` | The version of our own system, and sleep, restart or update it |
+//! | `GET`, `POST /v1/wifi` | The networks around our own system. Connect to one, or forget it |
+//! | `GET`, `POST /v1/bluetooth` | The controllers and headphones around it. Pair one, or forget it |
+//! | `GET`, `POST /v1/sound` | Where its sound goes, and how loud it is |
+//! | `GET`, `POST`, `DELETE /v1/behind` | The game or program behind the TV app on our own system. Return to it, or close it |
+//! | `GET`, `POST /v1/gog` | The games of the owner's GOG account. Install, update or remove one |
+//! | `POST`, `DELETE /v1/gog/sign-in` | Open GOG's own sign-in, or forget it |
+//! | `POST /v1/steam` | Open Steam for a person with a controller |
 //! | `GET /v1/library` | A page of titles. Takes `kind`, `provider`, `available`, `hidden`, `query`, `cursor` and `limit` |
 //! | `GET /v1/recent` | What the profile played last |
 //! | `GET /v1/works/{id}` | A title with its editions and copies |
@@ -35,6 +43,7 @@
 //! | `POST /v1/devices/{id}/film` | Give a disc a title in the library, so that it can start |
 //! | `GET /v1/devices/{id}/backup` | What saving a disc would mean |
 //! | `POST /v1/backups` | Save a disc, once the owner agreed. Needs an `Idempotency-Key` header |
+//! | `GET`, `POST`, `DELETE /v1/copies` | Put an installed GOG game on a drive, which becomes a cartridge. Or stop that |
 //! | `GET /v1/jobs` | Discs that are being saved, and how the last ones ended |
 //! | `POST /v1/jobs/{id}/cancel` | Stop one |
 //! | `DELETE /v1/jobs/{id}` | Clear away one that ended, with what is left of it |
@@ -70,13 +79,15 @@ use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
-    API_VERSION, ActivatePackage, AddFolder, Appearance, AppearanceView, BackupPlan,
-    CapabilityReport, Changes, CheckedCollection, ChoicesView, Choose, DeviceState, DevicesView,
-    Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView, Hello, HistoryPage,
-    HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView, LaunchRequest,
-    LaunchState, Problem, RegisterCartridge, ShareTimelines, SharedTimelines, ShownTheme,
-    StartBackup, StoreCountry, StoreName, StorePage, StoreSettings, StoreShelf, TagNews, TagTarget,
-    TagsView, TimelinesView, VisitStore, WaitingPackage, WorkPage, WorkView, WriteTimelines,
+    API_VERSION, ActivatePackage, AddFolder, Appearance, AppearanceView, AskBluetooth, AskGog,
+    AskSound, AskWifi, BackupPlan, Behind, BluetoothView, CapabilityReport, Changes,
+    CheckedCollection, ChoicesView, Choose, ComputerView, CopiesView, CopyGame, DeviceState,
+    DevicesView, Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView, GogView,
+    Hello, HistoryPage, HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView,
+    LaunchRequest, LaunchState, Problem, RegisterCartridge, RunOnComputer, ShareTimelines,
+    SharedTimelines, ShownTheme, SoundView, StartBackup, StoreCountry, StoreName, StorePage,
+    StoreSettings, StoreShelf, TagNews, TagTarget, TagsView, TimelinesView, VisitStore,
+    WaitingPackage, WifiView, WorkPage, WorkView, WriteTimelines,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -92,10 +103,14 @@ use crate::backups::{BackupError, Backups};
 use crate::capabilities::{Now, report};
 use crate::cartridges::{CartridgeError, Cartridges};
 use crate::choices;
+use crate::computer::Computer;
+use crate::connections::Connections;
+use crate::copies::{Copies, CopyError};
 use crate::covers::Covers;
 use crate::discs::{DiscError, Discs};
 use crate::event_pictures::EventPictures;
-use crate::home::{Home, HomeError};
+use crate::gog_games::{GogError, GogGames};
+use crate::home::{self, Home, HomeError};
 use crate::keys::Keys;
 use crate::log::Log;
 use crate::roots::{FolderError, add_folder, folders, read_roots, remove_folder};
@@ -111,12 +126,14 @@ const PAGE: usize = 50;
 const MOST_STORE_PAGES: u32 = 100;
 const RECENT: usize = 20;
 /// These wait for something else on purpose. The log says how long a launch took.
-const WAITS: [&str; 11] = [
+const WAITS: [&str; 13] = [
     "/v1/collection",
     "/v1/collection/timelines",
     "/v1/collection/timelines/{id}",
     "/v1/events",
     "/v1/folders",
+    "/v1/gog",
+    "/v1/gog/sign-in",
     "/v1/home",
     "/v1/keys/{name}",
     "/v1/keys/{name}/check",
@@ -134,6 +151,7 @@ pub struct Service<L> {
     pub themes: Themes,
     pub home: Arc<Home>,
     pub cartridges: Arc<Cartridges>,
+    pub copies: Arc<Copies>,
     pub discs: Arc<Discs>,
     pub backups: Arc<Backups>,
     pub covers: Arc<Covers>,
@@ -143,6 +161,8 @@ pub struct Service<L> {
     pub look_now: Arc<Notify>,
     pub event_pictures: Arc<EventPictures>,
     pub stores: Arc<Stores>,
+    pub computer: Computer,
+    pub gog: Arc<GogGames>,
     pub endpoint: Endpoint,
     pub data: PathBuf,
     pub quit: Arc<Notify>,
@@ -165,6 +185,14 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/capabilities", get(capabilities))
         .route("/v1/diagnostics", get(diagnostics))
         .route("/v1/choices", get(chosen).put(choose))
+        .route("/v1/computer", get(computer).post(run_computer_task))
+        .route("/v1/wifi", get(wifi).post(ask_wifi))
+        .route("/v1/bluetooth", get(bluetooth).post(ask_bluetooth))
+        .route("/v1/sound", get(sound).post(ask_sound))
+        .route(
+            "/v1/behind",
+            get(behind).post(show_behind).delete(close_behind),
+        )
         .route("/v1/keys", get(known_keys))
         .route("/v1/keys/{name}", put(keep_key))
         .route("/v1/keys/{name}/check", post(check_key))
@@ -195,11 +223,21 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/store/settings", get(store_settings))
         .route("/v1/store/visits", post(visit_store))
         .route("/v1/store/kept/{store}", delete(forget_store))
+        .route("/v1/gog", get(gog_games).post(ask_gog))
+        .route(
+            "/v1/gog/sign-in",
+            post(sign_in_to_gog).delete(sign_out_of_gog),
+        )
+        .route("/v1/steam", post(open_steam))
         .route("/v1/devices", get(devices))
         .route("/v1/devices/look", post(look))
         .route("/v1/devices/{id}/film", post(add_film))
         .route("/v1/devices/{id}/backup", get(backup_plan))
         .route("/v1/backups", post(start_backup))
+        .route(
+            "/v1/copies",
+            get(copies).post(start_copy).delete(clear_copy),
+        )
         .route("/v1/jobs", get(jobs))
         .route("/v1/jobs/{id}", delete(clear_job))
         .route("/v1/jobs/{id}/cancel", post(cancel_job))
@@ -303,6 +341,17 @@ impl From<CartridgeError> for Refused {
     }
 }
 
+impl From<CopyError> for Refused {
+    fn from(error: CopyError) -> Self {
+        let message = error.to_string();
+        match error {
+            CopyError::Cartridge(error) => error.into(),
+            CopyError::Busy => Self::new(StatusCode::CONFLICT, "BUSY", message),
+            CopyError::NoGame => Self::new(StatusCode::CONFLICT, "NOT_THERE", message),
+        }
+    }
+}
+
 impl From<DiscError> for Refused {
     fn from(error: DiscError) -> Self {
         let message = error.to_string();
@@ -326,6 +375,18 @@ impl From<BackupError> for Refused {
             BackupError::InUse => conflict("BUSY"),
             BackupError::TooLate => conflict("TOO_LATE"),
         }
+    }
+}
+
+impl From<GogError> for Refused {
+    fn from(error: GogError) -> Self {
+        let code = match error {
+            GogError::NoProgram => "NOT_SET_UP",
+            GogError::NoSignIn => "NO_SIGN_IN",
+            GogError::Http(_) => "NO_ANSWER",
+            GogError::Io(error) => return LibraryError::Io(error).into(),
+        };
+        Self::new(StatusCode::CONFLICT, code, error.to_string())
     }
 }
 
@@ -468,6 +529,152 @@ async fn chosen<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> 
     let view = tokio::task::spawn_blocking(move || choices::view(&service.data)).await;
     let view = view.map_err(std::io::Error::other).flatten();
     Ok(Json(view.map_err(LibraryError::Io)?))
+}
+
+async fn computer<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Reply<ComputerView> {
+    let view = tokio::task::spawn_blocking(move || service.computer.view()).await;
+    let view = view.map_err(std::io::Error::other).flatten();
+    let view = view.map_err(LibraryError::Io)?;
+    view.map(Json).ok_or_else(Refused::not_found)
+}
+
+async fn run_computer_task<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<RunOnComputer>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(RunOnComputer { task }) = body?;
+    let log = service.log.clone();
+    let done = tokio::task::spawn_blocking(move || service.computer.run_task(task)).await;
+    match done.map_err(std::io::Error::other).flatten() {
+        Ok(()) => Ok(StatusCode::NO_CONTENT),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(Refused::not_found()),
+        Err(error) => {
+            log.problem("the computer", &error);
+            let message = "This computer did not do that. Try again.";
+            Err(Refused::new(StatusCode::CONFLICT, "REFUSED", message))
+        }
+    }
+}
+
+/// Does something with the connections of our own system. A person reads `what` if it doesn't work.
+async fn with_connections<L: Launcher + 'static, T: Send + 'static>(
+    service: Arc<Service<L>>,
+    what: &'static str,
+    act: impl FnOnce(&Connections) -> std::io::Result<T> + Send + 'static,
+) -> Result<T, Refused> {
+    if !service.computer.is_ours() {
+        return Err(Refused::not_found());
+    }
+    let log = service.log.clone();
+    let done = tokio::task::spawn_blocking(move || act(&service.computer.connections)).await;
+    let done = done.map_err(std::io::Error::other).flatten();
+    done.map_err(|error| {
+        log.problem("a connection of the computer", &error);
+        Refused::new(StatusCode::CONFLICT, "REFUSED", what)
+    })
+}
+
+async fn wifi<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> Reply<WifiView> {
+    let what = "The networks can't be read now.";
+    let view = with_connections(service, what, Connections::wifi).await?;
+    Ok(Json(view))
+}
+
+async fn ask_wifi<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<AskWifi>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(wanted) = body?;
+    let what = match wanted {
+        AskWifi::Connect { .. } => "That network did not let this computer in. Check the password.",
+        AskWifi::Forget { .. } => "That network could not be forgotten.",
+    };
+    with_connections(service, what, move |all| all.ask_wifi(&wanted)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn bluetooth<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Reply<BluetoothView> {
+    let what = "Bluetooth can't be read now.";
+    let view = with_connections(service, what, Connections::bluetooth).await?;
+    Ok(Json(view))
+}
+
+async fn ask_bluetooth<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<AskBluetooth>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(wanted) = body?;
+    let what = match wanted {
+        AskBluetooth::Connect { .. } => {
+            "It did not connect. Hold its pairing button until its light blinks fast, and try again."
+        }
+        AskBluetooth::Forget { .. } => "It could not be forgotten.",
+    };
+    with_connections(service, what, move |all| all.ask_bluetooth(&wanted)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn sound<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> Reply<SoundView> {
+    let what = "The sound can't be read now.";
+    let view = with_connections(service, what, Connections::sound).await?;
+    Ok(Json(view))
+}
+
+async fn ask_sound<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<AskSound>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(wanted) = body?;
+    let what = "The sound did not change.";
+    with_connections(service, what, move |all| all.ask_sound(&wanted)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Does something with the windows of our own system. `None` means that there is no other window.
+async fn with_windows<L: Launcher + 'static, T: Send + 'static>(
+    service: &Service<L>,
+    act: impl FnOnce(&str) -> std::io::Result<Option<T>> + Send + 'static,
+) -> Result<T, Refused> {
+    if !service.computer.is_ours() {
+        return Err(Refused::not_found());
+    }
+    let done = tokio::task::spawn_blocking(move || act(home::TITLE)).await;
+    let done = done.map_err(std::io::Error::other).flatten();
+    done.map_err(LibraryError::Io)?
+        .ok_or_else(Refused::not_found)
+}
+
+async fn behind<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> Reply<Behind> {
+    let title = with_windows(&service, desktop::behind).await?;
+    Ok(Json(Behind { title }))
+}
+
+async fn show_behind<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Result<StatusCode, Refused> {
+    let act = |ours: &str| desktop::show_behind(ours).map(|done| done.then_some(()));
+    with_windows(&service, act).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn close_behind<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Result<StatusCode, Refused> {
+    let act = |ours: &str| desktop::close_behind(ours).map(|done| done.then_some(()));
+    with_windows(&service, act).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn choose<L: Launcher + 'static>(
@@ -659,6 +866,7 @@ async fn capabilities<L: Launcher + 'static>(
         reader: service.tags.is_connected(),
         covers: service.covers.status(),
         store_window: service.stores.visits.is_set_up(),
+        gogdl: service.gog.is_set_up(),
     };
     let report = tokio::task::spawn_blocking(move || report(&service.data, now)).await;
     Ok(Json(report.map_err(|error| {
@@ -1144,6 +1352,78 @@ async fn forget_store<L: Launcher + 'static>(
     Ok(StatusCode::NO_CONTENT)
 }
 
+async fn gog_games<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> Reply<GogView> {
+    let mut view = service.gog.view().await?;
+    let mut library = service.library.lock().await;
+    for game in view.games.iter_mut().filter(|game| game.installed) {
+        let copy = library.copy_of(Provider::Gog, &game.id).await?;
+        game.work_id = copy.map(|(work, _)| work);
+    }
+    Ok(Json(view))
+}
+
+async fn ask_gog<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<AskGog>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(asked) = body?;
+    match service.gog.ask(&asked.id, asked.task)? {
+        true => Ok(StatusCode::ACCEPTED),
+        false => Err(Refused::not_found()),
+    }
+}
+
+/// GOG's page opens in the window for the stores, so this service never sees the password.
+async fn sign_in_to_gog<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Result<StatusCode, Refused> {
+    if !service.gog.is_set_up() {
+        return Err(GogError::NoProgram.into());
+    }
+    let (page, until) = service.gog.sign_in_page();
+    let window = service.stores.visits.sign_in(StoreName::Gog, page, until);
+    let window = window.await?;
+    tokio::spawn(async move {
+        let output = window.wait_with_output().await;
+        service.stores.visits.closed();
+        let said = output.map(|output| output.stdout).unwrap_or_default();
+        let said = String::from_utf8_lossy(&said);
+        let (_, until) = service.gog.sign_in_page();
+        // It says nothing when somebody closes it.
+        if let Some(address) = said.lines().find(|line| line.starts_with(until))
+            && let Err(error) = service.gog.sign_in(address).await
+        {
+            service.log.problem("the sign-in to GOG", &error);
+        }
+        if let Err(error) = service.home.bring_up(&service.library).await {
+            service.log.problem("the way back from a store", &error);
+        }
+    });
+    Ok(StatusCode::ACCEPTED)
+}
+
+async fn sign_out_of_gog<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Result<StatusCode, Refused> {
+    service.gog.sign_out()?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn open_steam(_: Caller) -> Result<StatusCode, Refused> {
+    let done = tokio::task::spawn_blocking(desktop::open_steam).await;
+    match done.map_err(std::io::Error::other).flatten() {
+        Ok(()) => Ok(StatusCode::ACCEPTED),
+        Err(_) => Err(Refused::new(
+            StatusCode::CONFLICT,
+            "NO_STEAM",
+            "Steam could not be opened.",
+        )),
+    }
+}
+
 async fn devices<L: Launcher + 'static>(
     State(service): Shared<L>,
     Caller(profile): Caller,
@@ -1340,6 +1620,25 @@ async fn register<L: Launcher + 'static>(
     let done = service.cartridges.register(&service.library, &asked);
     done.await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn copies<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> Reply<CopiesView> {
+    Ok(Json(service.copies.view().await?))
+}
+
+async fn start_copy<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<CopyGame>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(asked) = body?;
+    service.copies.start(asked).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+async fn clear_copy<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> StatusCode {
+    service.copies.clear();
+    StatusCode::NO_CONTENT
 }
 
 async fn unregister<L: Launcher + 'static>(

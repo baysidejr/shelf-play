@@ -10,6 +10,11 @@ var _host: LiveHost
 var _ready: Dictionary[String, String] = {}
 ## The drive that the owner is approving. It was connected all along, so it gets no sheet of its own.
 var _approving: String = ""
+## The sheet that offers to play the cartridge in `_offered`.
+var _offer: Sheet
+var _offered: String = ""
+## Whether a game is on its way to a drive, as far as somebody here knows.
+var _copies: bool = false
 
 
 func _init(host: LiveHost) -> void:
@@ -28,13 +33,21 @@ func follow() -> void:
 	for id: String in before:
 		if not _ready.has(id):
 			_host.noticed.emit("%s is not connected any more." % before[id])
+			if _offer != null and _offered == id:
+				_offer.close(-1)
+	if _copies:
+		await _follow_copy()
 	if _host.sheet != null or _host.is_away():
 		return
 	for drive: Dictionary in _drives():
 		var is_new: bool = _ready.has(drive["id"]) and not before.has(drive["id"])
 		if is_new and drive["id"] != _approving:
 			var title: String = _ready[drive["id"]]
-			if await _host.ask(title, "The cartridge is connected.", ["Play", "Not now"]) == 0:
+			_offered = drive["id"]
+			var choice: int = await _host.ask(title, "The cartridge is connected.", ["Play", "Not now"],
+				func(sheet: Sheet) -> void: _offer = sheet)
+			_offer = null
+			if choice == 0:
 				await _play(drive)
 			return
 
@@ -45,6 +58,13 @@ func show() -> void:
 	var rows: Array[String] = []
 	var acts: Array[Callable] = []
 	var reviews: Array[String] = []
+	var copies: Dictionary = await _read_copies()
+	var current: Variant = copies.get("current")
+	var is_copying: bool = current != null and current["state"] == "running"
+	_copies = _copies or is_copying
+	if is_copying:
+		rows.append("Copying %s to %s: %d%%" % [current["title"], current["drive"], current["percent"]])
+		acts.append(_stop_copy.bind(current))
 	for drive: Dictionary in _drives():
 		var name: String = drive["name"]
 		match drive["state"]:
@@ -65,6 +85,9 @@ func show() -> void:
 			_:
 				rows.append("Make %s a cartridge" % name)
 				acts.append(_choose_game.bind(drive))
+				if not is_copying and not (copies.get("games", []) as Array).is_empty():
+					rows.append("Copy a game to %s" % name)
+					acts.append(_copy_game.bind(drive, copies["games"]))
 	var text: String = "\n".join(reviews)
 	if rows.is_empty():
 		text = "Connect a drive with a game on it, and open this again."
@@ -119,6 +142,50 @@ func _choose_game(drive: Dictionary) -> void:
 	else:
 		_host.say_why(reply)
 	_approving = ""
+
+
+func _read_copies() -> Dictionary:
+	var reply: Dictionary = await _host.client.read("/copies")
+	return reply["body"] if reply["status"] == 200 else {}
+
+
+## GOG sells its games without copy protection, so a cartridge can hold all of one.
+func _copy_game(drive: Dictionary, games: Array) -> void:
+	var titles: Array[String] = []
+	for game: Dictionary in games:
+		titles.append(game["title"])
+	var choice: int = await _host.ask("Which game goes on %s?" % drive["name"],
+		"Your GOG games that are on this computer. What is on the drive stays.", titles)
+	if choice < 0:
+		return
+	var question: String = "Make %s a cartridge with %s?" % [drive["name"], titles[choice]]
+	var text: String = "This copies the whole game. " + PROMISE
+	if await _host.ask(question, text, ["Not now", "Copy it"]) != 1:
+		return
+	var reply: Dictionary = await _host.client.write(
+		"/copies", {"driveId": drive["id"], "gameId": games[choice]["id"]})
+	if reply["status"] == 202:
+		_copies = true
+		_host.noticed.emit("Copying %s. Cartridges shows how far it is." % titles[choice])
+	else:
+		_host.say_why(reply)
+
+
+func _stop_copy(copy: Dictionary) -> void:
+	var question: String = "Stop copying %s?" % copy["title"]
+	if await _host.ask(question, "Nothing of it stays on %s." % copy["drive"], ["Go on", "Stop"]) == 1:
+		await _host.client.write("/copies", {}, "", HTTPClient.METHOD_DELETE)
+
+
+## A game that arrived is a cartridge then, and shows itself. Only the rest needs words.
+func _follow_copy() -> void:
+	var current: Variant = (await _read_copies()).get("current")
+	if current != null and current["state"] == "running":
+		return
+	_copies = false
+	if current != null and current["state"] == "failed":
+		_host.noticed.emit("%s is not on %s. %s" % [current["title"], current["drive"], current["reason"]])
+	await _host.client.write("/copies", {}, "", HTTPClient.METHOD_DELETE)
 
 
 func _eject(drive: Dictionary) -> void:

@@ -34,16 +34,20 @@ pub struct Visit {
     pub item: Option<u64>,
     /// Where the sign-in and the cart are kept, like in any browser.
     pub profile: PathBuf,
+    /// The window closes at an address that starts like this, and says which one it was. Only a store's sign-in
+    /// has one, and nothing of that page is shown.
+    pub until: Option<String>,
     /// Reads the names of buttons from the standard input, for tests.
     pub reads_input: bool,
 }
 
 const USAGE: &str = "Usage: store-window --store gog|steam --cart <address> --profile <directory> \
-    [--page <address> [--item <number>]] [--read-input]";
+    [--page <address> [--item <number>]] [--until <address>] [--read-input]";
 
 impl Visit {
     pub fn read(mut arguments: impl Iterator<Item = String>) -> Result<Self, &'static str> {
-        let (mut store, mut page, mut cart, mut item, mut profile) = (None, None, None, None, None);
+        let (mut store, mut page, mut cart, mut item) = (None, None, None, None);
+        let (mut profile, mut until) = (None, None);
         let mut reads_input = false;
         while let Some(name) = arguments.next() {
             if name == "--read-input" {
@@ -56,6 +60,7 @@ impl Visit {
                 "--store" if value == "steam" => store = Some(Store::Steam),
                 "--page" if may_open(&value) => page = Some(value),
                 "--cart" if may_open(&value) => cart = Some(value),
+                "--until" if may_open(&value) => until = Some(value),
                 "--item" => item = Some(value.parse().map_err(|_| USAGE)?),
                 "--profile" => profile = Some(value.into()),
                 _ => return Err(USAGE),
@@ -67,6 +72,7 @@ impl Visit {
             cart: cart.ok_or(USAGE)?,
             item,
             profile: profile.ok_or(USAGE)?,
+            until,
             reads_input,
         })
     }

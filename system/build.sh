@@ -9,12 +9,32 @@ cp -R --no-preserve=ownership /from/programs/. /usr/lib/media-center/
 
 # What the window of the stores is made of.
 rpm -q webkit2gtk4.1 || dnf5 -y install --setopt=install_weak_deps=False webkit2gtk4.1
+# Plays films. Its parts for the usual kinds of video are packages of their own in some places.
+rpm -q vlc || dnf5 -y install --setopt=install_weak_deps=False vlc
+rpm -qa 'vlc*' 'ffmpeg*' 'libav*' | sort
 for program in media-center media-core store-window media-center-setup; do
   missing="$(ldd "/usr/lib/media-center/$program" | grep "not found" || true)"
   [[ -z "$missing" ]] || { echo "$program needs: $missing" >&2; exit 1; }
 done
-for program in gamescope cage; do
+for program in gamescope cage jq skopeo umu-run nmcli bluetoothctl pactl udisksctl lsblk vlc; do
   command -v "$program"
+done
+
+# Gets the games of a GOG account. It is a program of its own, under the GPL:
+# https://github.com/Heroic-Games-Launcher/heroic-gogdl
+gogdl=/usr/lib/media-center/gogdl
+curl -fsSL --retry 3 --output "$gogdl" \
+  https://github.com/Heroic-Games-Launcher/heroic-gogdl/releases/download/v1.4.1/gogdl_linux_x86_64
+sha256sum --check --quiet <<<"685d550ee0ccc509e368da375822a44226206ffe39c5ed1bb8967014aab3dd2c  $gogdl"
+chmod 0755 "$gogdl"
+# It unpacks a part of itself at home, which isn't there yet.
+mkdir -p /tmp/home
+export HOME=/tmp/home GOGDL_CONFIG_PATH=/tmp/gogdl
+"$gogdl" --auth-config-path /tmp/gogdl.json auth --help
+takes="$("$gogdl" --auth-config-path /tmp/gogdl.json repair --help)"
+echo "$takes"
+for option in --platform --path --support --lang --with-dlcs; do
+  grep -q -- "$option" <<<"$takes" || { echo "gogdl has no $option" >&2; exit 1; }
 done
 
 # Nobody sits at a desk here, so the base system's own first questions, its choice of a session and its
@@ -26,7 +46,7 @@ systemctl mask plasma-setup.service bazzite-autologin.service
 # This one hands the power button to Steam.
 systemctl --global disable steamos-powerbuttond.service || true
 rm -f /usr/lib/systemd/user/gamescope-session-plus@ogui-steam.service.wants/steamos-powerbuttond.service
-systemctl enable media-center-user.service media-center-update.timer
+systemctl enable media-center-user.service media-center-state.service media-center-update.timer
 
 # The ID stays, because programs of the base system ask for it.
 sed -i \

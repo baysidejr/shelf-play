@@ -63,7 +63,7 @@ func _init(title: String, text: String, choices: Array[String]) -> void:
 		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		button.custom_minimum_size.y = ROW
 		button.add_theme_font_size_override("font_size", 32)
-		button.pressed.connect(_close.bind(index))
+		button.pressed.connect(close.bind(index))
 		_buttons.append(button)
 		list.add_child(button)
 	_scroll.follow_focus = true
@@ -134,9 +134,9 @@ func press(input: String) -> void:
 			chosen = clampi(chosen + step, 0, rows.size() - 1)
 			_buttons[chosen].grab_focus()
 		"ok":
-			_close(chosen)
+			close(chosen)
 		"back":
-			_close(-1)
+			close(-1)
 
 
 func _input(event: InputEvent) -> void:
@@ -146,7 +146,7 @@ func _input(event: InputEvent) -> void:
 	press(MediaRemoteInput.read(event))
 
 
-func _close(choice: int) -> void:
+func close(choice: int) -> void:
 	queue_free()
 	closed.emit(choice)
 

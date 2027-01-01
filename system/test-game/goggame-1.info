@@ -1,0 +1,15 @@
+{
+  "gameId": "1",
+  "rootGameId": "1",
+  "name": "Test Game",
+  "playTasks": [
+    {
+      "isPrimary": true,
+      "type": "FileTask",
+      "category": "game",
+      "path": "BIN\\Game.exe",
+      "workingDir": "BIN",
+      "arguments": "-conf \"..\\two words.conf\""
+    }
+  ]
+}
