@@ -13,8 +13,23 @@ for program in media-center media-core store-window media-center-setup; do
   missing="$(ldd "/usr/lib/media-center/$program" | grep "not found" || true)"
   [[ -z "$missing" ]] || { echo "$program needs: $missing" >&2; exit 1; }
 done
-for program in gamescope cage jq skopeo; do
+for program in gamescope cage jq skopeo umu-run; do
   command -v "$program"
+done
+
+# Gets the games of a GOG account. It is a program of its own, under the GPL:
+# https://github.com/Heroic-Games-Launcher/heroic-gogdl
+gogdl=/usr/lib/media-center/gogdl
+curl -fsSL --retry 3 --output "$gogdl" \
+  https://github.com/Heroic-Games-Launcher/heroic-gogdl/releases/download/v1.4.1/gogdl_linux_x86_64
+sha256sum "$gogdl"
+chmod 0755 "$gogdl"
+export GOGDL_CONFIG_PATH=/tmp/gogdl
+"$gogdl" --auth-config-path /tmp/gogdl.json auth --help
+takes="$("$gogdl" --auth-config-path /tmp/gogdl.json repair --help)"
+echo "$takes"
+for option in --platform --path --support --lang --with-dlcs; do
+  grep -q -- "$option" <<<"$takes" || { echo "gogdl has no $option" >&2; exit 1; }
 done
 
 # Nobody sits at a desk here, so the base system's own first questions, its choice of a session and its

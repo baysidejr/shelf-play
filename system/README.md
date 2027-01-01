@@ -7,6 +7,7 @@ A Linux system for the living-room PC that starts in Media Center. It is an imag
 |---|---|
 | Start | SDDM signs the owner in, and [`session`](files/usr/libexec/media-center/session) opens Media Center in Gamescope. Where Gamescope can't run, such as in most virtual machines, Cage takes its place. |
 | Games | Whatever window opens last is in front. Media Center is behind it, and comes back when it closes. Nothing there knows one store from another. |
+| GOG | [gogdl](https://github.com/Heroic-Games-Launcher/heroic-gogdl) installs the games of an account, and umu starts them with Proton. GOG's own page takes the password. |
 | Updates | Once a day the computer gets the newest image in the background. It uses it from its next start on. Settings shows when one is ready. |
 | Going back | The image before stays on the disk. Settings offers it under **This computer**, and the computer then skips the image that was left. If the library is too new for it, the copy from before the upgrade comes back. |
 | Account | `player`, without a password. Only somebody at the computer can use it. |
@@ -33,5 +34,5 @@ podman build --tag media-center-system --file system/Containerfile .
 ## Not there yet
 
 - Pages for Wi-Fi, Bluetooth, sound and the screen.
-- Installing GOG games. Those that are there already start through Proton.
+- Updating GOG games by themselves, and what some old ones need besides their files.
 - A signature on the image. Until then, a computer trusts what GitHub serves under that name.

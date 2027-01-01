@@ -6,6 +6,7 @@ mod choice;
 mod computer;
 mod device;
 mod fixture;
+mod gog;
 mod job;
 mod launch;
 mod projection;
@@ -26,6 +27,7 @@ pub use device::{
     RegisterCartridge, TitleMatch,
 };
 pub use fixture::{ArtFallback, DeviceState, Devices, Fixture, FixtureError, LaunchAdapter};
+pub use gog::{AskGog, GogGame, GogTask, GogTaskState, GogView};
 pub use job::{BackupMode, BackupPlan, Destination, JobState, JobView, StartBackup};
 pub use launch::{Anchor, Choice, LaunchReceipt, LaunchRequest, LaunchState};
 pub use projection::{

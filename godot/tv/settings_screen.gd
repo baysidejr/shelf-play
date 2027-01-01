@@ -177,6 +177,12 @@ func show_guest(guest: SettingsPage, title: String) -> void:
 	queue_redraw()
 
 
+## Reads it again while somebody looks at it.
+func news_for_guest(guest: SettingsPage) -> void:
+	if _guest == guest and not is_busy and host.sheet == null:
+		await load_page()
+
+
 func close_guest() -> void:
 	_guest = null
 	list.place = 0

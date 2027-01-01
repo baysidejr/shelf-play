@@ -58,6 +58,8 @@ enum News {
     Opens(String),
     Shows(String),
     Loaded(String),
+    /// The address that this visit was for.
+    Arrived(String),
 }
 
 /// Presses count only while people see this window.
@@ -167,7 +169,7 @@ fn open(visit: Visit) -> Result<(), Box<dyn std::error::Error>> {
 
     let send = events.create_proxy();
     let (heard, opens, loads) = (send.clone(), send.clone(), send.clone());
-    let popup = send.clone();
+    let (popup, arrives, until) = (send.clone(), send.clone(), visit.until.clone());
     let (page_area, bar_area) = areas(&window, BAR);
     let page = WebViewBuilder::new_with_web_context(&mut context)
         .with_id("page")
@@ -182,7 +184,16 @@ fn open(visit: Visit) -> Result<(), Box<dyn std::error::Error>> {
                 let _ = heard.send_event(News::Page(news));
             }
         })
-        .with_navigation_handler(|address| may_open(&address))
+        .with_navigation_handler(move |address| {
+            if until
+                .as_ref()
+                .is_some_and(|until| address.starts_with(until))
+            {
+                let _ = arrives.send_event(News::Arrived(address));
+                return false;
+            }
+            may_open(&address)
+        })
         // The window has room for one page, so a new one takes its place.
         .with_new_window_req_handler(move |address, _| {
             if may_open(&address) {
@@ -309,6 +320,11 @@ impl Store {
             // A page can be used long before all of it is there.
             News::Shows(address) => self.bar_does("where", host(&address)),
             News::Loaded(address) => self.loaded(&address),
+            News::Arrived(address) => {
+                println!("{address}");
+                *flow = ControlFlow::Exit;
+                Ok(())
+            }
         }
     }
 

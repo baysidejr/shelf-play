@@ -16,6 +16,8 @@
 //! | `POST /v1/folders/look` | Look for new games and films now |
 //! | `GET /v1/capabilities` | What works on this computer, and why the rest does not |
 //! | `GET`, `POST /v1/computer` | The version of our own system, and sleep, restart or update it |
+//! | `GET`, `POST /v1/gog` | The games of the owner's GOG account. Install, update or remove one |
+//! | `POST`, `DELETE /v1/gog/sign-in` | Open GOG's own sign-in, or forget it |
 //! | `GET /v1/library` | A page of titles. Takes `kind`, `provider`, `available`, `hidden`, `query`, `cursor` and `limit` |
 //! | `GET /v1/recent` | What the profile played last |
 //! | `GET /v1/works/{id}` | A title with its editions and copies |
@@ -71,10 +73,10 @@ use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
-    API_VERSION, ActivatePackage, AddFolder, Appearance, AppearanceView, BackupPlan,
+    API_VERSION, ActivatePackage, AddFolder, Appearance, AppearanceView, AskGog, BackupPlan,
     CapabilityReport, Changes, CheckedCollection, ChoicesView, Choose, ComputerView, DeviceState,
-    DevicesView, Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView, Hello,
-    HistoryPage, HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView,
+    DevicesView, Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView, GogView,
+    Hello, HistoryPage, HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView,
     LaunchRequest, LaunchState, Problem, RegisterCartridge, RunOnComputer, ShareTimelines,
     SharedTimelines, ShownTheme, StartBackup, StoreCountry, StoreName, StorePage, StoreSettings,
     StoreShelf, TagNews, TagTarget, TagsView, TimelinesView, VisitStore, WaitingPackage, WorkPage,
@@ -98,6 +100,7 @@ use crate::computer::Computer;
 use crate::covers::Covers;
 use crate::discs::{DiscError, Discs};
 use crate::event_pictures::EventPictures;
+use crate::gog_games::{GogError, GogGames};
 use crate::home::{Home, HomeError};
 use crate::keys::Keys;
 use crate::log::Log;
@@ -114,12 +117,14 @@ const PAGE: usize = 50;
 const MOST_STORE_PAGES: u32 = 100;
 const RECENT: usize = 20;
 /// These wait for something else on purpose. The log says how long a launch took.
-const WAITS: [&str; 11] = [
+const WAITS: [&str; 13] = [
     "/v1/collection",
     "/v1/collection/timelines",
     "/v1/collection/timelines/{id}",
     "/v1/events",
     "/v1/folders",
+    "/v1/gog",
+    "/v1/gog/sign-in",
     "/v1/home",
     "/v1/keys/{name}",
     "/v1/keys/{name}/check",
@@ -147,6 +152,7 @@ pub struct Service<L> {
     pub event_pictures: Arc<EventPictures>,
     pub stores: Arc<Stores>,
     pub computer: Computer,
+    pub gog: Arc<GogGames>,
     pub endpoint: Endpoint,
     pub data: PathBuf,
     pub quit: Arc<Notify>,
@@ -200,6 +206,11 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/store/settings", get(store_settings))
         .route("/v1/store/visits", post(visit_store))
         .route("/v1/store/kept/{store}", delete(forget_store))
+        .route("/v1/gog", get(gog_games).post(ask_gog))
+        .route(
+            "/v1/gog/sign-in",
+            post(sign_in_to_gog).delete(sign_out_of_gog),
+        )
         .route("/v1/devices", get(devices))
         .route("/v1/devices/look", post(look))
         .route("/v1/devices/{id}/film", post(add_film))
@@ -331,6 +342,18 @@ impl From<BackupError> for Refused {
             BackupError::InUse => conflict("BUSY"),
             BackupError::TooLate => conflict("TOO_LATE"),
         }
+    }
+}
+
+impl From<GogError> for Refused {
+    fn from(error: GogError) -> Self {
+        let code = match error {
+            GogError::NoProgram => "NOT_SET_UP",
+            GogError::NoSignIn => "NO_SIGN_IN",
+            GogError::Http(_) => "NO_ANSWER",
+            GogError::Io(error) => return LibraryError::Io(error).into(),
+        };
+        Self::new(StatusCode::CONFLICT, code, error.to_string())
     }
 }
 
@@ -693,6 +716,7 @@ async fn capabilities<L: Launcher + 'static>(
         reader: service.tags.is_connected(),
         covers: service.covers.status(),
         store_window: service.stores.visits.is_set_up(),
+        gogdl: service.gog.is_set_up(),
     };
     let report = tokio::task::spawn_blocking(move || report(&service.data, now)).await;
     Ok(Json(report.map_err(|error| {
@@ -1175,6 +1199,66 @@ async fn forget_store<L: Launcher + 'static>(
 ) -> Result<StatusCode, Refused> {
     let done = tokio::task::spawn_blocking(move || service.stores.visits.forget(store)).await;
     done.map_err(|error| LibraryError::Io(std::io::Error::other(error)))??;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn gog_games<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> Reply<GogView> {
+    let mut view = service.gog.view().await?;
+    let mut library = service.library.lock().await;
+    for game in view.games.iter_mut().filter(|game| game.installed) {
+        let copy = library.copy_of(Provider::Gog, &game.id).await?;
+        game.work_id = copy.map(|(work, _)| work);
+    }
+    Ok(Json(view))
+}
+
+async fn ask_gog<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<AskGog>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(asked) = body?;
+    match service.gog.ask(&asked.id, asked.task)? {
+        true => Ok(StatusCode::ACCEPTED),
+        false => Err(Refused::not_found()),
+    }
+}
+
+/// GOG's page opens in the window for the stores, so this service never sees the password.
+async fn sign_in_to_gog<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Result<StatusCode, Refused> {
+    if !service.gog.is_set_up() {
+        return Err(GogError::NoProgram.into());
+    }
+    let (page, until) = service.gog.sign_in_page();
+    let window = service.stores.visits.sign_in(StoreName::Gog, page, until);
+    let window = window.await?;
+    tokio::spawn(async move {
+        let output = window.wait_with_output().await;
+        service.stores.visits.closed();
+        let said = output.map(|output| output.stdout).unwrap_or_default();
+        let said = String::from_utf8_lossy(&said);
+        let (_, until) = service.gog.sign_in_page();
+        // It says nothing when somebody closes it.
+        if let Some(address) = said.lines().find(|line| line.starts_with(until))
+            && let Err(error) = service.gog.sign_in(address).await
+        {
+            service.log.problem("the sign-in to GOG", &error);
+        }
+        if let Err(error) = service.home.bring_up(&service.library).await {
+            service.log.problem("the way back from a store", &error);
+        }
+    });
+    Ok(StatusCode::ACCEPTED)
+}
+
+async fn sign_out_of_gog<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Result<StatusCode, Refused> {
+    service.gog.sign_out()?;
     Ok(StatusCode::NO_CONTENT)
 }
 

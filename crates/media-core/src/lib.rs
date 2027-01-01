@@ -16,6 +16,7 @@ use covers::Covers;
 use discs::Discs;
 use event_pictures::EventPictures;
 use facts::Facts;
+use gog_games::GogGames;
 use home::Home;
 use keys::Keys;
 use library::{Library, LibraryError};
@@ -43,6 +44,7 @@ mod discs;
 mod event_pictures;
 mod facts;
 mod github;
+mod gog_games;
 mod home;
 mod keys;
 mod launcher;
@@ -63,6 +65,7 @@ pub use computer::Computer;
 pub use covers::FilmSite;
 pub use event_pictures::{PictureSites, Reach};
 pub use facts::FactSites;
+pub use gog_games::GogOptions;
 pub use home::{ask_home, ask_to_quit, put_in_front, tell_tv_app};
 pub use launcher::ThisComputer;
 pub use pictures::PictureFinder;
@@ -143,6 +146,8 @@ pub struct Options {
     pub store_window: Option<Vec<OsString>>,
     /// The computer itself, where the whole system is ours.
     pub computer: Computer,
+    /// What gets the games of a GOG account.
+    pub gog: GogOptions,
 }
 
 /// Runs until something fails. `Ok(None)` means that another one has this folder already.
@@ -216,6 +221,8 @@ pub async fn run(
         options.store_sites,
         options.store_window,
     )?);
+    let gog = GogGames::open(data, options.gog, look_now.clone(), log.clone())?;
+    let gog = Arc::new(gog);
     let quit = Arc::new(Notify::new());
     let told = Arc::new(Notify::new());
     let router = server::router(Service {
@@ -234,6 +241,7 @@ pub async fn run(
         event_pictures: event_pictures.clone(),
         stores,
         computer: options.computer,
+        gog: gog.clone(),
         endpoint,
         data: data.into(),
         quit: quit.clone(),
@@ -265,6 +273,7 @@ pub async fn run(
         } => {}
         () = tags.watch(&library, &broker, &home) => {}
         () = timelines.work() => {}
+        () = gog.work() => {}
         () = timelines.look_for_shared() => {}
         () = event_pictures.work(&library, &log) => {}
         () = show => {}

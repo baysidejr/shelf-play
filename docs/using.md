@@ -167,6 +167,10 @@ Choose **Add a folder** in Settings, under **Games and films**, and go to the fo
 whether it has Steam games, GOG games or films. The folders of Steam and GOG on this computer are offered already.
 Their titles show up within a moment.
 
+On Linux, the Media Center system also gets the games of your GOG account. Choose **Your GOG games** there, sign in on
+GOG's own page, and choose a game to install, update or delete it. One game comes after the other, and goes on after a
+restart. What a game saved stays when it is deleted.
+
 The list is also in `roots.json` in the library folder. Changes there count within ten minutes:
 
 ```json

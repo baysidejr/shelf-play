@@ -657,7 +657,29 @@ func _shop() -> void:
 	await _notice("The Store shows prices for Argentina.")
 	await _choose_in_settings("Sign out of Steam in the Store")
 	await _notice("Steam asks you to sign in next time.")
+	await _get_a_gog_game()
 	await _look_after_the_computer()
+
+
+## The games of a GOG account come without GOG Galaxy.
+func _get_a_gog_game() -> void:
+	await _choose_in_settings("Your GOG games")
+	await _until("the sign-in is offered", func() -> bool: return _row("Sign in to GOG") != null)
+	_live.press("ok")
+	await _notice("Opening GOG")
+	await _notice("Welcome back")
+	await _until("the games are there", func() -> bool: return _row("Night Market") != null)
+	_expect(_row("Steel Sky").value == "Installed", "it knows what is here")
+	_live.settings.list.place = _live.settings.list.rows.find(_row("Night Market"))
+	_live.press("ok")
+	await _sheet("Night Market")
+	_live.press("down")
+	_live.press("ok")
+	await _no_sheet()
+	await _until("it is on its way", func() -> bool: return _row("Night Market").value == "Installing, 64%")
+	await _picture("gog-games")
+	await _until("it is installed", func() -> bool: return _row("Night Market").value == "Installed")
+	_live.press("back")
 
 
 ## Where the whole system is Media Center, it also updates the computer and turns it off.

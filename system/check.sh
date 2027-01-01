@@ -202,6 +202,15 @@ inside systemctl start media-center-update.service
 state_has '"next":null' || fail "It got the system again that the owner left"
 picture after-going-back
 
+say "The sign-in of GOG opens"
+# Only to look at, because it is GOG's own page.
+[[ "$(api gog)" == *'"signedIn":false'* ]] || fail "It can't get games from GOG"
+api gog/sign-in '{}'
+sleep 20
+picture gog-sign-in
+inside pkill store-window || true
+sleep 3
+
 say "Steam gets to its first window"
 # Only to look at, because it needs Valve's servers.
 on_tv 'bazzite-steam' >"$pictures/steam.log" 2>&1 &

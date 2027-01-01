@@ -17,8 +17,8 @@ use desktop::{Disc, DiscDrive, Volume};
 use futures_util::SinkExt;
 use library::{Installed, Library};
 use media_core::{
-    ClaudeSite, Computer, Drives, FactSites, FilmSite, Options, PictureSites, StoreSites,
-    endpoint_file, run,
+    ClaudeSite, Computer, Drives, FactSites, FilmSite, GogOptions, Options, PictureSites,
+    StoreSites, endpoint_file, run,
 };
 use packaging::Kind;
 use serde_json::{Value, json};
@@ -151,6 +151,31 @@ fn plays_makemkv() {
     }
 }
 
+/// Gets a game from GOG, a part every now and then.
+#[test]
+#[ignore = "a test below starts it"]
+fn plays_gogdl() {
+    let arguments: Vec<String> = std::env::args().skip_while(|text| text != "--").collect();
+    let Some(task) = arguments.get(3) else {
+        return;
+    };
+    if task == "auth" {
+        fs::write(&arguments[2], "signed in").unwrap();
+        println!("\n{}", json!({"access_token": "pass"}));
+        return;
+    }
+    let place = arguments.iter().position(|argument| argument == "--path");
+    let folder = Path::new(&arguments[place.unwrap() + 1]).join("Night Market");
+    fs::create_dir_all(&folder).unwrap();
+    for percent in [7, 64] {
+        eprintln!("\n[PROGRESS] INFO: = Progress: {percent}.20 1/2, Running for: 00:00:01");
+        std::thread::sleep(Duration::from_secs(4));
+    }
+    let info = json!({"gameId": arguments[4], "rootGameId": arguments[4], "name": "Night Market"});
+    let name = format!("goggame-{}.info", arguments[4]);
+    fs::write(folder.join(name), info.to_string()).unwrap();
+}
+
 /// Takes the tasks for the computer, and notes them.
 #[test]
 #[ignore = "a test below starts it"]
@@ -180,6 +205,10 @@ fn plays_a_store() {
     let Some(profile) = after("--profile").map(PathBuf::from) else {
         return;
     };
+    if let Some(until) = after("--until") {
+        println!("\n{until}?origin=client&code=good-code");
+        return;
+    }
     fs::create_dir_all(&profile).unwrap();
     let visit = [after("--store"), after("--item"), after("--page")];
     let visit: Vec<String> = visit.into_iter().flatten().collect();
@@ -263,6 +292,12 @@ async fn plays_the_services() -> String {
             StatusCode::UNAUTHORIZED
         }
     };
+    let owned = async |headers: HeaderMap| {
+        assert_eq!(headers["authorization"], "Bearer pass");
+        let game = |id: u64, title: &str| json!({"id": id, "title": title});
+        Json(json!({"totalPages": 1,
+            "products": [game(21, "Steel Sky"), game(24, "Night Market"), game(25, "Rooftops")]}))
+    };
     let models = async |headers: HeaderMap| {
         if claude::has_key(&headers) {
             StatusCode::OK
@@ -294,6 +329,7 @@ async fn plays_the_services() -> String {
             "reviews": {"summary_filtered": {"review_count": 1200, "percent_positive": 91}}}]}}))
     };
     let router = Router::new()
+        .route("/owned", get(owned))
         .route("/games/{id}", get(game))
         .route("/ratings", get(ratings))
         .route("/steam", get(steam))
@@ -353,7 +389,7 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
     let name = "timelines/tide-gog-23.json";
     repository.files.insert(name.into(), tide);
     let (_github, shared_site) = collection::plays_github(repository).await;
-    let arguments = ["--exact", "plays_a_store", "--ignored", "--"];
+    let arguments = ["--exact", "plays_a_store", "--ignored", "--nocapture", "--"];
     let mut store_window = vec![std::env::current_exe().unwrap().into_os_string()];
     store_window.extend(arguments.map(Into::into));
     if part == "store" {
@@ -365,6 +401,10 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
     let mut control = vec![std::env::current_exe().unwrap().into_os_string()];
     control.extend(arguments.map(Into::into));
     control.push(data.join("tasks").into());
+    let arguments = ["--exact", "plays_gogdl", "--ignored", "--nocapture", "--"];
+    let mut gogdl = vec![std::env::current_exe().unwrap().into_os_string()];
+    gogdl.extend(arguments.map(Into::into));
+    let owned = format!("{services}/owned");
     let computer = Computer {
         state: data.join("system.json"),
         control,
@@ -413,6 +453,13 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
                 shared_site,
                 store_window: Some(store_window),
                 computer,
+                gog: GogOptions {
+                    program: Some(gogdl),
+                    sign_in: "https://auth.example/auth".into(),
+                    signed_in: "https://embed.example/done".into(),
+                    owned,
+                    folder: None,
+                },
                 ..Options::default()
             };
             run(&data, started, options).await
