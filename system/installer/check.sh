@@ -90,16 +90,17 @@ rm -f "$room/qemu.pid"
 
 say "Start from the disk"
 # The installed system is as people get it, without a way in. So the virtual machine gives it one more unit, as
-# https://systemd.io/CREDENTIALS describes, and that one says over the serial line how it is.
+# https://systemd.io/CREDENTIALS describes, and that one says over the serial line how it is. It opens that line
+# late, because the login there hangs up on whoever had it before.
 cat >"$room/check.service" <<'END'
 [Service]
-ExecStart=/bin/sh -c 'exec >/dev/ttyS0 2>&1; \
+ExecStart=/bin/sh -c 'exec >/run/told 2>&1; \
   for second in `seq 120`; do \
     test -s "/home/player/.local/share/Media Center/library/core.endpoint.json" && echo MEDIA CENTER IS OPEN && break; \
     sleep 2; \
   done; \
   systemctl get-default; findmnt -no SOURCE,FSTYPE,OPTIONS /sysroot; bootc status | grep image:; \
-  systemctl --failed --no-pager; journalctl -b --no-pager -p err | grep -v "resolve group" | tail -30; journalctl -b --no-pager | grep -i avc: | tail -20; ls -ldZ / /etc /var /var/home; echo THAT IS ALL'
+  systemctl --failed --no-pager; journalctl -b --no-pager -p err | grep -v "resolve group" | tail -30; journalctl -b --no-pager | grep -i avc: | tail -20; ls -ldZ / /etc /var /var/home; echo THAT IS ALL; sleep 5; cat /run/told >/dev/ttyS0'
 END
 start -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.check.service=$(base64 -w0 "$room/check.service")"
 for _ in {1..120}; do
