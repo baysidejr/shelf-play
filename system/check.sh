@@ -20,7 +20,8 @@ inside() {
 }
 fail() {
   echo "FAILED: $1" >&2
-  picture failed || true
+  picture "failed-$SECONDS" || true
+  inside 'tail -n 20 "/home/player/.local/share/Media Center/library/log/"*.log' || true
   inside 'systemctl --failed --no-pager; bootc status | grep -i "image\|version"
     journalctl -b --no-pager -p warning | grep -v "udev\|NameOwnerChanged" | tail -40
     journalctl -b --no-pager -t media-center-session | grep -v "INFO\|> \|xkbcomp" | tail -80' || tail -60 "$serial"
@@ -86,6 +87,13 @@ shows_media_center() {
   sleep 15
 }
 version() { inside cat /usr/lib/media-center/system-version; }
+# The rest still gets its turn if this fails, because each run takes half an hour.
+failures=()
+goes_on_without() {
+  ("$1") || failures+=("$1")
+  inside 'pkill vkcube; pkill -f game.exe' || true
+  sleep 3
+}
 # Runs something on the TV, as Media Center does when it starts a game.
 on_tv() {
   inside "pid=\$(pgrep -x media-center | head -1)
@@ -157,24 +165,31 @@ echo "Game: $(difference media-center game), after it: $(difference media-center
 (($(difference media-center game) >= 10)) || fail "The game was not in front"
 (($(difference media-center after-game) <= 9)) || fail "Media Center did not come back"
 
-say "The Home button leaves a game, and goes back to it"
-inside 'cat >/root/controller' <"$(dirname "$0")/controller.py"
-inside 'systemd-run --quiet --unit=controller python3 /root/controller'
-wait_for "The controller is there" 20 inside 'test -p /run/controller'
-press() { inside "echo '$*' >/run/controller"; sleep 4; }
-on_tv 'vkcube --c 100000 --width 1920 --height 1080' >"$pictures/game.log" 2>&1 &
-sleep 8
-press home
-picture home-button
-(($(difference game home-button) >= 10)) || fail "The Home button did not leave the game"
-press down ok
-picture back-in-game
-(($(difference game back-in-game) < $(difference home-button back-in-game))) || fail "It did not go back to the game"
-press home
-press down down ok
-wait_for "The game closed" 20 inside '! pgrep vkcube'
-picture after-home-button
-(($(difference media-center after-home-button) <= 9)) || fail "Media Center did not stay after closing the game"
+home_button() {
+  say "The Home button leaves a game, and goes back to it"
+  inside 'cat >/root/controller' <"$(dirname "$0")/controller.py"
+  inside 'systemd-run --quiet --unit=controller python3 /root/controller'
+  wait_for "The controller is there" 20 inside 'test -p /run/controller'
+  # Only to look at.
+  # shellcheck disable=SC2016
+  inside 'getfacl --omit-header --absolute-names $(ls /dev/input/event* | tail -1)
+    tr "\0" "\n" </proc/$(pgrep -x media-core | head -1)/environ | grep "DISPLAY\|DESKTOP"' || true
+  press() { inside "echo '$*' >/run/controller"; sleep 4; }
+  on_tv 'vkcube --wsi xcb --c 100000 --width 1920 --height 1080' >"$pictures/game.log" 2>&1 &
+  sleep 8
+  press home
+  picture home-button
+  (($(difference game home-button) >= 10)) || fail "The Home button did not leave the game"
+  press down ok
+  picture back-in-game
+  (($(difference game back-in-game) < $(difference home-button back-in-game))) || fail "It did not go back to the game"
+  press home
+  press down down ok
+  wait_for "The game closed" 20 inside '! pgrep vkcube'
+  picture after-home-button
+  (($(difference media-center after-home-button) <= 9)) || fail "Media Center did not stay after closing the game"
+}
+goes_on_without home_button
 
 say "The TV app comes back when it closes"
 old="$(inside pgrep -x media-center)"
@@ -182,31 +197,34 @@ inside pkill -x media-center
 opened_again() { [[ "$(inside pgrep -x media-center)" != "$old" ]] && inside pgrep -x media-center; }
 wait_for "Another one" 30 opened_again
 
-say "A game for Windows from GOG, started on the TV"
-# The first time, this downloads Proton and what it runs in.
-x86_64-w64-mingw32-gcc -O2 -static -mwindows -o "$room/game.exe" "$(dirname "$0")/test-game/game.c" -lgdi32
-games="/var/home/player/GOG Games"
-inside "runuser -u player -- mkdir -p '$games/Test Game/bin'"
-inside "runuser -u player -- tee '$games/Test Game/bin/game.exe' >/dev/null" <"$room/game.exe"
-inside "runuser -u player -- tee '$games/Test Game/goggame-1.info' >/dev/null" <"$(dirname "$0")/test-game/goggame-1.info"
-echo "The folder: $(api folders "{\"path\": \"$games\"}")"
-work=""
-is_in_the_library() {
-  work="$(api library | jq -er '[.. | objects | select(.title? == "Test Game")][0] | .id')"
+windows_game() {
+  say "A game for Windows from GOG, started on the TV"
+  # The first time, this downloads Proton and what it runs in.
+  x86_64-w64-mingw32-gcc -O2 -static -mwindows -o "$room/game.exe" "$(dirname "$0")/test-game/game.c" -lgdi32
+  games="/var/home/player/GOG Games"
+  inside "runuser -u player -- mkdir -p '$games/Test Game/bin'"
+  inside "runuser -u player -- tee '$games/Test Game/bin/game.exe' >/dev/null" <"$room/game.exe"
+  inside "runuser -u player -- tee '$games/Test Game/goggame-1.info' >/dev/null" <"$(dirname "$0")/test-game/goggame-1.info"
+  echo "The folder: $(api folders "{\"path\": \"$games\"}")"
+  work=""
+  is_in_the_library() {
+    work="$(api library | jq -er '[.. | objects | select(.title? == "Test Game")][0] | .id')"
+  }
+  wait_for "The game is in the library" 60 is_in_the_library
+  sleep 5
+  picture with-windows-game
+  echo "The launch: $(api launches "{\"workId\": \"$work\"}")"
+  wait_for "The game for Windows runs" 900 inside "test -s '$games/Test Game/bin/started.txt'"
+  sleep 8
+  picture windows-game
+  (($(difference with-windows-game windows-game) >= 10)) || fail "The game for Windows was not in front"
+  told="$(inside "cat '$games/Test Game/bin/started.txt'" | tr -d '\r')"
+  [[ "$told" == $'-conf\n..\\two words.conf' ]] || fail "The game for Windows got other arguments: $told"
+  sleep 45
+  picture after-windows-game
+  (($(difference with-windows-game after-windows-game) <= 9)) || fail "Media Center did not come back after the game for Windows"
 }
-wait_for "The game is in the library" 60 is_in_the_library
-sleep 5
-picture with-windows-game
-echo "The launch: $(api launches "{\"workId\": \"$work\"}")"
-wait_for "The game for Windows runs" 900 inside "test -s '$games/Test Game/bin/started.txt'"
-sleep 8
-picture windows-game
-(($(difference with-windows-game windows-game) >= 10)) || fail "The game for Windows was not in front"
-told="$(inside "cat '$games/Test Game/bin/started.txt'" | tr -d '\r')"
-[[ "$told" == $'-conf\n..\\two words.conf' ]] || fail "The game for Windows got other arguments: $told"
-sleep 45
-picture after-windows-game
-(($(difference with-windows-game after-windows-game) <= 9)) || fail "Media Center did not come back after the game for Windows"
+goes_on_without windows_game
 
 say "An update, asked for on the TV"
 printf 'FROM %s\nRUN echo newer >/usr/lib/media-center/system-version\nLABEL org.opencontainers.image.version=newer\n' \
@@ -247,4 +265,5 @@ say "Steam gets to its first window"
 api steam '{}'
 sleep 100
 picture steam || true
+[[ -z "${failures[*]}" ]] || { echo "FAILED: ${failures[*]}" >&2; exit 1; }
 say "Everything works"

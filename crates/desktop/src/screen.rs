@@ -87,6 +87,23 @@ impl Screen {
         self.sync()
     }
 
+    fn has_keyboard(&self, window: Window) -> io::Result<bool> {
+        let asked = self.connection.get_input_focus().map_err(wrong)?;
+        let mut focus = asked.reply().map_err(wrong)?.focus;
+        // It can be a part of the window. 0 and 1 stand for none and for whatever has the pointer.
+        while focus > 1 && focus != self.root {
+            if focus == window {
+                return Ok(true);
+            }
+            let asked = self.connection.query_tree(focus).map_err(wrong)?;
+            let Ok(place) = asked.reply() else {
+                return Ok(false);
+            };
+            focus = place.parent;
+        }
+        Ok(false)
+    }
+
     /// Waits until everything so far has happened.
     fn sync(&self) -> io::Result<()> {
         let asked = self.connection.get_input_focus().map_err(wrong)?;
@@ -107,8 +124,10 @@ pub fn show_again(title: &str) -> io::Result<bool> {
     let Some(place) = windows.iter().position(|(_, other)| other == title) else {
         return Ok(false);
     };
-    if place > 0 {
-        screen.show(windows[place].0)?;
+    let window = windows[place].0;
+    // What is in front may not be a window of X11, but then it has the keyboard too.
+    if place > 0 || !screen.has_keyboard(window)? {
+        screen.show(window)?;
     }
     Ok(true)
 }
