@@ -2,7 +2,7 @@
 # Makes the image for a USB stick: Fedora's small installer with our name, which downloads the system itself.
 # So it stays under the 2 GB that GitHub allows for a file, and always installs the newest system.
 # Usage: system/installer/build.sh <result.iso> [<system image> [<lines to add to the kickstart>]]
-# Needs Podman and root.
+# CMDLINE is more for the kernel of the installer. Needs Podman and root.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 result="$(realpath -m "$1")"
@@ -37,13 +37,14 @@ IsFinal=True
 UUID=$(date +%Y%m%d%H%M).x86_64
 END
 
-podman run --rm --privileged --volume "$room:/room" --volume "$kept:/kept:ro" \
+# The name of the medium has "Fedora" in it too, and the installer finds itself by that, so only these words change.
+podman run --rm --privileged --env CMDLINE="${CMDLINE:-}" --volume "$room:/room" --volume "$kept:/kept:ro" \
   --volume "$(dirname "$result"):/result" "registry.fedoraproject.org/fedora:$fedora" bash -euxc '
     dnf -y -q install lorax cpio xorriso
     (cd /room/product && find . | cpio --quiet -c -o | gzip -9 >/room/images/product.img)
     rm -f "/result/'"$(basename "$result")"'"
     mkksiso --ks /room/media-center.ks --add /room/images --volid MEDIA_CENTER \
-      --replace "Fedora '$fedora'" "Media Center" --replace "Fedora" "Media Center" \
+      --replace "Fedora '$fedora'" "Media Center" --replace "Fedora system" "Media Center system" ${CMDLINE:+--cmdline "$CMDLINE"} \
       "/kept/'"$name"'" "/result/'"$(basename "$result")"'"'
 ls -l "$result"
 (($(stat --format %s "$result") < 2000000000)) || { echo "It is too large for a release" >&2; exit 1; }

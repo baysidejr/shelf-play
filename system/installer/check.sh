@@ -20,7 +20,7 @@ trap 'stop; podman rm --force registry >/dev/null || true' EXIT
 fail() {
   echo "FAILED: $1" >&2
   picture failed || true
-  tail -c 6000 "$room/serial.log" || true
+  tr -d '\033' <"$room/serial.log" | tail -c 20000 || true
   exit 1
 }
 picture() {
@@ -53,8 +53,12 @@ system/installer/build.sh "$PWD/dist/media-center-installer.iso"
 start $(as_stick "$PWD/dist/media-center-installer.iso")
 sleep 6
 picture installer-menu
+echo "sendkey ret" | socat - "UNIX-CONNECT:$room/monitor" >/dev/null
 sleep 100
 picture installer
+changed="$(compare -metric RMSE "$pictures/installer-menu.jpg" "$pictures/installer.jpg" null: 2>&1 || true)"
+echo "The installer after its menu: $changed"
+! grep -a "you need to load the kernel" "$room/serial.log" || fail "The menu doesn't find the installer"
 stop
 [[ "$(head -c 1000000 "$room/disk.raw" | tr -d '\0' | wc -c)" == 0 ]] || fail "It wrote to the disk without asking"
 
@@ -83,7 +87,7 @@ echo "$(cat "$room/key.pub")" >/root/.ssh/authorized_keys
 restorecon -R /root/.ssh || true
 %end
 END
-system/installer/build.sh "$room/test.iso" 10.0.2.2:5000/media-center:latest "$room/answers"
+CMDLINE="console=tty0 console=ttyS0" system/installer/build.sh "$room/test.iso" 10.0.2.2:5000/media-center:latest "$room/answers"
 # shellcheck disable=SC2046
 start $(as_stick "$room/test.iso") -no-reboot
 for _ in {1..90}; do
