@@ -46,6 +46,9 @@ Your library is in this folder:
 Arrows, OK and Back work as on any remote. On a keyboard, use the arrow keys, Enter and Escape. M opens Settings, and
 P plays the selected title. A controller works too, with its left stick or its direction pad.
 
+On Linux, hold the button in the middle of a controller to get back to Media Center from a game. On the Media Center
+system, you can then return to the game or close it.
+
 ## Settings
 
 The left side has the pages, and the right side what you can choose on each. Back goes to the pages, and once more

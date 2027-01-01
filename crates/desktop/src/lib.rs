@@ -10,9 +10,12 @@ use std::time::{Duration, Instant};
 
 mod discs;
 mod drives;
+#[cfg_attr(not(target_os = "linux"), path = "no_screen.rs")]
+mod screen;
 
 pub use discs::{Disc, DiscDrive, DiscWatch};
 pub use drives::{Volume, eject, free_space, volumes};
+pub use screen::{behind, close_behind, show_again, show_behind};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Program {
@@ -239,7 +242,46 @@ pub fn on_home_button(pressed: impl Fn() + Send + 'static) -> io::Result<()> {
     registered.recv().map_err(io::Error::other)?
 }
 
-#[cfg(not(windows))]
+/// Calls `pressed` when somebody holds the button in the middle of a controller. A short press belongs to the
+/// game, or to Steam.
+#[cfg(target_os = "linux")]
+pub fn on_home_button(pressed: impl Fn() + Send + 'static) -> io::Result<()> {
+    use gilrs::{Button, EventType, Gilrs};
+
+    const LOOK: Duration = Duration::from_millis(100);
+    const LONG: Duration = Duration::from_millis(700);
+    let (answer, ready) = mpsc::channel();
+    // What reads the controllers stays in the thread that made it.
+    std::thread::spawn(move || {
+        let mut pads = match Gilrs::new() {
+            Ok(pads) => pads,
+            Err(error) => return drop(answer.send(Err(error.to_string()))),
+        };
+        let _ = answer.send(Ok(()));
+        let mut since: Option<Instant> = None;
+        loop {
+            let mut event = pads.next_event_blocking(Some(LOOK));
+            while let Some(gilrs::Event { event: what, .. }) = event {
+                match what {
+                    EventType::ButtonPressed(Button::Mode, _) => since = Some(Instant::now()),
+                    EventType::ButtonReleased(Button::Mode, _) | EventType::Disconnected => {
+                        since = None;
+                    }
+                    _ => {}
+                }
+                event = pads.next_event();
+            }
+            if since.is_some_and(|since| since.elapsed() >= LONG) {
+                since = None;
+                pressed();
+            }
+        }
+    });
+    let ready = ready.recv().map_err(io::Error::other)?;
+    ready.map_err(io::Error::other)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn on_home_button(_: impl Fn() + Send + 'static) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
 }
@@ -268,9 +310,13 @@ pub fn bring_to_front(title: &str) -> io::Result<bool> {
     Ok(true)
 }
 
-/// The TV app does this itself where the system lets it.
+/// The TV app does this itself where the system lets it. On our own system nobody else would.
 #[cfg(not(windows))]
-pub fn bring_to_front(_: &str) -> io::Result<bool> {
+pub fn bring_to_front(_title: &str) -> io::Result<bool> {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("XDG_CURRENT_DESKTOP").is_some_and(|name| name == "media-center") {
+        return show_again(_title);
+    }
     Ok(true)
 }
 

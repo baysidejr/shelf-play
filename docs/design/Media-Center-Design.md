@@ -515,6 +515,8 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `POST /v1/gog/sign-in` | None | GOG's own sign-in opens in the window for the stores. `DELETE` forgets it. |
 | `GET /v1/computer` | None | The version of the Media Center system, and the ones before and after it. Not there on any other system. |
 | `POST /v1/computer` | `sleep`, `restart`, `turnOff`, `update` or `goBack` | The computer does that. |
+| `GET /v1/behind` | None | The title of the game or program behind the TV app on the Media Center system. Not there if nothing else is open. |
+| `POST`, `DELETE /v1/behind` | None | Goes back to it, or closes it. |
 | `GET /v1/timelines` | None | The histories that Claude writes or wrote and that wait for the owner, how many games have none, and about what the answers cost so far. |
 | `POST /v1/timelines` | Work ID, or `null` for every game without a history | Puts them in line. `NOT_SET_UP` without a key. |
 | `DELETE /v1/timelines` | None | Stops the one being written and forgets the ones in line. |

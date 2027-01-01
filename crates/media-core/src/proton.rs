@@ -1,7 +1,6 @@
 //! Games for Windows on Linux. Proton runs them, and umu gets Proton and starts it in the same way as Steam
 //! does: <https://github.com/Open-Wine-Components/umu-launcher>.
 
-use std::ffi::OsString;
 use std::io::Result;
 use std::path::{Path, PathBuf};
 
@@ -54,7 +53,7 @@ pub fn wrap(umu: PathBuf, program: Program, data: &Path, name: &str) -> Result<P
         Arguments::List(list) => arguments.extend(list),
         #[cfg(not(windows))]
         Arguments::Line(line) => {
-            arguments.extend(desktop::split(&line).into_iter().map(OsString::from));
+            arguments.extend(desktop::split(&line).into_iter().map(Into::into));
         }
         #[cfg(windows)]
         Arguments::Line(line) => arguments.push(line.into()),

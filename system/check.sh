@@ -150,6 +150,25 @@ echo "Game: $(difference media-center game), after it: $(difference media-center
 (($(difference media-center game) >= 10)) || fail "The game was not in front"
 (($(difference media-center after-game) <= 9)) || fail "Media Center did not come back"
 
+say "The Home button leaves a game, and goes back to it"
+inside 'cat >/root/controller' <"$(dirname "$0")/controller.py"
+inside 'systemd-run --quiet --unit=controller python3 /root/controller'
+wait_for "The controller is there" 20 inside 'test -p /run/controller'
+press() { inside "echo '$*' >/run/controller"; sleep 4; }
+on_tv 'vkcube --c 100000 --width 1920 --height 1080' >"$pictures/game.log" 2>&1 &
+sleep 8
+press home
+picture home-button
+(($(difference game home-button) >= 10)) || fail "The Home button did not leave the game"
+press down ok
+picture back-in-game
+(($(difference game back-in-game) < $(difference home-button back-in-game))) || fail "It did not go back to the game"
+press home
+press down down ok
+wait_for "The game closed" 20 inside '! pgrep vkcube'
+picture after-home-button
+(($(difference media-center after-home-button) <= 9)) || fail "Media Center did not stay after closing the game"
+
 say "The TV app comes back when it closes"
 old="$(inside pgrep -x media-center)"
 inside pkill -x media-center

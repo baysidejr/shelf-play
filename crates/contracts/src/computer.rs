@@ -33,3 +33,11 @@ pub enum ComputerTask {
 pub struct RunOnComputer {
     pub task: ComputerTask,
 }
+
+/// What is open behind the TV app on our own system, such as a game.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Behind {
+    /// What its window calls itself. Empty if it has no name.
+    pub title: String,
+}

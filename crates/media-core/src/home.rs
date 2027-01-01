@@ -24,7 +24,7 @@ const REQUEST: Duration = Duration::from_secs(10);
 /// A TV app that was just started needs a moment to open its window.
 const OPENING: Duration = Duration::from_secs(10);
 /// `godot/tv/live.gd` gives its window this title.
-const TITLE: &str = "Media Center";
+pub const TITLE: &str = "Media Center";
 
 /// How to start the TV app. The app itself writes this whenever it opens.
 #[derive(Debug, Deserialize, Serialize)]

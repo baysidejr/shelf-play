@@ -732,9 +732,11 @@ dependencies = [
 name = "desktop"
 version = "0.1.0"
 dependencies = [
+ "gilrs",
  "serde_json",
  "sysinfo",
  "winapi-easy",
+ "x11rb",
 ]
 
 [[package]]

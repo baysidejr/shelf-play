@@ -16,6 +16,7 @@
 //! | `POST /v1/folders/look` | Look for new games and films now |
 //! | `GET /v1/capabilities` | What works on this computer, and why the rest does not |
 //! | `GET`, `POST /v1/computer` | The version of our own system, and sleep, restart or update it |
+//! | `GET`, `POST`, `DELETE /v1/behind` | The game or program behind the TV app on our own system. Return to it, or close it |
 //! | `GET`, `POST /v1/gog` | The games of the owner's GOG account. Install, update or remove one |
 //! | `POST`, `DELETE /v1/gog/sign-in` | Open GOG's own sign-in, or forget it |
 //! | `POST /v1/steam` | Open Steam for a person with a controller |
@@ -75,10 +76,10 @@ use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
     API_VERSION, ActivatePackage, AddFolder, Appearance, AppearanceView, AskGog, BackupPlan,
-    CapabilityReport, Changes, CheckedCollection, ChoicesView, Choose, ComputerView, DeviceState,
-    DevicesView, Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView, GogView,
-    Hello, HistoryPage, HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView,
-    LaunchRequest, LaunchState, Problem, RegisterCartridge, RunOnComputer, ShareTimelines,
+    Behind, CapabilityReport, Changes, CheckedCollection, ChoicesView, Choose, ComputerView,
+    DeviceState, DevicesView, Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView,
+    GogView, Hello, HistoryPage, HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState,
+    KeyView, LaunchRequest, LaunchState, Problem, RegisterCartridge, RunOnComputer, ShareTimelines,
     SharedTimelines, ShownTheme, StartBackup, StoreCountry, StoreName, StorePage, StoreSettings,
     StoreShelf, TagNews, TagTarget, TagsView, TimelinesView, VisitStore, WaitingPackage, WorkPage,
     WorkView, WriteTimelines,
@@ -102,7 +103,7 @@ use crate::covers::Covers;
 use crate::discs::{DiscError, Discs};
 use crate::event_pictures::EventPictures;
 use crate::gog_games::{GogError, GogGames};
-use crate::home::{Home, HomeError};
+use crate::home::{self, Home, HomeError};
 use crate::keys::Keys;
 use crate::log::Log;
 use crate::roots::{FolderError, add_folder, folders, read_roots, remove_folder};
@@ -177,6 +178,10 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/diagnostics", get(diagnostics))
         .route("/v1/choices", get(chosen).put(choose))
         .route("/v1/computer", get(computer).post(run_computer_task))
+        .route(
+            "/v1/behind",
+            get(behind).post(show_behind).delete(close_behind),
+        )
         .route("/v1/keys", get(known_keys))
         .route("/v1/keys/{name}", put(keep_key))
         .route("/v1/keys/{name}/check", post(check_key))
@@ -527,6 +532,43 @@ async fn run_computer_task<L: Launcher + 'static>(
             Err(Refused::new(StatusCode::CONFLICT, "REFUSED", message))
         }
     }
+}
+
+/// Does something with the windows of our own system. `None` means that there is no other window.
+async fn with_windows<L: Launcher + 'static, T: Send + 'static>(
+    service: &Service<L>,
+    act: impl FnOnce(&str) -> std::io::Result<Option<T>> + Send + 'static,
+) -> Result<T, Refused> {
+    if !service.computer.is_ours() {
+        return Err(Refused::not_found());
+    }
+    let done = tokio::task::spawn_blocking(move || act(home::TITLE)).await;
+    let done = done.map_err(std::io::Error::other).flatten();
+    done.map_err(LibraryError::Io)?
+        .ok_or_else(Refused::not_found)
+}
+
+async fn behind<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> Reply<Behind> {
+    let title = with_windows(&service, desktop::behind).await?;
+    Ok(Json(Behind { title }))
+}
+
+async fn show_behind<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Result<StatusCode, Refused> {
+    let act = |ours: &str| desktop::show_behind(ours).map(|done| done.then_some(()));
+    with_windows(&service, act).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn close_behind<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Result<StatusCode, Refused> {
+    let act = |ours: &str| desktop::close_behind(ours).map(|done| done.then_some(()));
+    with_windows(&service, act).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn choose<L: Launcher + 'static>(
