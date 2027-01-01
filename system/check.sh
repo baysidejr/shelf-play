@@ -21,8 +21,9 @@ inside() {
 fail() {
   echo "FAILED: $1" >&2
   picture failed || true
-  inside 'systemctl --failed --no-pager; journalctl -b --no-pager -t media-center-session | tail -60;
-    journalctl -b --no-pager -p warning | tail -80; bootc status' || tail -60 "$serial"
+  inside 'systemctl --failed --no-pager; bootc status | grep -i "image\|version"
+    journalctl -b --no-pager -p warning | grep -v "udev\|NameOwnerChanged" | tail -40
+    journalctl -b --no-pager -t media-center-session | grep -v "INFO\|> \|xkbcomp" | tail -80' || tail -60 "$serial"
   exit 1
 }
 clean_up() {
@@ -107,7 +108,7 @@ wait_for "The system answers" 300 inside true
 shows_media_center
 picture media-center
 first="$(version)"
-inside 'systemctl --failed --no-pager; systemd-analyze; journalctl -b --no-pager -t media-center-session | head -40'
+inside 'systemctl --failed --no-pager; systemd-analyze; journalctl -b --no-pager -t media-center-session | grep -v "INFO\|> \|xkbcomp" | head -60'
 [[ "$(inside 'passwd --status player')" == "player L"* ]] || fail "The account should have no password"
 
 say "A game gets in front, and Media Center comes back after it"

@@ -28,7 +28,8 @@ static func program(name_of: String) -> String:
 	var folders: Array[String] = [OS.get_executable_path().get_base_dir()]
 	if not is_packaged():
 		folders = [root().path_join("target/release"), root().path_join("target/debug")]
-	var newest: int = 0
+	# Linux systems that come as an image give every file the time 0.
+	var newest: int = -1
 	for folder: String in folders:
 		var path: String = folder.path_join(file)
 		if FileAccess.file_exists(path) and FileAccess.get_modified_time(path) > newest:

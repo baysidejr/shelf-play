@@ -44,6 +44,8 @@ echo "$VERSION" >/usr/lib/media-center/system-version
 cp /from/icons/media-center.png /usr/share/plymouth/themes/spinner/watermark.png
 kernel="$(ls /usr/lib/modules)"
 [[ "$kernel" != *$'\n'* ]] || { echo "There is more than one kernel" >&2; exit 1; }
+# It is a link to a folder that only an installed system has.
+mkdir -p "$(realpath -m /root)"
 DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "$kernel" --reproducible --add "ostree fido2" \
   --force "/usr/lib/modules/$kernel/initramfs.img"
 chmod 0600 "/usr/lib/modules/$kernel/initramfs.img"
