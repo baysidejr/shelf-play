@@ -1,5 +1,6 @@
 //! The drives that are connected, and letting go of them.
 
+use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -25,8 +26,15 @@ pub fn volumes() -> Vec<Volume> {
             return Vec::new();
         }
     };
+    // Our own system has parts of its drive in many places.
+    let system: Vec<&OsStr> = disks
+        .iter()
+        .filter(|disk| is_system(disk.mount_point()))
+        .map(|disk| disk.name())
+        .collect();
     disks
         .iter()
+        .filter(|disk| cfg!(windows) || !system.contains(&disk.name()))
         .filter(|disk| !is_system(disk.mount_point()))
         .filter_map(|disk| {
             let path = disk.mount_point();
@@ -66,7 +74,9 @@ fn is_system(path: &Path) -> bool {
         let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
         path.starts_with(format!("{system}\\"))
     } else {
-        path == Path::new("/") || path.starts_with("/boot") || path.starts_with("/etc")
+        let parts = ["/boot", "/etc", "/usr", "/sysroot"];
+        let whole = ["/", "/var", "/home", "/var/home"];
+        parts.iter().any(|part| path.starts_with(part)) || whole.iter().any(|one| path == *one)
     }
 }
 
@@ -120,6 +130,19 @@ pub fn eject(path: &Path) -> io::Result<()> {
     } else if cfg!(target_os = "macos") {
         let mut command = Command::new("diskutil");
         command.arg("eject").arg(path);
+        command
+    } else if path.starts_with("/run/media") {
+        // Whoever opened it there may also close it without being the administrator.
+        let device = Disks::new_with_refreshed_list_specifics(DiskRefreshKind::nothing())
+            .ok()
+            .and_then(|disks| {
+                let disk = disks.iter().find(|disk| disk.mount_point() == path)?;
+                Some(disk.name().to_owned())
+            })
+            .ok_or(io::ErrorKind::NotFound)?;
+        let mut command = Command::new("udisksctl");
+        command.args(["unmount", "--no-user-interaction", "--block-device"]);
+        command.arg(device);
         command
     } else {
         let mut command = Command::new("eject");

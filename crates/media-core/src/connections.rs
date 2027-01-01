@@ -48,7 +48,7 @@ impl Connections {
         command
     }
 
-    fn run(&self, program: &str, arguments: &[&str], limit: Duration) -> Result<String> {
+    pub fn run(&self, program: &str, arguments: &[&str], limit: Duration) -> Result<String> {
         let output = desktop::output_within(&mut self.command(program, arguments), limit)?;
         let said = String::from_utf8_lossy(&output.stdout).into_owned();
         if output.status.success() {
@@ -280,7 +280,7 @@ impl Connections {
     }
 }
 
-fn last_line(text: &str) -> &str {
+pub fn last_line(text: &str) -> &str {
     text.trim().lines().last().unwrap_or_default()
 }
 

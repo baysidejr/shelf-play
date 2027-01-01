@@ -28,8 +28,8 @@ pub use connections::{
     WifiNetwork, WifiView,
 };
 pub use device::{
-    CartridgeSummary, DevicesView, DiscDriveView, DiscFilm, DiscKind, Drive, DriveGame,
-    RegisterCartridge, TitleMatch,
+    CartridgeSummary, CopiesView, CopyGame, CopyState, CopyView, DevicesView, DiscDriveView,
+    DiscFilm, DiscKind, Drive, DriveGame, InstalledGame, RegisterCartridge, TitleMatch,
 };
 pub use fixture::{ArtFallback, DeviceState, Devices, Fixture, FixtureError, LaunchAdapter};
 pub use gog::{AskGog, GogGame, GogTask, GogTaskState, GogView};

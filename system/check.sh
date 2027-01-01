@@ -226,6 +226,32 @@ windows_game() {
 }
 goes_on_without windows_game
 
+cartridge() {
+  say "A drive that somebody plugs in becomes a cartridge"
+  truncate --size 1G "$room/stick.raw"
+  mkfs.vfat -F 32 -n CARTRIDGE "$room/stick.raw" >/dev/null
+  echo "drive_add 0 if=none,id=stick,format=raw,file=$room/stick.raw" | socat - "UNIX-CONNECT:$room/monitor"
+  echo "device_add usb-storage,drive=stick,id=stick" | socat - "UNIX-CONNECT:$room/monitor"
+  drive_is() {
+    local now
+    now="$(api devices | jq -c '.drives[] | select(.name == "CARTRIDGE")')"
+    echo "The drive: $now" >&2
+    [[ "$(jq -r .state <<<"$now")" == "$1" ]]
+  }
+  wait_for "The drive opened by itself" 60 drive_is empty
+  echo "All drives: $(api devices)"
+  local drive
+  drive="$(api devices | jq -r '.drives[] | select(.name == "CARTRIDGE") | .id')"
+  echo "The copy: $(api copies "{\"driveId\": \"$drive\", \"gameId\": \"1\"}")"
+  wait_for "It is a cartridge" 60 drive_is ready
+  sleep 3
+  picture cartridge
+  echo "Letting go: $(api "devices/$drive/eject" '{}')"
+  is_gone() { ! api devices | grep CARTRIDGE; }
+  wait_for "The drive can be unplugged" 30 is_gone
+}
+goes_on_without cartridge
+
 say "An update, asked for on the TV"
 printf 'FROM %s\nRUN echo newer >/usr/lib/media-center/system-version\nLABEL org.opencontainers.image.version=newer\n' \
   "$here:latest" >"$room/Containerfile"

@@ -12,6 +12,7 @@ use std::time::Duration;
 use backups::Backups;
 use broker::{Broker, Launcher};
 use cartridges::Cartridges;
+use copies::Copies;
 use covers::Covers;
 use discs::Discs;
 use event_pictures::EventPictures;
@@ -40,6 +41,7 @@ mod choices;
 mod claude;
 mod computer;
 mod connections;
+mod copies;
 mod covers;
 mod discs;
 mod event_pictures;
@@ -53,6 +55,7 @@ mod log;
 mod login_agent;
 mod makemkv;
 mod pictures;
+mod plugs;
 mod proton;
 mod roots;
 mod server;
@@ -228,6 +231,7 @@ pub async fn run(
     let gog = GogGames::open(data, options.gog, look_now.clone(), log.clone())?;
     let gog = Arc::new(gog);
     let is_ours = options.computer.is_ours();
+    let tools = options.computer.connections.clone();
     let quit = Arc::new(Notify::new());
     let told = Arc::new(Notify::new());
     let router = server::router(Service {
@@ -237,6 +241,12 @@ pub async fn run(
         themes,
         home: home.clone(),
         cartridges: cartridges.clone(),
+        copies: Arc::new(Copies::new(
+            gog.clone(),
+            cartridges.clone(),
+            library.clone(),
+            log.clone(),
+        )),
         discs: discs.clone(),
         backups,
         covers: covers.clone(),
@@ -283,6 +293,7 @@ pub async fn run(
         () = event_pictures.work(&library, &log) => {}
         () = show => {}
         () = wait_for_steam(data, &look_now, &log), if is_ours => {}
+        () = plugs::Plugs::default().watch(tools, &log), if is_ours && cfg!(target_os = "linux") => {}
     }
     Ok(Some(()))
 }

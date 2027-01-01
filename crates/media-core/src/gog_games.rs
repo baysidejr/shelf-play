@@ -125,9 +125,10 @@ pub struct GogGames {
 }
 
 /// An installed game, and the folder with it.
-struct There {
+pub struct There {
+    pub title: String,
     root: Root,
-    folder: PathBuf,
+    pub folder: PathBuf,
 }
 
 impl GogGames {
@@ -291,7 +292,7 @@ impl GogGames {
         Ok(owned)
     }
 
-    fn installed(&self) -> HashMap<String, There> {
+    pub fn installed(&self) -> HashMap<String, There> {
         let mut all = HashMap::new();
         for root in read_roots(&self.data).unwrap_or_default() {
             if root.contents != Contents::Gog {
@@ -300,6 +301,7 @@ impl GogGames {
             if let Seen::Games { found, .. } = scan(&root.path, &root.contents) {
                 for game in found {
                     let there = There {
+                        title: game.title,
                         folder: root.path.join(&game.relative_path),
                         root: root.clone(),
                     };

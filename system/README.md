@@ -13,7 +13,8 @@ A Linux system for the living-room PC that starts in Media Center. It is an imag
 | Account | `player`, without a password. Only somebody at the computer can use it. |
 
 `../.github/workflows/system.yml` builds the image and runs [`check.sh`](check.sh), which starts it in a virtual machine,
-opens something in front of Media Center, starts a small game for Windows, updates it and goes back. Only an image that got through is published, as
+opens something in front of Media Center, leaves it with the Home button, starts a small game for Windows,
+copies that game to a drive, updates the system and goes back. Only an image that got through is published, as
 `ghcr.io/baysidejr/media-center-system`. That happens after each release, and once a week for what is new in Bazzite.
 In a pull request, the `system` label runs the same without publishing.
 

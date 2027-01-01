@@ -658,6 +658,7 @@ func _shop() -> void:
 	await _choose_in_settings("Sign out of Steam in the Store")
 	await _notice("Steam asks you to sign in next time.")
 	await _get_a_gog_game()
+	await _make_a_cartridge()
 	await _look_after_the_computer()
 
 
@@ -680,6 +681,32 @@ func _get_a_gog_game() -> void:
 	await _picture("gog-games")
 	await _until("it is installed", func() -> bool: return _row("Night Market").value == "Installed")
 	_live.press("back")
+
+
+func _make_a_cartridge() -> void:
+	_leave_settings()
+	_plug_in("unplugged", "plugged")
+	await _until("the drive is there", func() -> bool:
+		return _live.library.devices["drives"] != [])
+	_live._on_requested({"action": "open_cartridges"})
+	await _sheet("Cartridges")
+	_expect(_live.sheet.rows[1] == "Copy a game to Red", _live.sheet.rows[1])
+	_live.press("down")
+	_live.press("ok")
+	await _sheet("Which game goes on Red?")
+	var games: Array[String] = _live.sheet.rows
+	for step: int in games.find("Night Market"):
+		_live.press("down")
+	_live.press("ok")
+	await _sheet("Make Red a cartridge with Night Market?")
+	await _picture("copy-to-a-cartridge")
+	_live.press("down")
+	_live.press("ok")
+	await _notice("Copying Night Market. Cartridges shows how far it is.")
+	await _sheet("Night Market")
+	_expect(_live.sheet.rows[0] == "Play", "it is a cartridge now")
+	_live.press("back")
+	await _no_sheet()
 
 
 ## Where the whole system is Media Center, it also updates the computer and turns it off.

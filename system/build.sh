@@ -13,7 +13,7 @@ for program in media-center media-core store-window media-center-setup; do
   missing="$(ldd "/usr/lib/media-center/$program" | grep "not found" || true)"
   [[ -z "$missing" ]] || { echo "$program needs: $missing" >&2; exit 1; }
 done
-for program in gamescope cage jq skopeo umu-run nmcli bluetoothctl pactl; do
+for program in gamescope cage jq skopeo umu-run nmcli bluetoothctl pactl udisksctl lsblk; do
   command -v "$program"
 done
 

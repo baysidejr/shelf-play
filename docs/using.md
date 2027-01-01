@@ -228,6 +228,10 @@ A drive with a GOG game, or with a folder that has one program in it, can become
 Cartridges. From then on it offers that game whenever it is connected, and needs your approval again if the game's
 program changes.
 
+Cartridges also copies a game to a drive: choose **Copy a game to** the drive, and then one of the GOG games on this
+computer. Use a drive that is formatted as exFAT if it should work on Windows and on the Media Center system. What a game
+saves stays on each computer, as far as the game itself saves it outside of its folder.
+
 ## Discs
 
 Disc plays, saves and ejects a DVD or Blu-ray. Playing needs PowerDVD, VLC, or a player in `player.json`. If that one opens a

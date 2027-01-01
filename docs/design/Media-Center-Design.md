@@ -554,6 +554,7 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `PUT`, `POST` and `DELETE /v1/tags/pairing` | Work ID and optional source ID to begin | The next tap pairs that tag, a tag of another title is taken over, or pairing stops. |
 | `PUT` and `DELETE /v1/tags/trial` | None | For a minute, or until it stops, a tap only says what it would start. |
 | `DELETE /v1/works/{id}/tags` | Work ID | Its tags start nothing any more. |
+| `GET`, `POST`, `DELETE /v1/copies` | To start: drive ID and GOG ID | Copies an installed GOG game to the drive, which then is a cartridge. Shows how far that is, and stops it. |
 | `POST /v1/registrations` | Drive ID, game ID and optional work ID | The drive is a cartridge. Only the TV app's own sheet asks for this. |
 | `DELETE /v1/registrations/{id}` | Cartridge ID | It starts nothing any more. Its title and history stay. |
 | `GET /v1/recent` | None | The titles last played. |

@@ -171,7 +171,9 @@ fn plays_gogdl() {
         eprintln!("\n[PROGRESS] INFO: = Progress: {percent}.20 1/2, Running for: 00:00:01");
         std::thread::sleep(Duration::from_secs(4));
     }
-    let info = json!({"gameId": arguments[4], "rootGameId": arguments[4], "name": "Night Market"});
+    let info = json!({"gameId": arguments[4], "rootGameId": arguments[4], "name": "Night Market",
+        "playTasks": [{"isPrimary": true, "type": "FileTask", "category": "game", "path": "market.exe"}]});
+    fs::write(folder.join("market.exe"), "program").unwrap();
     let name = format!("goggame-{}.info", arguments[4]);
     fs::write(folder.join(name), info.to_string()).unwrap();
 }

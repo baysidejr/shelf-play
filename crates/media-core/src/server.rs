@@ -43,6 +43,7 @@
 //! | `POST /v1/devices/{id}/film` | Give a disc a title in the library, so that it can start |
 //! | `GET /v1/devices/{id}/backup` | What saving a disc would mean |
 //! | `POST /v1/backups` | Save a disc, once the owner agreed. Needs an `Idempotency-Key` header |
+//! | `GET`, `POST`, `DELETE /v1/copies` | Put an installed GOG game on a drive, which becomes a cartridge. Or stop that |
 //! | `GET /v1/jobs` | Discs that are being saved, and how the last ones ended |
 //! | `POST /v1/jobs/{id}/cancel` | Stop one |
 //! | `DELETE /v1/jobs/{id}` | Clear away one that ended, with what is left of it |
@@ -80,13 +81,13 @@ use broker::{Broker, Launcher};
 use contracts::{
     API_VERSION, ActivatePackage, AddFolder, Appearance, AppearanceView, AskBluetooth, AskGog,
     AskSound, AskWifi, BackupPlan, Behind, BluetoothView, CapabilityReport, Changes,
-    CheckedCollection, ChoicesView, Choose, ComputerView, DeviceState, DevicesView, Diagnostics,
-    DiscFilm, DraftView, DriveGame, FolderView, FoldersView, GogView, Hello, HistoryPage,
-    HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView, LaunchRequest,
-    LaunchState, Problem, RegisterCartridge, RunOnComputer, ShareTimelines, SharedTimelines,
-    ShownTheme, SoundView, StartBackup, StoreCountry, StoreName, StorePage, StoreSettings,
-    StoreShelf, TagNews, TagTarget, TagsView, TimelinesView, VisitStore, WaitingPackage, WifiView,
-    WorkPage, WorkView, WriteTimelines,
+    CheckedCollection, ChoicesView, Choose, ComputerView, CopiesView, CopyGame, DeviceState,
+    DevicesView, Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView, GogView,
+    Hello, HistoryPage, HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView,
+    LaunchRequest, LaunchState, Problem, RegisterCartridge, RunOnComputer, ShareTimelines,
+    SharedTimelines, ShownTheme, SoundView, StartBackup, StoreCountry, StoreName, StorePage,
+    StoreSettings, StoreShelf, TagNews, TagTarget, TagsView, TimelinesView, VisitStore,
+    WaitingPackage, WifiView, WorkPage, WorkView, WriteTimelines,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -104,6 +105,7 @@ use crate::cartridges::{CartridgeError, Cartridges};
 use crate::choices;
 use crate::computer::Computer;
 use crate::connections::Connections;
+use crate::copies::{Copies, CopyError};
 use crate::covers::Covers;
 use crate::discs::{DiscError, Discs};
 use crate::event_pictures::EventPictures;
@@ -149,6 +151,7 @@ pub struct Service<L> {
     pub themes: Themes,
     pub home: Arc<Home>,
     pub cartridges: Arc<Cartridges>,
+    pub copies: Arc<Copies>,
     pub discs: Arc<Discs>,
     pub backups: Arc<Backups>,
     pub covers: Arc<Covers>,
@@ -231,6 +234,10 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/devices/{id}/film", post(add_film))
         .route("/v1/devices/{id}/backup", get(backup_plan))
         .route("/v1/backups", post(start_backup))
+        .route(
+            "/v1/copies",
+            get(copies).post(start_copy).delete(clear_copy),
+        )
         .route("/v1/jobs", get(jobs))
         .route("/v1/jobs/{id}", delete(clear_job))
         .route("/v1/jobs/{id}/cancel", post(cancel_job))
@@ -330,6 +337,17 @@ impl From<CartridgeError> for Refused {
             CartridgeError::CannotPlay | CartridgeError::Drive(_) => {
                 Self::new(StatusCode::UNPROCESSABLE_ENTITY, "DEVICE", message)
             }
+        }
+    }
+}
+
+impl From<CopyError> for Refused {
+    fn from(error: CopyError) -> Self {
+        let message = error.to_string();
+        match error {
+            CopyError::Cartridge(error) => error.into(),
+            CopyError::Busy => Self::new(StatusCode::CONFLICT, "BUSY", message),
+            CopyError::NoGame => Self::new(StatusCode::CONFLICT, "NOT_THERE", message),
         }
     }
 }
@@ -1602,6 +1620,25 @@ async fn register<L: Launcher + 'static>(
     let done = service.cartridges.register(&service.library, &asked);
     done.await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn copies<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> Reply<CopiesView> {
+    Ok(Json(service.copies.view().await?))
+}
+
+async fn start_copy<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<CopyGame>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(asked) = body?;
+    service.copies.start(asked).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+async fn clear_copy<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> StatusCode {
+    service.copies.clear();
+    StatusCode::NO_CONTENT
 }
 
 async fn unregister<L: Launcher + 'static>(
