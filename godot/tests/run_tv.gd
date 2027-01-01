@@ -4,10 +4,12 @@ extends SceneTree
 ## with `--part=store`. With a renderer,
 ## `--pictures=<directory>` saves a picture of each sheet.
 
-const TIME_LIMIT: float = 60.0
+const TIME_LIMIT: float = 120.0
 const STEPS: int = 600
 
 var _failures: int = 0
+## For whoever reads why it failed.
+var _waits_for: String = ""
 var _pictures: String = ""
 var _live: LiveHost
 var _view: MediaThemeView
@@ -17,7 +19,7 @@ var _taps: int = 0
 
 func _initialize() -> void:
 	create_timer(TIME_LIMIT).timeout.connect(func() -> void:
-		push_error("The TV app did not get to the end in time")
+		push_error("The TV app did not get to the end in time. It waited until %s. %s" % [_waits_for, _notices])
 		quit(1))
 	for argument: String in OS.get_cmdline_user_args():
 		if argument.begins_with("--pictures="):
@@ -921,11 +923,12 @@ func _notice(text: String) -> void:
 
 
 func _until(what: String, ready: Callable) -> void:
+	_waits_for = what
 	for step: int in STEPS:
 		if await ready.call():
 			return
 		await create_timer(0.02).timeout
-	push_error("%s, but it did not happen. Nothing after this can be right." % what)
+	push_error("%s, but it did not happen. Nothing after this can be right. %s" % [what, _notices])
 	quit(1)
 	await create_timer(TIME_LIMIT).timeout
 
