@@ -20,6 +20,8 @@ pub struct Program {
     /// Where it looks for its own files.
     pub folder: PathBuf,
     pub arguments: Arguments,
+    /// What it finds in its environment besides what this program has.
+    pub environment: Vec<(&'static str, OsString)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,6 +35,12 @@ pub enum Arguments {
 pub fn start(program: &Program) -> io::Result<Child> {
     let mut command = Command::new(&program.path);
     command.current_dir(&program.folder);
+    command.envs(
+        program
+            .environment
+            .iter()
+            .map(|(name, value)| (name, value)),
+    );
     match &program.arguments {
         Arguments::List(list) => {
             command.args(list);
@@ -43,10 +51,51 @@ pub fn start(program: &Program) -> io::Result<Child> {
         }
         #[cfg(not(windows))]
         Arguments::Line(line) => {
-            command.args(line.split_whitespace());
+            command.args(split(line));
         }
     }
     quiet(&mut command).spawn()
+}
+
+/// Splits a line as most Windows programs do: quotes keep spaces together, and a backslash only means
+/// something in front of a quote.
+#[cfg(not(windows))]
+pub fn split(line: &str) -> Vec<String> {
+    let mut all = Vec::new();
+    let mut current: Option<String> = None;
+    let mut quoted = false;
+    let mut backslashes = 0;
+    for letter in line.chars() {
+        if letter == '\\' {
+            backslashes += 1;
+            continue;
+        }
+        let meant = if letter == '"' {
+            backslashes / 2
+        } else {
+            backslashes
+        };
+        let escaped = letter == '"' && backslashes % 2 == 1;
+        if backslashes > 0 {
+            let text = current.get_or_insert_default();
+            text.extend(std::iter::repeat_n('\\', meant));
+            backslashes = 0;
+        }
+        match letter {
+            '"' if !escaped => {
+                quoted = !quoted;
+                current.get_or_insert_default();
+            }
+            ' ' | '\t' if !quoted => all.extend(current.take()),
+            letter => current.get_or_insert_default().push(letter),
+        }
+    }
+    if backslashes > 0 {
+        let text = current.get_or_insert_default();
+        text.extend(std::iter::repeat_n('\\', backslashes));
+    }
+    all.extend(current);
+    all
 }
 
 /// Whether Windows refused to start a program because it wants to run as administrator.
@@ -218,6 +267,7 @@ mod tests {
             path: std::env::current_exe().unwrap(),
             folder,
             arguments: Arguments::Line("--exact tests::is_started --ignored".into()),
+            environment: Vec::new(),
         };
         assert!(start(&program).unwrap().wait().unwrap().success());
         let list = ["--exact", "tests::is_started", "--ignored"];
@@ -231,6 +281,24 @@ mod tests {
             ..program
         };
         assert!(start(&gone).is_err());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_line_is_split_as_on_windows() {
+        for (line, expected) in [
+            ("", &[] as &[&str]),
+            ("  -a   b ", &["-a", "b"]),
+            (
+                r#"-conf "..\a b.conf" -c exit"#,
+                &["-conf", r"..\a b.conf", "-c", "exit"],
+            ),
+            (r#"-x="1 2"3 """#, &["-x=1 23", ""]),
+            (r#"a\"b c:\d\"#, &["a\"b", r"c:\d\"]),
+            (r#""c:\d e\\" f"#, &[r"c:\d e\", "f"]),
+        ] {
+            assert_eq!(split(line), expected, "{line}");
+        }
     }
 
     #[test]

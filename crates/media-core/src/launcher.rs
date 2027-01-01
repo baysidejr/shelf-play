@@ -17,6 +17,7 @@ use serde::Deserialize;
 use crate::cartridges::{Distrust, Drives, find};
 use crate::choices::{film_player, power_dvd, vlc};
 use crate::discs;
+use crate::proton;
 use crate::roots::{Root, read_roots};
 
 /// A program that ends sooner may have opened the real game, or crashed.
@@ -41,7 +42,7 @@ impl Launcher for ThisComputer {
         let (data, drives, copy) = (self.data.clone(), self.drives.clone(), copy.clone());
         // A sleeping drive can take seconds.
         tokio::task::spawn_blocking(move || match &copy.cartridge {
-            Some(approved) => cartridge(&drives, approved),
+            Some(approved) => cartridge(&data, &drives, approved),
             None if copy.provider == Provider::Disc => disc(&data, &drives, &copy),
             None => start(&data, &copy),
         })
@@ -59,8 +60,7 @@ fn start(data: &Path, copy: &Installed) -> Started {
     };
     match copy.provider {
         Provider::Steam if root.contents == Contents::Steam => steam(&root, copy),
-        Provider::Gog if !cfg!(windows) => Started::No("WRONG_SYSTEM"),
-        Provider::Gog if root.contents == Contents::Gog => gog(&root, copy),
+        Provider::Gog if root.contents == Contents::Gog => gog(data, &root, copy),
         Provider::File if root.contents == Contents::Movies => movie(data, &root, copy),
         _ => Started::No("NOT_SUPPORTED"),
     }
@@ -86,20 +86,31 @@ fn steam(root: &Root, copy: &Installed) -> Started {
     }
 }
 
-fn gog(root: &Root, copy: &Installed) -> Started {
+fn gog(data: &Path, root: &Root, copy: &Installed) -> Started {
     let task = match gog_task(&root.path, &copy.relative_path, &copy.external_id) {
         Ok(task) => task,
         Err(CannotPlay::Missing) => return Started::No("COPY_MISSING"),
         Err(CannotPlay::Unclear) => return Started::No("NOT_SUPPORTED"),
     };
-    play(task)
+    play(data, task, &proton::gog(&copy.external_id))
 }
 
-fn play(task: PlayTask) -> Started {
+/// `name` is what the game's own Windows is called, where it needs one.
+fn play(data: &Path, task: PlayTask, name: &str) -> Started {
+    let for_windows = proton::is_needed(&task.program);
     let program = Program {
         path: task.program,
         folder: task.folder,
         arguments: Arguments::Line(task.arguments),
+        environment: Vec::new(),
+    };
+    let program = match proton::umu() {
+        _ if !for_windows => program,
+        Some(umu) => match proton::wrap(umu, program, data, name) {
+            Ok(program) => program,
+            Err(_) => return Started::No("DID_NOT_START"),
+        },
+        None => return Started::No("WRONG_SYSTEM"),
     };
     match (run(&program), task.is_launcher) {
         (Started::Running(_), true) => Started::HandedOff,
@@ -108,12 +119,9 @@ fn play(task: PlayTask) -> Started {
 }
 
 /// Checks everything that the owner approved right before the start.
-fn cartridge(drives: &Drives, approved: &Approved) -> Started {
+fn cartridge(data: &Path, drives: &Drives, approved: &Approved) -> Started {
     match find(drives, approved) {
-        Ok(task) if cfg!(not(windows)) && task.program.extension() == Some("exe".as_ref()) => {
-            Started::No("WRONG_SYSTEM")
-        }
-        Ok(task) => play(task),
+        Ok(task) => play(data, task, &proton::cartridge(approved)),
         Err(Distrust::Missing) => Started::No("COPY_MISSING"),
         Err(Distrust::Changed) => Started::No("CARTRIDGE_CHANGED"),
     }
@@ -208,6 +216,7 @@ impl Player {
             folder: self.program.parent().unwrap_or(Path::new("")).into(),
             path: self.program.clone(),
             arguments: Arguments::List(arguments.collect()),
+            environment: Vec::new(),
         }
     }
 }
@@ -304,13 +313,13 @@ mod tests {
         fs::create_dir_all(path.join("Steel/bin")).unwrap();
         fs::copy(
             std::env::current_exe().unwrap(),
-            path.join("Steel/bin/steel.exe"),
+            path.join("Steel/bin/steel.bin"),
         )
         .unwrap();
         let info = serde_json::json!({"gameId": "21", "name": "Steel", "playTasks": [
             {"type": "URLTask", "link": "https://example.com"},
             {"isPrimary": true, "type": "FileTask", "category": category,
-             "path": "bin\\steel.exe", "workingDir": "bin",
+             "path": "bin\\steel.bin", "workingDir": "bin",
              "arguments": "--exact launcher::tests::plays --ignored"},
         ]});
         fs::write(path.join("Steel/goggame-21.info"), info.to_string()).unwrap();
@@ -333,7 +342,7 @@ mod tests {
     /// program holds the copy open for a moment, too.
     fn start(root: &Root, copy: &Installed) -> Started {
         for _ in 0..100 {
-            match gog(root, copy) {
+            match gog(Path::new("data"), root, copy) {
                 Started::No("DID_NOT_START") => std::thread::sleep(Duration::from_millis(10)),
                 other => return other,
             }
@@ -351,10 +360,16 @@ mod tests {
         assert_eq!(end.await, Ok(End::Unclear));
         assert!(root.path.join("Steel/bin/played").exists());
 
-        fs::remove_file(root.path.join("Steel/bin/steel.exe")).unwrap();
-        assert!(matches!(gog(&root, &copy), Started::No("COPY_MISSING")));
+        fs::remove_file(root.path.join("Steel/bin/steel.bin")).unwrap();
+        assert!(matches!(
+            gog(Path::new("data"), &root, &copy),
+            Started::No("COPY_MISSING")
+        ));
         fs::remove_dir_all(&root.path).unwrap();
-        assert!(matches!(gog(&root, &copy), Started::No("COPY_MISSING")));
+        assert!(matches!(
+            gog(Path::new("data"), &root, &copy),
+            Started::No("COPY_MISSING")
+        ));
         assert!(matches!(steam(&root, &copy), Started::No("COPY_MISSING")));
     }
 

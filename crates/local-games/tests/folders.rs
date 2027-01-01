@@ -207,6 +207,10 @@ fn a_gog_game_says_how_it_starts() {
     assert_eq!(found.folder, folder.0.join("Steel Sky"));
     assert!(found.is_launcher);
 
+    // Windows leaves the path as it was asked for, and finds it all the same.
+    let found = task(r#""path":"dosbox\\DOSBox.exe""#).unwrap();
+    assert!(found.program.is_file());
+
     for (fields, reason) in [
         (r#""path":"gone.exe""#, CannotPlay::Missing),
         (r#""path":"DOSBOX""#, CannotPlay::Missing),

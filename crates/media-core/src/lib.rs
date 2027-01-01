@@ -50,6 +50,7 @@ mod log;
 mod login_agent;
 mod makemkv;
 mod pictures;
+mod proton;
 mod roots;
 mod server;
 mod shared;

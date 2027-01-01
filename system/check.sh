@@ -151,6 +151,32 @@ inside pkill -x media-center
 opened_again() { [[ "$(inside pgrep -x media-center)" != "$old" ]] && inside pgrep -x media-center; }
 wait_for "Another one" 30 opened_again
 
+say "A game for Windows from GOG, started on the TV"
+# The first time, this downloads Proton and what it runs in.
+x86_64-w64-mingw32-gcc -O2 -static -mwindows -o "$room/game.exe" "$(dirname "$0")/test-game/game.c" -lgdi32
+games="/var/home/player/GOG Games"
+inside "runuser -u player -- mkdir -p '$games/Test Game/bin'"
+inside "runuser -u player -- tee '$games/Test Game/bin/game.exe' >/dev/null" <"$room/game.exe"
+inside "runuser -u player -- tee '$games/Test Game/goggame-1.info' >/dev/null" <"$(dirname "$0")/test-game/goggame-1.info"
+echo "The folder: $(api folders "{\"path\": \"$games\"}")"
+work=""
+is_in_the_library() {
+  work="$(api library | jq -er '[.. | objects | select(.title? == "Test Game")][0] | .id')"
+}
+wait_for "The game is in the library" 60 is_in_the_library
+sleep 5
+picture with-windows-game
+echo "The launch: $(api launches "{\"workId\": \"$work\"}")"
+wait_for "The game for Windows runs" 900 inside "test -s '$games/Test Game/bin/started.txt'"
+sleep 8
+picture windows-game
+(($(difference with-windows-game windows-game) >= 10)) || fail "The game for Windows was not in front"
+told="$(inside "cat '$games/Test Game/bin/started.txt'" | tr -d '\r')"
+[[ "$told" == $'-conf\n..\\two words.conf' ]] || fail "The game for Windows got other arguments: $told"
+sleep 45
+picture after-windows-game
+(($(difference with-windows-game after-windows-game) <= 9)) || fail "Media Center did not come back after the game for Windows"
+
 say "An update, asked for on the TV"
 printf 'FROM %s\nRUN echo newer >/usr/lib/media-center/system-version\nLABEL org.opencontainers.image.version=newer\n' \
   "$here:latest" >"$room/Containerfile"

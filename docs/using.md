@@ -193,7 +193,12 @@ Both the short key and the long token work. Media Center then sends the title an
 nothing else. It shows a cover only when exactly one film fits, so name the folder with the year:
 `Heat (1995)`. It asks again after a month when it found nothing. Take the key away to stop.
 
-GOG games start directly, and Steam games start through Steam. Films open in the program that this computer uses for
+GOG games start directly, and Steam games start through Steam. On Linux, GOG games for Windows need
+[umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), which the Media Center system brings along. The
+first one takes a few minutes to start, because Proton is downloaded then. Each game saves in a Windows folder of its
+own, in `windows-games` next to the library folder.
+
+Films open in the program that this computer uses for
 them. If PowerDVD or [VLC](https://www.videolan.org) is installed, Settings offers it too, also for discs and for
 folders with a copy of a whole disc. VLC is free and closes by itself after a film, so Media Center comes back.
 
