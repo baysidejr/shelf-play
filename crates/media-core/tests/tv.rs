@@ -17,8 +17,8 @@ use desktop::{Disc, DiscDrive, Volume};
 use futures_util::SinkExt;
 use library::{Installed, Library};
 use media_core::{
-    ClaudeSite, Computer, Drives, FactSites, FilmSite, GogOptions, Options, PictureSites,
-    StoreSites, endpoint_file, run,
+    ClaudeSite, Computer, Connections, Drives, FactSites, FilmSite, GogOptions, Options,
+    PictureSites, StoreSites, endpoint_file, run,
 };
 use packaging::Kind;
 use serde_json::{Value, json};
@@ -174,6 +174,46 @@ fn plays_gogdl() {
     let info = json!({"gameId": arguments[4], "rootGameId": arguments[4], "name": "Night Market"});
     let name = format!("goggame-{}.info", arguments[4]);
     fs::write(folder.join(name), info.to_string()).unwrap();
+}
+
+/// Answers as the programs for Wi-Fi, Bluetooth and sound do.
+#[test]
+#[ignore = "a test below starts it"]
+fn plays_the_connections() {
+    let arguments = std::env::args().skip_while(|text| text != "--").skip(1);
+    let asked = arguments.collect::<Vec<_>>().join(" ");
+    // `--ignored` alone starts it as a test, with nothing to do.
+    if asked.is_empty() {
+        return;
+    }
+    let said = match &*asked {
+        "nmcli -t -f TYPE,STATE device" => "wifi:connected\nethernet:unavailable",
+        "nmcli -t -f TYPE,NAME connection" => "802-11-wireless:Home",
+        "nmcli -t -f IN-USE,SIGNAL,SECURITY,SSID device wifi list" => {
+            " :55:WPA2:Cafe\n*:80:WPA2:Home"
+        }
+        "bluetoothctl list" => "Controller 00:00:00:00:00:00 tv",
+        "bluetoothctl devices" => {
+            "Device 00:00:00:00:00:01 Pad\nDevice 00:00:00:00:00:02 Headphones"
+        }
+        "bluetoothctl devices Paired" | "bluetoothctl devices Connected" => {
+            "Device 00:00:00:00:00:01 Pad"
+        }
+        "pactl get-default-sink" => "tv",
+        "pactl --format=json list sinks" => {
+            let output = |id: &str, name: &str| {
+                let volume = json!({"mono": {"value_percent": "45%"}});
+                json!({"name": id, "description": name, "mute": false, "volume": volume})
+            };
+            let all = json!([output("tv", "TV"), output("box", "Box")]);
+            println!("\n{all}");
+            // Before the test itself says more.
+            std::process::exit(0);
+        }
+        _ => "",
+    };
+    println!("\n{said}");
+    std::process::exit(0);
 }
 
 /// Takes the tasks for the computer, and notes them.
@@ -401,6 +441,15 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
     let mut control = vec![std::env::current_exe().unwrap().into_os_string()];
     control.extend(arguments.map(Into::into));
     control.push(data.join("tasks").into());
+    let arguments = [
+        "--exact",
+        "plays_the_connections",
+        "--ignored",
+        "--nocapture",
+        "--",
+    ];
+    let mut tools = vec![std::env::current_exe().unwrap().into_os_string()];
+    tools.extend(arguments.map(Into::into));
     let arguments = ["--exact", "plays_gogdl", "--ignored", "--nocapture", "--"];
     let mut gogdl = vec![std::env::current_exe().unwrap().into_os_string()];
     gogdl.extend(arguments.map(Into::into));
@@ -408,6 +457,7 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
     let computer = Computer {
         state: data.join("system.json"),
         control,
+        connections: Connections::new(tools),
     };
     let service = tokio::spawn({
         let (data, started) = (data.clone(), started.clone());

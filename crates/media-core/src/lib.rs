@@ -39,6 +39,7 @@ mod cartridges;
 mod choices;
 mod claude;
 mod computer;
+mod connections;
 mod covers;
 mod discs;
 mod event_pictures;
@@ -62,6 +63,7 @@ mod timelines;
 
 pub use cartridges::Drives;
 pub use computer::Computer;
+pub use connections::Connections;
 pub use covers::FilmSite;
 pub use event_pictures::{PictureSites, Reach};
 pub use facts::FactSites;

@@ -26,6 +26,9 @@ func _system_rows() -> Array[SettingsRow]:
 	if system.is_empty():
 		return result
 	result.append(SettingsRow.new("Sleep, restart or turn off", _host.offer_power))
+	result.append(_guest("Internet", WifiPage.new(_host), "Wi-Fi networks, and the cable"))
+	result.append(_guest("Controllers and headphones", BluetoothPage.new(_host), "Without a cable, over Bluetooth"))
+	result.append(_guest("Sound", SoundPage.new(_host), "Where it comes from, and how loud"))
 	if system["next"] != null:
 		result.append(SettingsRow.new("Restart to update", _restart_to_update.bind(system["next"]),
 			"Version %s is ready" % system["next"], system["version"]))
@@ -39,6 +42,14 @@ func _system_rows() -> Array[SettingsRow]:
 		result.append(SettingsRow.new("Go back to the version before", _go_back.bind(system["before"]),
 			"If something stopped working after an update", system["before"]))
 	return result
+
+
+func _guest(title: String, page: SettingsPage, about: String) -> SettingsRow:
+	return SettingsRow.new(title, _show.bind(page, title), about)
+
+
+func _show(page: SettingsPage, title: String) -> void:
+	_host.settings.show_guest(page, title)
 
 
 func _restart_to_update(version: String) -> void:

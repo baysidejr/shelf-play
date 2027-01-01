@@ -16,6 +16,9 @@
 //! | `POST /v1/folders/look` | Look for new games and films now |
 //! | `GET /v1/capabilities` | What works on this computer, and why the rest does not |
 //! | `GET`, `POST /v1/computer` | The version of our own system, and sleep, restart or update it |
+//! | `GET`, `POST /v1/wifi` | The networks around our own system. Connect to one, or forget it |
+//! | `GET`, `POST /v1/bluetooth` | The controllers and headphones around it. Pair one, or forget it |
+//! | `GET`, `POST /v1/sound` | Where its sound goes, and how loud it is |
 //! | `GET`, `POST`, `DELETE /v1/behind` | The game or program behind the TV app on our own system. Return to it, or close it |
 //! | `GET`, `POST /v1/gog` | The games of the owner's GOG account. Install, update or remove one |
 //! | `POST`, `DELETE /v1/gog/sign-in` | Open GOG's own sign-in, or forget it |
@@ -75,14 +78,15 @@ use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
-    API_VERSION, ActivatePackage, AddFolder, Appearance, AppearanceView, AskGog, BackupPlan,
-    Behind, CapabilityReport, Changes, CheckedCollection, ChoicesView, Choose, ComputerView,
-    DeviceState, DevicesView, Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView,
-    GogView, Hello, HistoryPage, HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState,
-    KeyView, LaunchRequest, LaunchState, Problem, RegisterCartridge, RunOnComputer, ShareTimelines,
-    SharedTimelines, ShownTheme, StartBackup, StoreCountry, StoreName, StorePage, StoreSettings,
-    StoreShelf, TagNews, TagTarget, TagsView, TimelinesView, VisitStore, WaitingPackage, WorkPage,
-    WorkView, WriteTimelines,
+    API_VERSION, ActivatePackage, AddFolder, Appearance, AppearanceView, AskBluetooth, AskGog,
+    AskSound, AskWifi, BackupPlan, Behind, BluetoothView, CapabilityReport, Changes,
+    CheckedCollection, ChoicesView, Choose, ComputerView, DeviceState, DevicesView, Diagnostics,
+    DiscFilm, DraftView, DriveGame, FolderView, FoldersView, GogView, Hello, HistoryPage,
+    HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView, LaunchRequest,
+    LaunchState, Problem, RegisterCartridge, RunOnComputer, ShareTimelines, SharedTimelines,
+    ShownTheme, SoundView, StartBackup, StoreCountry, StoreName, StorePage, StoreSettings,
+    StoreShelf, TagNews, TagTarget, TagsView, TimelinesView, VisitStore, WaitingPackage, WifiView,
+    WorkPage, WorkView, WriteTimelines,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -99,6 +103,7 @@ use crate::capabilities::{Now, report};
 use crate::cartridges::{CartridgeError, Cartridges};
 use crate::choices;
 use crate::computer::Computer;
+use crate::connections::Connections;
 use crate::covers::Covers;
 use crate::discs::{DiscError, Discs};
 use crate::event_pictures::EventPictures;
@@ -178,6 +183,9 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/diagnostics", get(diagnostics))
         .route("/v1/choices", get(chosen).put(choose))
         .route("/v1/computer", get(computer).post(run_computer_task))
+        .route("/v1/wifi", get(wifi).post(ask_wifi))
+        .route("/v1/bluetooth", get(bluetooth).post(ask_bluetooth))
+        .route("/v1/sound", get(sound).post(ask_sound))
         .route(
             "/v1/behind",
             get(behind).post(show_behind).delete(close_behind),
@@ -532,6 +540,86 @@ async fn run_computer_task<L: Launcher + 'static>(
             Err(Refused::new(StatusCode::CONFLICT, "REFUSED", message))
         }
     }
+}
+
+/// Does something with the connections of our own system. A person reads `what` if it doesn't work.
+async fn with_connections<L: Launcher + 'static, T: Send + 'static>(
+    service: Arc<Service<L>>,
+    what: &'static str,
+    act: impl FnOnce(&Connections) -> std::io::Result<T> + Send + 'static,
+) -> Result<T, Refused> {
+    if !service.computer.is_ours() {
+        return Err(Refused::not_found());
+    }
+    let log = service.log.clone();
+    let done = tokio::task::spawn_blocking(move || act(&service.computer.connections)).await;
+    let done = done.map_err(std::io::Error::other).flatten();
+    done.map_err(|error| {
+        log.problem("a connection of the computer", &error);
+        Refused::new(StatusCode::CONFLICT, "REFUSED", what)
+    })
+}
+
+async fn wifi<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> Reply<WifiView> {
+    let what = "The networks can't be read now.";
+    let view = with_connections(service, what, Connections::wifi).await?;
+    Ok(Json(view))
+}
+
+async fn ask_wifi<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<AskWifi>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(wanted) = body?;
+    let what = match wanted {
+        AskWifi::Connect { .. } => "That network did not let this computer in. Check the password.",
+        AskWifi::Forget { .. } => "That network could not be forgotten.",
+    };
+    with_connections(service, what, move |all| all.ask_wifi(&wanted)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn bluetooth<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Reply<BluetoothView> {
+    let what = "Bluetooth can't be read now.";
+    let view = with_connections(service, what, Connections::bluetooth).await?;
+    Ok(Json(view))
+}
+
+async fn ask_bluetooth<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<AskBluetooth>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(wanted) = body?;
+    let what = match wanted {
+        AskBluetooth::Connect { .. } => {
+            "It did not connect. Hold its pairing button until its light blinks fast, and try again."
+        }
+        AskBluetooth::Forget { .. } => "It could not be forgotten.",
+    };
+    with_connections(service, what, move |all| all.ask_bluetooth(&wanted)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn sound<L: Launcher + 'static>(State(service): Shared<L>, _: Caller) -> Reply<SoundView> {
+    let what = "The sound can't be read now.";
+    let view = with_connections(service, what, Connections::sound).await?;
+    Ok(Json(view))
+}
+
+async fn ask_sound<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<AskSound>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(wanted) = body?;
+    let what = "The sound did not change.";
+    with_connections(service, what, move |all| all.ask_sound(&wanted)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Does something with the windows of our own system. `None` means that there is no other window.

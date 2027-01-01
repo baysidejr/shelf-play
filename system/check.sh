@@ -136,6 +136,13 @@ say "What did not start"
 inside 'systemctl --failed --no-pager --plain; journalctl -b --no-pager | grep -i "avc:\|ostreed.*\(denied\|Failed\)" | tail -20
   ls -ldZ / /etc /var /var/home' || true
 
+say "The pages for the internet, Bluetooth and sound can be read"
+wifi="$(api wifi)" sound="$(api sound)" bluetooth="$(api bluetooth)"
+echo "$wifi $sound $bluetooth"
+[[ "$wifi" == *'"wired":true'* ]] || fail "It doesn't see the network cable"
+[[ "$sound" == *'"inUse":true'* ]] || fail "It doesn't see where the sound goes"
+[[ "$bluetooth" == *'"hasBluetooth":false'* ]] || fail "There should be no Bluetooth here"
+
 say "A game gets in front, and Media Center comes back after it"
 on_tv 'vkcube --c 1500 --width 1920 --height 1080' >"$pictures/game.log" 2>&1 &
 game=$!

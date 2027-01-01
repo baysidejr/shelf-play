@@ -704,6 +704,53 @@ func _look_after_the_computer() -> void:
 	await _picture("go-back")
 	_live.press("ok")
 	await _no_sheet()
+	await _connect_things()
+
+
+## The programs of the system are stand-ins that know two networks, two devices and two outputs.
+func _connect_things() -> void:
+	await _choose_in_settings("Internet")
+	await _until("the networks are there", func() -> bool: return _row("Home") != null)
+	_expect(_row("Home").value == "Connected", "the network in use comes first")
+	await _picture("wifi")
+	await _down_to("Cafe")
+	_live.press("ok")
+	await _until("the keyboard is open", func() -> bool: return _live.settings.keys.visible)
+	await process_frame
+	for letter: String in "secret12":
+		_type(letter)
+	for input: String in ["right", "right", "right", "ok"] as Array[String]:
+		_live.press(input)
+	await _notice("Connecting to Cafe")
+	await _notice("Connected to Cafe")
+	await _choose_in_settings("Controllers and headphones")
+	await _until("the devices are there", func() -> bool: return _row("Headphones") != null)
+	_expect(_row("Pad").value == "Connected", "the controller works")
+	await _picture("bluetooth")
+	await _down_to("Headphones")
+	_live.press("ok")
+	await _sheet("Headphones")
+	_live.press("down")
+	_live.press("ok")
+	await _notice("Connecting to Headphones")
+	await _notice("Headphones is connected")
+	await _choose_in_settings("Sound")
+	await _until("the outputs are there", func() -> bool: return _row("TV") != null)
+	_expect(_row("Volume").value == "45%", "the volume is there")
+	await _picture("sound-output")
+	await _down_to("Box")
+	_live.press("ok")
+	await _notice("The sound comes from Box")
+
+
+func _down_to(label: String) -> void:
+	await _until("nothing else happens", func() -> bool: return not _live.settings.is_busy)
+	var list: SettingsList = _live.settings.list
+	for step: int in list.rows.size():
+		if list.rows[list.place].label == label:
+			return
+		_live.press("down")
+	_expect(false, "there is a row " + label)
 
 
 func _buy_a_game(store: StoreScreen) -> void:

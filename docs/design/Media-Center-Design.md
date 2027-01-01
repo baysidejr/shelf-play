@@ -515,6 +515,10 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `POST /v1/gog/sign-in` | None | GOG's own sign-in opens in the window for the stores. `DELETE` forgets it. |
 | `GET /v1/computer` | None | The version of the Media Center system, and the ones before and after it. Not there on any other system. |
 | `POST /v1/computer` | `sleep`, `restart`, `turnOff`, `update` or `goBack` | The computer does that. |
+| `GET /v1/wifi`, `/v1/bluetooth`, `/v1/sound` | None | The networks, the devices without a cable and the outputs for sound around the Media Center system. Not there on any other system. |
+| `POST /v1/wifi` | `connect` with a name and perhaps a password, or `forget` | The computer does that. |
+| `POST /v1/bluetooth` | `connect` or `forget`, with an address | The computer does that, and pairs the device first if that is needed. |
+| `POST /v1/sound` | An output, a volume or both | The sound goes there from now on. |
 | `GET /v1/behind` | None | The title of the game or program behind the TV app on the Media Center system. Not there if nothing else is open. |
 | `POST`, `DELETE /v1/behind` | None | Goes back to it, or closes it. |
 | `GET /v1/timelines` | None | The histories that Claude writes or wrote and that wait for the owner, how many games have none, and about what the answers cost so far. |

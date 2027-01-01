@@ -9,6 +9,8 @@ use std::time::Duration;
 use contracts::{ComputerTask, ComputerView};
 use serde::Deserialize;
 
+use crate::connections::Connections;
+
 /// A computer that goes to sleep may answer only after it wakes up.
 const LIMIT: Duration = Duration::from_secs(20);
 
@@ -18,6 +20,7 @@ pub struct Computer {
     pub state: PathBuf,
     /// The program that takes the tasks, with its first arguments.
     pub control: Vec<OsString>,
+    pub connections: Connections,
 }
 
 impl Default for Computer {
@@ -25,6 +28,7 @@ impl Default for Computer {
         Self {
             state: "/run/media-center/system.json".into(),
             control: vec!["systemctl".into()],
+            connections: Connections::default(),
         }
     }
 }
@@ -104,6 +108,7 @@ mod tests {
             control: ["sh", "-c", script, notes.to_str().unwrap()]
                 .map(OsString::from)
                 .into(),
+            connections: Connections::default(),
         };
         assert!(computer.view().unwrap().is_none());
         let refused = computer.run_task(ComputerTask::Restart).unwrap_err();

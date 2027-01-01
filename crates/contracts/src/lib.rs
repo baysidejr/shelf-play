@@ -4,6 +4,7 @@ mod appearance;
 mod capability;
 mod choice;
 mod computer;
+mod connections;
 mod device;
 mod fixture;
 mod gog;
@@ -22,6 +23,10 @@ pub use appearance::{
 pub use capability::{Capability, CapabilityReport, Diagnostics, Status};
 pub use choice::{ChoicesView, Choose, FilmPlayer, Scraper, Sounds};
 pub use computer::{Behind, ComputerTask, ComputerView, RunOnComputer};
+pub use connections::{
+    AskBluetooth, AskSound, AskWifi, BluetoothDevice, BluetoothView, SoundOutput, SoundView,
+    WifiNetwork, WifiView,
+};
 pub use device::{
     CartridgeSummary, DevicesView, DiscDriveView, DiscFilm, DiscKind, Drive, DriveGame,
     RegisterCartridge, TitleMatch,

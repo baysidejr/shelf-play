@@ -33,6 +33,6 @@ podman build --tag media-center-system --file system/Containerfile .
 
 ## Not there yet
 
-- Pages for Wi-Fi, Bluetooth, sound and the screen.
+- A page for the screen, and Wi-Fi of a company or school, which asks for more than a password.
 - Updating GOG games by themselves, and what some old ones need besides their files.
 - A signature on the image. Until then, a computer trusts what GitHub serves under that name.
