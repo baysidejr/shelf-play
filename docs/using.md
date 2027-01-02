@@ -2,23 +2,21 @@
 
 ## Install, upgrade and go back
 
-Get the newest version from [the releases](https://github.com/baysidejr/shelf-play/releases/latest). The programs have
-no paid signature, so Windows and macOS warn about them the first time.
+Media Center is a Linux system for the living-room PC. Put the
+[USB installer](https://github.com/baysidejr/shelf-play/releases/tag/system-installer) on a stick, start the PC from it
+and choose a disk. That page has the steps. **Everything on the disk you choose is erased.**
 
-| System | How to install it |
-|---|---|
-| Windows 10 or 11 | Open `media-center-windows.exe`. If Windows says that it protected your PC, choose **More info**, then **Run anyway**. |
-| macOS 11 or newer | Open `media-center-macos.dmg` and drag both apps to Applications. Open each once, then choose **Open Anyway** in **System Settings** under **Privacy & Security**. |
-| Linux, such as Ubuntu 24.04 or newer | Unpack `media-center-linux.tar.gz` and run `media-center-setup` in it. The store window needs WebKitGTK 4.1. |
+The PC then starts in Media Center, and gets new versions by itself. Settings shows under **This computer** when one is
+ready, and can go back to the one before.
 
-Then open Media Center from the start menu, or from Applications on a Mac. Theme Studio is there too, with the blue
-icon. On a Mac, drag both apps to Applications, because Theme Studio needs Media Center.
+### On a Linux that is already there
 
-To upgrade, do the same with a newer file. On Windows and Linux the version before stays on the computer, together
-with a copy of the library from before the upgrade. To remove Media Center from Windows, use the list of installed apps
-in the settings of Windows. On a Mac, turn off **Open when this computer starts** and move the app to the Trash.
+The programs also run on Ubuntu 24.04 or newer, and the like. Unpack `media-center-linux.tar.gz` from
+[the releases](https://github.com/baysidejr/shelf-play/releases/latest) and run `media-center-setup` in it. The store
+window needs WebKitGTK 4.1. Media Center and Theme Studio are then in the menu of programs.
 
-On Windows and Linux, you can also run these from the installed folder in `versions`:
+To upgrade, do the same with a newer file. The version before stays on the computer, together with a copy of the library
+from before the upgrade. You can also run these from the installed folder in `versions`:
 
 ```sh
 media-center-setup --back            # go back to the version before
@@ -29,17 +27,9 @@ media-center-setup --remove          # remove the programs, and keep the library
 ```
 
 The background service answers the green button of a Media Center remote and the tags on your cases, also while
-the TV app is closed. It opens no window by itself. On the living-room PC, turn on **Open when this computer
-starts** in Settings, under **This computer**. That also starts the service. Windows has to sign in by itself for this, and an
-upgrade keeps the choice.
+the TV app is closed. It opens no window by itself.
 
-Your library is in this folder:
-
-| System | Library folder |
-|---|---|
-| Windows | `%APPDATA%\Media Center\library` |
-| macOS | `~/Library/Application Support/Media Center/library` |
-| Linux | `~/.local/share/Media Center/library` |
+Your library is in `~/.local/share/Media Center/library`.
 
 ## Remote and keyboard
 
