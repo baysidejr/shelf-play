@@ -148,7 +148,9 @@ mokutil --list-new | head -5
 ostree config --repo=/ostree/repo get sysroot.bootloader
 ls -lR /boot/loader /boot/loader/ /boot/efi/EFI
 cat /boot/loader/entries/*.conf
-grub2-editenv /boot/grub2/grubenv list
+for file in $(find /boot/grub2 /boot/efi -name "*.cfg" -o -name grubenv); do echo "-- $file"; cat "$file"; done
+journalctl -b --no-pager -u "greenboot*" | tail -60
+systemctl list-units --all --no-pager | grep -iE "grub|greenboot|boot-"
 systemctl --failed --no-pager
 journalctl -b --no-pager -p err | grep -v "resolve group" | tail -30
 journalctl -b --no-pager | grep -i avc: | tail -20
