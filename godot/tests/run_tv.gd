@@ -922,6 +922,8 @@ func _look_after_the_computer() -> void:
 	await _picture("system")
 	await _open_page("About")
 	_expect(_row("Leave Media Center") == null, "there is nothing to leave it for")
+	_expect(_row("Version").value == "0.1.7", "the version is easy to find")
+	await _picture("version")
 	_leave_settings()
 	_live.offer_to_leave()
 	await _sheet("Turn off this computer?")

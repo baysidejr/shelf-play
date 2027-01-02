@@ -1,0 +1,6 @@
+# The remote of Windows Media Center. Linux has keys of their own for OK, Back and More, which programs under X11
+# never see, so they become those of a keyboard. The numbers are those in the kernel's rc-rc6-mce.c.
+evdev:name:*eHome Infrared*
+ KEYBOARD_KEY_800f0422=enter
+ KEYBOARD_KEY_800f0423=esc
+ KEYBOARD_KEY_800f040f=compose

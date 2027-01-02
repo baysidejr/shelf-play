@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 mod discs;
 mod drives;
+mod remote;
 mod screen;
 
 pub use discs::{Disc, DiscDrive, disc_drives};
@@ -201,13 +202,16 @@ fn quiet(command: &mut Command) -> &mut Command {
         .stderr(Stdio::null())
 }
 
-/// Calls `pressed` when somebody holds the button in the middle of a controller. A short press belongs to the
-/// game, or to Steam.
-pub fn on_home_button(pressed: impl Fn() + Send + 'static) -> io::Result<()> {
+/// Calls `pressed` when somebody holds the button in the middle of a controller, or presses the green button of a
+/// Media Center remote. A short press on a controller belongs to the game, or to Steam.
+pub fn on_home_button(pressed: impl Fn() + Send + Sync + 'static) -> io::Result<()> {
     use gilrs::{Button, EventType, Gilrs};
 
     const LOOK: Duration = Duration::from_millis(100);
     const LONG: Duration = Duration::from_millis(700);
+    let pressed = std::sync::Arc::new(pressed);
+    let green = pressed.clone();
+    remote::watch(move || green());
     let (answer, ready) = mpsc::channel();
     // What reads the controllers stays in the thread that made it.
     std::thread::spawn(move || {

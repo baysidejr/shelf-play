@@ -37,6 +37,18 @@ for option in --platform --path --support --lang --with-dlcs; do
   grep -q -- "$option" <<<"$takes" || { echo "gogdl has no $option" >&2; exit 1; }
 done
 
+# The remote of Windows Media Center.
+systemd-hwdb update --usr
+rm -f /etc/udev/hwdb.bin
+remote="$(systemd-hwdb query 'evdev:name:Media Center Ed. eHome Infrared Remote Transceiver (0471:0815):')"
+grep -q "KEYBOARD_KEY_800f0422=enter" <<<"$remote"
+modinfo -k "$(ls /usr/lib/modules)" -F filename mceusb ir_rc6_decoder rc-loopback
+
+# Greenboot goes back to the system before when the new one does not start. Its check of the watchdog can fail on
+# a healthy computer, for example while rpm-ostree does not answer, and restarts that three times.
+sed -i '/^DISABLED_HEALTHCHECKS=(/s/)/ "02_watchdog.sh")/' /etc/greenboot/greenboot.conf
+grep '^DISABLED_HEALTHCHECKS=.*"02_watchdog.sh")$' /etc/greenboot/greenboot.conf
+
 # Nobody sits at a desk here, so the base system's own first questions, its choice of a session and its
 # updates through Steam make way for ours.
 for unit in plasma-setup.service bazzite-autologin.service uupd.timer; do
