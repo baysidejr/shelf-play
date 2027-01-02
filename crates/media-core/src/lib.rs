@@ -26,6 +26,7 @@ use library::{Library, LibraryError};
 use local_games::Clients;
 use log::Log;
 use loopback::{Endpoint, Sessions};
+use protected::Protected;
 use server::Service;
 use shared::Shared;
 use steam_games::SteamGames;
@@ -50,6 +51,7 @@ mod covers;
 mod discs;
 mod event_pictures;
 mod facts;
+mod film_remote;
 mod game_covers;
 mod github;
 mod gog_games;
@@ -60,6 +62,7 @@ mod log;
 mod makemkv;
 mod pictures;
 mod plugs;
+mod protected;
 mod proton;
 mod remote_access;
 mod roots;
@@ -266,6 +269,8 @@ pub async fn run(
     let is_ours = options.computer.is_ours();
     let films = options.films.0.filter(|_| is_ours);
     let tools = options.computer.connections.clone();
+    let disc_tool = options.computer.disc_tool.clone();
+    let protected = Arc::new(Protected::new(data, disc_tool, log.clone()));
     let quit = Arc::new(Notify::new());
     let told = Arc::new(Notify::new());
     let router = server::router(Service {
@@ -282,6 +287,7 @@ pub async fn run(
             log.clone(),
         )),
         discs: discs.clone(),
+        protected: protected.clone(),
         backups,
         covers: covers.clone(),
         keys,
@@ -328,6 +334,7 @@ pub async fn run(
         () = event_pictures.work(&library, &log) => {}
         () = show => {}
         () = follow_computer(data, &steam, &options.drives, films, &look_now, &log) => {}
+        () = protected.keep_fresh(), if is_ours => {}
         () = plugs::Plugs::default().watch(tools, &log), if is_ours => {}
     }
     Ok(Some(()))

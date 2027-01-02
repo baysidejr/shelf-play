@@ -8,14 +8,16 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+mod controller;
 mod discs;
 mod drives;
 mod remote;
 mod screen;
 
+pub use controller::{Press, follow_controllers};
 pub use discs::{Disc, DiscDrive, disc_drives};
 pub use drives::{Volume, eject, free_space, volumes};
-pub use screen::{behind, close_behind, show_again, show_behind};
+pub use screen::{behind, close_behind, is_in_front, show_again, show_behind};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Program {

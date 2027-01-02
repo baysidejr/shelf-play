@@ -55,4 +55,4 @@ func _set_capitals(wanted: bool) -> void:
 	rows = ["1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm_.~"]
 	if wanted:
 		for index: int in rows.size():
-			rows[index] = rows[index].to_upper()
+			rows[index] = rows[index].to_upper().replace("~", "@")
