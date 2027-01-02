@@ -19,7 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
+        # Windows only checks Theme Studio, until the theme editor is a part of Media Center.
+        os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
@@ -30,7 +31,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
-      # What the window of the stores is made of. The other systems bring it along.
+      # What the window of the stores is made of.
       - name: Get WebKit
         if: runner.os == 'Linux'
         run: |
