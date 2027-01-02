@@ -178,11 +178,7 @@ pub fn cartridge_task(drive: &Path, payload: &Payload) -> Result<PlayTask, Canno
 }
 
 fn is_program(name: &str) -> bool {
-    let endings: &[&str] = if cfg!(windows) {
-        &["exe"]
-    } else {
-        &["exe", "sh", "x86_64"]
-    };
+    let endings = ["exe", "sh", "x86_64"];
     let Some((stem, ending)) = name.rsplit_once('.') else {
         return false;
     };

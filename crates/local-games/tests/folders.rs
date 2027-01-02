@@ -208,7 +208,7 @@ fn a_gog_game_says_how_it_starts() {
     assert_eq!(found.folder, folder.0.join("Steel Sky"));
     assert!(found.is_launcher);
 
-    // Windows leaves the path as it was asked for, and finds it all the same.
+    // Windows finds it all the same, so the game has to start here, too.
     let found = task(r#""path":"dosbox\\DOSBox.exe""#).unwrap();
     assert!(found.program.is_file());
 
@@ -299,16 +299,11 @@ fn stores_keep_pictures_in_their_own_folders() {
         "steam/appcache/librarycache/11/aa/library_capsule.jpg",
         "steam/appcache/librarycache/11/bb/library_hero.jpg",
         "steam/appcache/librarycache/11/bb/library_hero_blur.jpg",
-        "galaxy/123/gog/77/ab_glx_vertical_cover.webp",
-        "galaxy/123/gog/77/cd_glx_bg_top_padding_7.webp",
-        "galaxy/123/gog/77/ef_glx_square_icon_v2.webp",
-        "galaxy/common/Cookies",
     ] {
         folder.write(file, "");
     }
     let clients = Clients {
         steam: vec![real.join("steam")],
-        galaxy: Some(real.join("galaxy")),
     };
     let copy = |provider, id: &str| Found {
         kind: WorkKind::Game,
@@ -335,17 +330,6 @@ fn stores_keep_pictures_in_their_own_folders() {
         ["aa/library_capsule", "bb/library_hero"].map(|name| format!("{cache}/11/{name}.jpg"))
     );
     assert_eq!(steam("12"), ["", ""]);
-    let gog = names(
-        &folder,
-        &copy(Provider::Gog, "77"),
-        &Contents::Gog,
-        &clients,
-    );
-    assert_eq!(
-        gog,
-        ["ab_glx_vertical_cover", "cd_glx_bg_top_padding_7"]
-            .map(|name| format!("galaxy/123/gog/77/{name}.webp"))
-    );
 }
 
 #[test]

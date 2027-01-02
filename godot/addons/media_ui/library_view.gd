@@ -89,6 +89,22 @@ func can_install(work: String) -> bool:
 		and _cards.providers_at(row).any(func(name_of: String) -> bool: return name_of in INSTALLERS)
 
 
+## Every game: ID to title.
+func games() -> Dictionary[String, String]:
+	var found: Dictionary[String, String] = {}
+	for row: int in _cards.shelf(false, "all"):
+		found[_cards.id_at(row)] = _cards.title_at(row)
+	return found
+
+
+## ID to label. Empty for a title whose details were not read.
+func editions_of(work: String) -> Dictionary[String, String]:
+	var found: Dictionary[String, String] = {}
+	for edition: Dictionary in _details[work]["editions"] if _details.has(work) else []:
+		found[edition["id"]] = edition["label"]
+	return found
+
+
 func title_of(work: String) -> String:
 	return _cards.title_at(_cards.row_of(work)) if _cards.has(work) else ""
 

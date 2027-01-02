@@ -2,7 +2,7 @@
 class_name Studio
 extends VBoxContainer
 ## Theme Studio: a page to design on, with a palette, layers, properties and focus links.
-## It runs as an editor main screen or as its own window.
+## It runs inside the TV app, as an editor main screen or as its own window.
 
 ## Samples that look different on screen, with what to call them.
 const FIXTURES: Dictionary[String, String] = {
@@ -17,7 +17,7 @@ const NUDGES: Dictionary[Key, Vector2i] = {
 }
 
 var client: StudioClient = StudioClient.new()
-var stories: StoryWorkspace = StoryWorkspace.new(client)
+var stories: StoryWorkspace
 var project: StudioProject
 var canvas: StudioCanvas = StudioCanvas.new()
 var inspector: StudioInspector = StudioInspector.new()
@@ -26,6 +26,8 @@ var selected: String = ""
 ## Controls selected along with `selected`, which is the last one picked.
 var others: Array[String] = []
 
+## Puts a finished package on the TV that this runs on, by its path. Without it, packages are only files.
+var _install: Callable
 var _fixture: String = "mixed"
 var _started: bool = false
 var _projects: OptionButton = OptionButton.new()
@@ -52,7 +54,9 @@ static func default_workspace() -> String:
 	return ProjectSettings.globalize_path("user://workspace")
 
 
-func _init() -> void:
+func _init(install: Callable = Callable()) -> void:
+	_install = install
+	stories = StoryWorkspace.new(client, install)
 	add_child(client)
 	for title: String in ["Themes", "Stories"]:
 		_tabs.add_tab(title)
@@ -63,7 +67,7 @@ func _init() -> void:
 		add_child(page)
 	stories.hide()
 	_build_toolbar()
-	for button: Button in [_copy, _undo, _redo, _try]:
+	for button: Button in [_copy, _undo, _redo, _try, _export]:
 		button.disabled = true
 	_welcome.text = "Starting…"
 	_welcome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -79,8 +83,8 @@ func _init() -> void:
 	client.changed.connect(_on_any_change)
 
 
-## Connects to a workspace. Later calls do nothing once it has worked.
-func start(workspace: String) -> void:
+## Connects to a workspace and opens `first`, if it is still there. Later calls do nothing once it has worked.
+func start(workspace: String, first: String = "") -> void:
 	if _started:
 		return
 	_started = true
@@ -94,14 +98,26 @@ func start(workspace: String) -> void:
 	if projects.is_empty():
 		_welcome.text = "Choose New to start a theme."
 	else:
-		await open_project(str(projects[0]["projectId"]))
+		var there: bool = projects.any(func(entry: Dictionary) -> bool: return entry["projectId"] == first)
+		await open_project(first if there else str(projects[0]["projectId"]))
 	await stories.start()
 
 
-func create_project(id: String) -> void:
+## Starts with a copy of `theme`, or with a blank page.
+func create_project(id: String, theme: Dictionary = {}) -> void:
 	var reply: Dictionary = await client.run("studio_create", {
 		"projectId": id, "kind": "theme", "operationId": "create-" + id.left(57)
 	})
+	if reply["ok"] and not theme.is_empty():
+		var copied: Dictionary = theme.duplicate(true)
+		copied["id"] = id
+		copied["title"] = id.capitalize()
+		reply = await client.run("studio_apply", {
+			"projectId": id,
+			"baseRevision": 0,
+			"operationId": StudioProject._operation(),
+			"changes": [{"op": "set_document", "document": copied}],
+		})
 	if not reply["ok"]:
 		_say(reply["message"])
 		return
@@ -113,23 +129,7 @@ func copy_project(id: String) -> void:
 	if not project.is_saved():
 		_say("Fix the problems listed below first.")
 		return
-	var copied: Dictionary = project.document.duplicate(true)
-	copied["id"] = id
-	copied["title"] = id.capitalize()
-	var reply: Dictionary = await client.run("studio_create", {
-		"projectId": id, "kind": "theme", "operationId": StudioProject._operation()
-	})
-	if reply["ok"]:
-		reply = await client.run("studio_apply", {
-			"projectId": id,
-			"baseRevision": 0,
-			"operationId": StudioProject._operation(),
-			"changes": [{"op": "set_document", "document": copied}],
-		})
-	if not reply["ok"]:
-		_say(reply["message"])
-		return
-	await open_project(id)
+	await create_project(id, project.document)
 
 
 ## Packs the saved theme into one file and returns its path, or nothing if something is left to fix.
@@ -306,6 +306,27 @@ func remove_screen(id: String) -> void:
 		screens.erase(StudioMerge.find(screens, id))
 		if document["entry"] == id:
 			document["entry"] = screens[0]["id"])
+
+
+func is_trying() -> bool:
+	return _trial != null or stories.is_trying()
+
+
+## Hands a key to the theme that is being tried.
+func press(input: String) -> void:
+	if _trial != null:
+		_trial.press(input)
+	else:
+		stories.press(input)
+
+
+## Keeps what was typed last, and ends the connection.
+func finish() -> void:
+	get_viewport().gui_release_focus()
+	for open: StudioProject in [project, stories.project]:
+		if open != null:
+			await open._quiet()
+	await client.close()
 
 
 ## Opens the theme for real, on the sample library, until `stop_trying`.
@@ -592,6 +613,22 @@ func _ask_for_name(title: String, start_with: String, apply: Callable) -> void:
 	StudioUi.ask_for_name(self, title, start_with, apply, _say)
 
 
+## A new theme starts as a copy of one that comes with the app, or blank.
+func _ask_for_start() -> void:
+	var themes: Array[Dictionary] = []
+	var folder: String = MediaFiles.root().path_join("themes")
+	for file: String in DirAccess.get_files_at(folder):
+		var found: Variant = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join(file)))
+		if found is Dictionary:
+			themes.append(StudioClient.whole_numbers(found))
+	var names: Array[String] = ["A blank page"]
+	for theme: Dictionary in themes:
+		names.append("A copy of %s" % theme["title"])
+	themes.push_front({})
+	StudioUi.ask_for_name(self, "Name the new theme", StudioKit.free_id("my-theme", _project_ids()),
+		func(id: String, start: int) -> void: create_project(id, themes[start]), _say, names)
+
+
 func _show_ai_setup() -> void:
 	var dialog: AcceptDialog = AcceptDialog.new()
 	dialog.title = "Connect AI"
@@ -631,8 +668,7 @@ func _build_toolbar() -> void:
 		func(index: int) -> void: open_project(_projects.get_item_text(index))
 	)
 	bar.add_child(_projects)
-	bar.add_child(StudioUi.button("New", "Start a blank theme", func() -> void:
-		_ask_for_name("Name the new theme", "my-theme", create_project)))
+	bar.add_child(StudioUi.button("New", "Start a theme", _ask_for_start))
 	_copy = StudioUi.button("Copy", "Start a new theme from this one", func() -> void:
 		_ask_for_name("Name the copy", StudioKit.free_id(project.id.left(60), _project_ids()),
 			copy_project))
@@ -664,14 +700,24 @@ func _build_toolbar() -> void:
 	links.button_pressed = true
 	links.toggled.connect(func(on: bool) -> void: canvas.show_links = on)
 	bar.add_child(links)
-	_export = StudioUi.button("Export", "Pack this theme into one file to install on a TV", func() -> void:
+	var is_on_tv: bool = _install.is_valid()
+	_export = StudioUi.button("Use on this TV" if is_on_tv else "Export",
+		"Make this the theme of this TV" if is_on_tv else "Pack this theme into one file to install on a TV",
+		func() -> void:
 		_export.disabled = true
 		var path: String = await export_package()
 		_export.disabled = false
-		if not path.is_empty():
+		if path.is_empty():
+			return
+		if is_on_tv:
+			_install.call(path)
+		else:
 			OS.shell_show_in_file_manager(path))
 	bar.add_child(_export)
-	bar.add_child(StudioUi.button("Connect AI", "Let an AI client edit these themes and stories with you", _show_ai_setup))
+	# The TV has no terminal to run its commands in.
+	if not is_on_tv:
+		bar.add_child(StudioUi.button(
+			"Connect AI", "Let an AI client edit these themes and stories with you", _show_ai_setup))
 	_message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_message.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	bar.add_child(_message)

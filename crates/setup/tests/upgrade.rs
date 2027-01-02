@@ -59,9 +59,8 @@ impl Room {
         let folder = self.folder.join(name);
         fs::create_dir_all(folder.join("themes")).unwrap();
         fs::write(folder.join("themes/stadia.theme.json"), name).unwrap();
-        let program = |name: &str| format!("{name}{}", std::env::consts::EXE_SUFFIX);
         for part in ["media-center", "media-core", "media-center-setup"] {
-            fs::write(folder.join(program(part)), name).unwrap();
+            fs::write(folder.join(part), name).unwrap();
         }
         let version = Version {
             name: name.into(),
@@ -148,8 +147,7 @@ async fn a_version_that_changed_the_library_gives_the_old_one_back() {
     room.note("after").await;
 
     // The older version restores its library itself, so this has to be the real program.
-    let program = format!("media-center-setup{}", std::env::consts::EXE_SUFFIX);
-    let program = setup.programs.join("versions/one").join(program);
+    let program = setup.programs.join("versions/one/media-center-setup");
     fs::copy(env!("CARGO_BIN_EXE_media-center-setup"), program).unwrap();
     setup.go_back().await.unwrap();
     assert_eq!(room.shown(), ("one".into(), true));
@@ -269,7 +267,7 @@ async fn a_running_service_closes_first() {
 async fn half_a_download_is_refused() {
     let room = Room::new("half");
     let (one, first) = room.build("one", library::VERSION);
-    fs::remove_file(one.join(format!("media-core{}", std::env::consts::EXE_SUFFIX))).unwrap();
+    fs::remove_file(one.join("media-core")).unwrap();
     let refused = room.setup.install(&one, &first).await;
     assert!(matches!(refused, Err(SetupError::Incomplete)));
     assert!(!room.setup.programs.exists());

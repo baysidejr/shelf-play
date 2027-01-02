@@ -1,5 +1,4 @@
 //! Accounts at GOG and Steam, from the sign-in to a game on the disk. The window, gogdl and Steam are stand-ins.
-#![cfg(unix)]
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;

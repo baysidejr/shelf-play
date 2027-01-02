@@ -38,7 +38,7 @@ func follow(is_new: bool = false) -> void:
 		"started":
 			if not is_new:
 				_host.noticed.emit("Starting %s" % title)
-				await _host.make_way_for(news["launch"]["id"])
+				_host.follow_launch(news["launch"]["id"])
 		"failed":
 			var launch: Dictionary = news["launch"]
 			_host.noticed.emit(LiveHost._why_not(title, str(launch.get("errorCode", ""))))
@@ -123,7 +123,7 @@ func _switch(news: Dictionary, title: String) -> void:
 		request["insteadOf"] = playing["id"]
 		await _host.launch(request)
 	else:
-		await _host.make_way_for(playing["id"])
+		_host.follow_launch(playing["id"])
 
 
 static func _request(news: Dictionary) -> Dictionary:

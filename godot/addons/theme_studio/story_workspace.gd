@@ -16,7 +16,11 @@ var form: StoryForm = StoryForm.new()
 var chapter: String = ""
 var event: String = ""
 
+## The games that a history can be about. The samples if it is not set before `start`.
+var library: MediaLibraryView
+
 var _client: StudioClient
+var _install: Callable
 var _projects: OptionButton = OptionButton.new()
 var _outline: Tree = Tree.new()
 var _problems: ItemList = ItemList.new()
@@ -38,8 +42,10 @@ var _try: Button
 var _tools: Array[Button] = []
 
 
-func _init(client: StudioClient) -> void:
+## `install` is the same as that of `Studio`.
+func _init(client: StudioClient, install: Callable = Callable()) -> void:
 	_client = client
+	_install = install
 	_client.changed.connect(_on_any_change)
 	_build_toolbar()
 	_welcome.text = "Choose New to write a game's history, or Import to bring one in."
@@ -58,15 +64,11 @@ func start() -> void:
 	_theme = JSON.parse_string(
 		FileAccess.get_file_as_string(root.path_join("themes/stadia.theme.json"))
 	)
-	var library: Dictionary = MediaThemeView.sample("mixed")
-	for card: Dictionary in library["cards"]:
-		if card["kind"] != "game":
-			continue
-		form.games[card["id"]] = card["title"]
-		var known: Dictionary = {}
-		for edition: Dictionary in library["details"][card["id"]]["editions"]:
-			known[edition["id"]] = edition["label"]
-		form.editions[card["id"]] = known
+	if library == null:
+		library = MediaLibraryView.new(MediaThemeView.sample("mixed"))
+	form.games = library.games()
+	for game: String in form.games:
+		form.editions[game] = library.editions_of(game)
 	await _list_pictures()
 	var stories: Array[String] = await _list_projects()
 	if not stories.is_empty():
@@ -247,6 +249,15 @@ func stop_trying() -> void:
 	_try.text = "Try it"
 	_say("")
 	_show_preview()
+
+
+func is_trying() -> bool:
+	return _trying
+
+
+func press(input: String) -> void:
+	if _trying and _preview != null:
+		_preview.press(input)
 
 
 ## Copies a picture into the workspace and uses it in one of the event's artifacts.
@@ -430,6 +441,8 @@ func _show_preview() -> void:
 	var shown: Dictionary = {
 		"id": project.id, "workId": project.document["workId"], "view": project.view
 	}
+	if form.games.has(shown["workId"]):
+		shown["title"] = form.games[shown["workId"]]
 	_preview.open_sample(_theme, _fixture, shown)
 	var screen: String = _screen
 	if screen.is_empty():
@@ -569,10 +582,17 @@ func _build_toolbar() -> void:
 	bar.add_child(_options(SCREENS, func(id: String) -> void: _screen = id))
 	bar.add_child(_options(Studio.FIXTURES, func(id: String) -> void: _fixture = id))
 	_add_tool(bar, "Compare", "See what changed between two revisions", _show_comparison)
-	_add_tool(bar, "Export", "Pack this history into one file", func() -> void:
-		var path: String = await export_package()
-		if not path.is_empty():
-			OS.shell_show_in_file_manager(path))
+	var is_on_tv: bool = _install.is_valid()
+	_add_tool(bar, "Use on this TV" if is_on_tv else "Export",
+		"Show this history with its game" if is_on_tv else "Pack this history into one file",
+		func() -> void:
+			var path: String = await export_package()
+			if path.is_empty():
+				return
+			if is_on_tv:
+				_install.call(path)
+			else:
+				OS.shell_show_in_file_manager(path))
 	_message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_message.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	bar.add_child(_message)

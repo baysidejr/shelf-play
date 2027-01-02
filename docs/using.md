@@ -2,23 +2,21 @@
 
 ## Install, upgrade and go back
 
-Get the newest version from [the releases](https://github.com/baysidejr/shelf-play/releases/latest). The programs have
-no paid signature, so Windows and macOS warn about them the first time.
+Media Center is a Linux system for the living-room PC. Put the
+[USB installer](https://github.com/baysidejr/shelf-play/releases/tag/system-installer) on a stick, start the PC from it
+and choose a disk. That page has the steps. **Everything on the disk you choose is erased.**
 
-| System | How to install it |
-|---|---|
-| Windows 10 or 11 | Open `media-center-windows.exe`. If Windows says that it protected your PC, choose **More info**, then **Run anyway**. |
-| macOS 11 or newer | Open `media-center-macos.dmg` and drag both apps to Applications. Open each once, then choose **Open Anyway** in **System Settings** under **Privacy & Security**. |
-| Linux, such as Ubuntu 24.04 or newer | Unpack `media-center-linux.tar.gz` and run `media-center-setup` in it. The store window needs WebKitGTK 4.1. |
+The PC then starts in Media Center, and gets new versions by itself. Settings shows under **This computer** when one is
+ready, and can go back to the one before.
 
-Then open Media Center from the start menu, or from Applications on a Mac. Theme Studio is there too, with the blue
-icon. On a Mac, drag both apps to Applications, because Theme Studio needs Media Center.
+### On a Linux that is already there
 
-To upgrade, do the same with a newer file. On Windows and Linux the version before stays on the computer, together
-with a copy of the library from before the upgrade. To remove Media Center from Windows, use the list of installed apps
-in the settings of Windows. On a Mac, turn off **Open when this computer starts** and move the app to the Trash.
+The programs also run on Ubuntu 24.04 or newer, and the like. Unpack `media-center-linux.tar.gz` from
+[the releases](https://github.com/baysidejr/shelf-play/releases/latest) and run `media-center-setup` in it. The store
+window needs WebKitGTK 4.1. Media Center is then in the menu of programs.
 
-On Windows and Linux, you can also run these from the installed folder in `versions`:
+To upgrade, do the same with a newer file. The version before stays on the computer, together with a copy of the library
+from before the upgrade. You can also run these from the installed folder in `versions`:
 
 ```sh
 media-center-setup --back            # go back to the version before
@@ -29,24 +27,16 @@ media-center-setup --remove          # remove the programs, and keep the library
 ```
 
 The background service answers the green button of a Media Center remote and the tags on your cases, also while
-the TV app is closed. It opens no window by itself. On the living-room PC, turn on **Open when this computer
-starts** in Settings, under **This computer**. That also starts the service. Windows has to sign in by itself for this, and an
-upgrade keeps the choice.
+the TV app is closed. It opens no window by itself.
 
-Your library is in this folder:
-
-| System | Library folder |
-|---|---|
-| Windows | `%APPDATA%\Media Center\library` |
-| macOS | `~/Library/Application Support/Media Center/library` |
-| Linux | `~/.local/share/Media Center/library` |
+Your library is in `~/.local/share/Media Center/library`.
 
 ## Remote and keyboard
 
 Arrows, OK and Back work as on any remote. On a keyboard, use the arrow keys, Enter and Escape. M opens Settings, and
 P plays the selected title. A controller works too, with its left stick or its direction pad.
 
-On Linux, hold the button in the middle of a controller to get back to Media Center from a game. On the Media Center
+Hold the button in the middle of a controller to get back to Media Center from a game. On the Media Center
 system, you can then return to the game or close it.
 
 ## Settings
@@ -88,7 +78,7 @@ buy with a card that you saved at the store, so don't save one there if you don'
 country for the prices. Once you are signed in, the store uses the country of your account.
 
 If a store refuses a sign-in with Google or another company in this window, use your email address there, or the QR code
-that Steam shows. On Linux, the window needs WebKitGTK: `sudo apt install libwebkit2gtk-4.1-0`.
+that Steam shows. Outside the Media Center system, the window needs WebKitGTK: `sudo apt install libwebkit2gtk-4.1-0`.
 
 ## Timelines
 
@@ -197,7 +187,7 @@ installers, and they count within ten minutes:
 ]
 ```
 
-Media Center only reads these folders. Covers and wide pictures come from the copies that Steam and GOG Galaxy keep
+Media Center only reads these folders. Covers and wide pictures come from the copies that Steam keeps
 on this computer, from the stores themselves for other games, and from files next to a film such as `poster.jpg` and
 `fanart.jpg`.
 
@@ -214,24 +204,20 @@ Both the short key and the long token work. Media Center then sends the title an
 nothing else. It shows a cover only when exactly one film fits, so name the folder with the year:
 `Heat (1995)`. It asks again after a month when it found nothing. Take the key away to stop.
 
-GOG games start directly, and Steam games start through Steam. On Linux, GOG games for Windows need
+GOG games start directly, and Steam games start through Steam. GOG games are made for Windows and need
 [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), which the Media Center system brings along. The
 first one takes a few minutes to start, because Proton is downloaded then. If a game does not
 start, `windows-games/last-start.txt` next to the library folder holds what umu and Proton said. Each game saves in a Windows folder of its
 own, in `windows-games` next to the library folder.
 
-Films open in the program that this computer uses for
-them. If PowerDVD or [VLC](https://www.videolan.org) is installed, Settings offers it too, also for discs and for
-folders with a copy of a whole disc. VLC is free and closes by itself after a film, so Media Center comes back.
-The Media Center system comes with VLC and uses it from the start.
-
-If Windows has no player for a kind of film yet, it asks which one to use. That question can hide behind other windows.
-Double-click a film once, choose a player and then **Always**.
+Films open in the program that this computer uses for them. If [VLC](https://www.videolan.org) is installed, Settings
+offers it too, also for discs and for folders with a copy of a whole disc. VLC is free and closes by itself after a
+film, so Media Center comes back. The Media Center system comes with VLC and uses it from the start.
 
 To use another player for all of that, name it in `player.json`. Settings then offers that one as well:
 
 ```json
-{"program": "C:/Program Files/VideoLAN/VLC/vlc.exe", "arguments": ["--fullscreen", "{film}"]}
+{"program": "/usr/bin/vlc", "arguments": ["--fullscreen", "{film}"]}
 ```
 
 Settings hides the selected title under **This title**, and **Games and films** brings hidden ones back.
@@ -243,24 +229,24 @@ Cartridges. From then on it offers that game whenever it is connected, and needs
 program changes.
 
 Cartridges also copies a game to a drive: choose **Copy a game to** the drive, and then one of the GOG games on this
-computer. Use a drive that is formatted as exFAT if it should work on Windows and on the Media Center system. What a game
+computer. Use a drive that is formatted as exFAT if it should also work on a PC with Windows. What a game
 saves stays on each computer, as far as the game itself saves it outside of its folder.
 
 ## Discs
 
-Disc plays, saves and ejects a DVD or Blu-ray. Playing needs PowerDVD, VLC, or a player in `player.json`. If that one opens a
+Disc plays, saves and ejects a DVD or Blu-ray. Playing needs VLC or a player in `player.json`. If that one opens a
 disc in another way than a file, add `discArguments`, where `{drive}` stands for the drive and `{film}` for its folder:
 
 ```json
-{"program": "C:/Program Files/VideoLAN/VLC/vlc.exe", "arguments": ["--fullscreen", "{film}"],
- "discArguments": ["--fullscreen", "dvd:///{drive}/"]}
+{"program": "/usr/bin/mpv", "arguments": ["--fullscreen", "{film}"],
+ "discArguments": ["--fullscreen", "dvd://", "--dvd-device={drive}"]}
 ```
 
 Saving a disc needs [MakeMKV](https://www.makemkv.com/) and a `movies` folder in `roots.json`. If MakeMKV is not in
 its usual place, name it in `backup.json`:
 
 ```json
-{"program": "D:/Tools/MakeMKV/makemkvcon64.exe"}
+{"program": "/opt/makemkv/bin/makemkvcon"}
 ```
 
 MakeMKV takes the copy protection away, for the main film and for a whole disc, so that other players can open the copy.
@@ -291,13 +277,22 @@ them the next time that the theme appears.
 
 ### More themes
 
-Put a `.mctheme` or `.mchistory` file in the `inbox` folder of the library, and choose it in Settings. To make your
-own, open Theme Studio and follow [Build the Home screen](build-home.md).
+Put a `.mctheme` or `.mchistory` file in the `inbox` folder of the library, and choose it in Settings.
+
+To make your own, connect a keyboard and a mouse, and choose **Theme editor** on the page **Look** of Settings. A click
+works there like OK, and the right button like Back.
+
+- **New** starts with a copy of a theme that comes with the app, or with a blank page.
+- Click something on the page to change it. [Build the Home screen](build-home.md) shows how the parts work.
+- **Try it** uses the theme with the arrow keys or a controller. **Stop** ends that, and so does the View button of a
+  controller.
+- **Use on this TV** makes it the theme of this TV at once. The tab **Stories** does the same for a game's history.
+- **Back to Media Center** leaves, as do Escape and B on a controller. Everything is saved as you go.
 
 ## The green button
 
-On Windows the green button of a Media Center remote brings the TV app to the front, or opens it, as long as the
-service runs. For another button, let the remote's software run this program from the installed folder:
+Hold the button in the middle of a controller, or press the green button of a Media Center remote, to bring the TV app to
+the front. For another button, let the remote's software run this program from the installed folder:
 
 ```sh
 media-core --home

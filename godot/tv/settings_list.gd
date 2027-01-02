@@ -21,6 +21,28 @@ var message: String = ""
 var _scroll: float = 0.0
 
 
+func _init(look: MediaThemeStyle, pictures: MediaArtCache, rect: Rect2) -> void:
+	super(look, pictures, rect)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+## A click does what Ok does, and the wheel what up and down do.
+func _gui_input(event: InputEvent) -> void:
+	var at: int = clicked(event, STEP, rows.size(), _scroll)
+	if at >= 0:
+		accept_event()
+		grab_focus()
+		place = at
+		_show_place()
+		press("ok")
+	elif event is InputEventMouseButton:
+		var wheel: InputEventMouseButton = event
+		if wheel.pressed and wheel.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			accept_event()
+			grab_focus()
+			press("up" if wheel.button_index == MOUSE_BUTTON_WHEEL_UP else "down")
+
+
 ## Keeps the place when the same page is read again.
 func fill(new: Array[SettingsRow], from_top: bool) -> void:
 	rows = new

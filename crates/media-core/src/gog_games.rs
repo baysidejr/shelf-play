@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
 use std::io::{Error, ErrorKind};
-#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -194,7 +193,6 @@ impl GogGames {
             .ok_or(GogError::NoProgram)?;
         fs::create_dir_all(&self.room)?;
         // The sign-in is in there.
-        #[cfg(unix)]
         fs::set_permissions(&self.room, fs::Permissions::from_mode(0o700))?;
         let mut command = Command::new(program);
         command.args(first).arg("--auth-config-path");
@@ -205,7 +203,6 @@ impl GogGames {
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .stdout(Stdio::null());
-        #[cfg(unix)]
         command.process_group(0);
         Ok(command)
     }
@@ -617,7 +614,6 @@ impl GogGames {
 
 /// Lets it write down how far it is. It can have a program of its own below it.
 async fn end(child: &mut tokio::process::Child) -> Result<(), Error> {
-    #[cfg(unix)]
     if let Some(id) = child.id() {
         let group = format!("-{id}");
         let _ = Command::new("kill")
@@ -645,7 +641,6 @@ fn percent(line: &str) -> Option<u8> {
 
 /// In the folder of this service.
 fn usual_program() -> Option<Vec<OsString>> {
-    let name = format!("gogdl{}", std::env::consts::EXE_SUFFIX);
-    let program = std::env::current_exe().ok()?.with_file_name(name);
+    let program = std::env::current_exe().ok()?.with_file_name("gogdl");
     program.is_file().then(|| vec![program.into()])
 }

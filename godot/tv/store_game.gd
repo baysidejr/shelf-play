@@ -131,8 +131,9 @@ func _draw_store(store: String, rect: Rect2) -> void:
 		_draw_discount(offer, Vector2(beside, y + 24.0))
 	var button: Rect2 = Rect2(inner.end - BUTTON, BUTTON)
 	var facts: Array[String] = []
-	for system: String in offer["systems"]:
-		facts.append(SYSTEMS.get(system, system))
+	# Games for Linux and for Windows both run here.
+	if offer["systems"] == ["macos"]:
+		facts.append("only for macOS")
 	if _years_differ() and offer["year"] != null:
 		facts.append("released %d" % int(offer["year"]))
 	style.text(self, Rect2(inner.position.x, button.position.y,

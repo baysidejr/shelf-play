@@ -34,27 +34,28 @@ library folder, that is `.library` here.
 
 ### Install it
 
-Download [the latest release](https://github.com/baysidejr/shelf-play/releases/latest) for Windows, macOS or Linux.
+Media Center is a Linux system for a living-room PC. Its
+[USB installer](https://github.com/baysidejr/shelf-play/releases/tag/system-installer) puts it on a disk, and
+[the Media Center system](system/README.md) says how it is made.
 [Use Media Center](docs/using.md#install-upgrade-and-go-back) says how to install it.
 
-Each change on `main` becomes a release by itself, once it was installed and used on all three systems. The names of the
-files stay the same, so `https://github.com/baysidejr/shelf-play/releases/latest/download/media-center-windows.exe`
-is always the newest one. The others are `media-center-macos.dmg` and `media-center-linux.tar.gz`.
+Each change on `main` becomes a release by itself, once it was installed and used. It holds the programs alone, for a Linux
+that is already there. The name of the file stays the same, so
+`https://github.com/baysidejr/shelf-play/releases/latest/download/media-center-linux.tar.gz` is always the newest one.
 
 To build them yourself, run this. It makes a folder with the TV app, Theme Studio and everything they need in `dist`, and
-the file to download next to it. Windows needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) for that file.
-On Windows, use Git Bash. The first time it downloads 1.3 GB, and keeps 100 MB of that.
+the file to download next to it. The first time it downloads 1.3 GB, and keeps 100 MB of that.
 
 ```sh
 tools/package.sh
 ```
 
-On Windows and Linux, `media-center-setup` in that folder installs it too. The licenses of everything inside are in the
+`media-center-setup` in that folder installs it. The licenses of everything inside are in the
 `licenses` folder. Media Center itself has the [MIT license](LICENSE).
 
 ## Design a theme
 
-Install [Rust](https://rustup.rs), then run this from the repository. On Windows, use Git Bash.
+Install [Rust](https://rustup.rs), then run this from the repository.
 
 ```sh
 tools/studio.sh
@@ -92,14 +93,14 @@ The TV app installs it from its inbox, as described in [Use Media Center](docs/u
 
 ## Check your changes
 
-Install [Rust](https://rustup.rs), then run this from the repository. On Windows, use Git Bash.
+Install [Rust](https://rustup.rs), then run this from the repository.
 
 ```sh
 tools/check.sh
 ```
 
-It downloads the pinned Godot editor into `.tools/` the first time. CI runs the same script on
-Windows, macOS and Linux for each pull request. The `package` label also builds the finished programs, installs them, and
+It downloads the pinned Godot editor into `.tools/` the first time. CI runs the same script for each
+pull request. The `package` label also builds the finished programs, installs them, and
 runs all checks on release builds with `tools/check.sh --release`. `main` always does.
 
 ## Change a contract
@@ -141,7 +142,7 @@ cases in `fixtures/conformance/navigation-cases.json`.
 | `crates/contract-gen` | The generator |
 | `crates/toolchain-check` | Proof that the pinned SQLx and MCP SDK versions work |
 | `godot/addons/media_ui` | Draws a theme and moves focus. The TV app and Theme Studio share it |
-| `godot/addons/theme_studio` | Theme Studio |
+| `godot/addons/theme_studio` | Theme Studio, which the TV app opens as its theme editor |
 | `godot/preview` | Draws pictures and input traces for Theme Studio's AI clients |
 | `godot/tv` | The TV app |
 | `godot/tests` | Checks, the focus timer and a screenshot tool |

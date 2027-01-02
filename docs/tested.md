@@ -1,9 +1,11 @@
 # What was really tried
 
-As of December 29, 2026. Automated tests cover the rules. This page says on which systems and devices anything ran,
+As of January 2, 2027. Automated tests cover the rules. This page says on which systems and devices anything ran,
 so that nobody takes a stand-in for the real thing.
 
 ## Systems
+
+Media Center is for Linux only since January 1, 2027. What ran on Windows and macOS before that stays in this list.
 
 | System | What ran there |
 |---|---|
@@ -17,7 +19,7 @@ so that nobody takes a stand-in for the real thing.
 
 | Device or program | What stood in for it |
 |---|---|
-| Remote and its green button | Simulated key presses. The message that Windows sends for the button was read up, and its real sender never seen. |
+| Remote and its green button | Simulated key presses. No real receiver was here. |
 | Controller | Simulated button presses |
 | Cartridge | A folder that the tests connect and take away |
 | Disc drive and discs | Folders with the files of a DVD |
@@ -47,7 +49,7 @@ above. Paths are below `crates`, and names ending in `.gd` are in `godot/tests`.
 | AC-6 | `media-core/src/backups.rs`, `setup/tests/interrupted.rs` |
 | AC-7 | `media-core/tests/service.rs`, `run_tv.gd`. Resuming a film is left to the player, and no real player was tried. |
 | AC-8, AC-10 | `run_routes.gd`, `run_contrast.gd` |
-| AC-9 | `run_studio.gd`, with a simulated pointer. No person has built a screen yet. |
+| AC-9 | `run_studio.gd` and, inside the TV app, `run_tv.gd`, with a simulated pointer. No person has built a screen yet. |
 | AC-11, AC-12 | `domain/src/rotation.rs`, `installer/tests/recovery.rs`, `media-core/tests/service.rs` |
 | AC-13, AC-16 | `theme-mcp/tests/preview.rs` |
 | AC-14, AC-15, AC-17 | `studio-core/tests/authoring.rs` |
