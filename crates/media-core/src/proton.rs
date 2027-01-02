@@ -54,7 +54,9 @@ fn newest_in(folder: &Path) -> Option<OsString> {
     let all = std::fs::read_dir(folder).ok()?.flatten();
     let versions = all.filter_map(|one| {
         let name = one.file_name().into_string().ok()?;
-        let (major, minor) = name.strip_prefix("GE-Proton")?.split_once('-')?;
+        // Newer ones also name the processor: GE-Proton11-18-x86_64.
+        let mut parts = name.strip_prefix("GE-Proton")?.split('-');
+        let (major, minor) = (parts.next()?, parts.next()?);
         let version: (u32, u32) = (major.parse().ok()?, minor.parse().ok()?);
         let whole = one.path().join("proton").is_file();
         whole.then(|| (version, one.path().into_os_string()))
@@ -107,7 +109,7 @@ mod tests {
         for name in [
             "GE-Proton9-27",
             "GE-Proton10-9",
-            "GE-Proton10-12",
+            "GE-Proton10-12-x86_64",
             "SLR-1-2",
         ] {
             fs::create_dir_all(folder.join(name)).unwrap();
@@ -115,7 +117,7 @@ mod tests {
         }
         // This one is not complete.
         fs::create_dir_all(folder.join("GE-Proton11-1")).unwrap();
-        let expected = folder.join("GE-Proton10-12").into_os_string();
+        let expected = folder.join("GE-Proton10-12-x86_64").into_os_string();
         assert_eq!(newest_in(&folder), Some(expected));
         assert_eq!(newest_in(&folder.join("nowhere")), None);
         fs::remove_dir_all(folder).unwrap();
