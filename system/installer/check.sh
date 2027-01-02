@@ -114,8 +114,8 @@ podman push --quiet --tls-verify=false localhost:5000/media-center:newer localho
 
 say "Start from the disk"
 # The installed system is as people get it, without a way in. So the virtual machine gives it one more unit, as
-# https://systemd.io/CREDENTIALS describes, and that one says how it is. The first start makes its changes for this computer, the
-# second gets the update, and the third is the new system. That one then gets a check that always fails: the
+# https://systemd.io/CREDENTIALS describes, and that one says how it is. The first start may end early, because the system makes its
+# changes for this computer then and starts again. That counts as one. The second gets the update, and the third is the new system. That one then gets a check that always fails: the
 # computer starts again by itself a few times, and the start after that must still be the new system.
 cat >"$room/inside" <<'END'
 notes=/var/lib/check
@@ -134,8 +134,8 @@ if [ -e "$notes/fails" ]; then
   [ "$(wc -l <"$notes/gave-up")" = 2 ] || systemctl reboot
   exit
 fi
-echo x >>"$notes/starts"
-start="$(wc -l <"$notes/starts")"
+touch "$notes/starts"
+start=$(($(wc -l <"$notes/starts") + 1))
 exec >/run/told 2>&1
 for second in $(seq 120); do
   test -s "/home/player/.local/share/Media Center/library/core.endpoint.json" && echo "MEDIA CENTER IS OPEN $start" && break
@@ -170,6 +170,7 @@ journalctl -b --no-pager | grep -i avc: | grep -v mac_admin | tail -20
 echo "THAT IS ALL $start"
 cat /run/told | tell
 sleep 5
+echo x >>"$notes/starts"
 if [ "$start" = 3 ]; then
   touch "$notes/fails"
   mkdir -p /etc/greenboot/check/required.d
