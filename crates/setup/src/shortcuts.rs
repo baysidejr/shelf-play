@@ -1,4 +1,4 @@
-//! What the start menu shows, and what starts with the computer.
+//! What the menu of programs shows, and what starts with the computer.
 
 use std::io::Result;
 use std::path::Path;
@@ -17,7 +17,7 @@ pub trait Shortcuts {
     fn clear(&self) -> Result<()>;
 }
 
-/// The signed-in user's own start menu.
+/// The signed-in user's own menu.
 pub struct System;
 
 mod desktop_files {

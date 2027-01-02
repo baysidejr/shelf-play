@@ -36,7 +36,7 @@ Your library is in `~/.local/share/Media Center/library`.
 Arrows, OK and Back work as on any remote. On a keyboard, use the arrow keys, Enter and Escape. M opens Settings, and
 P plays the selected title. A controller works too, with its left stick or its direction pad.
 
-On Linux, hold the button in the middle of a controller to get back to Media Center from a game. On the Media Center
+Hold the button in the middle of a controller to get back to Media Center from a game. On the Media Center
 system, you can then return to the game or close it.
 
 ## Settings
@@ -78,7 +78,7 @@ buy with a card that you saved at the store, so don't save one there if you don'
 country for the prices. Once you are signed in, the store uses the country of your account.
 
 If a store refuses a sign-in with Google or another company in this window, use your email address there, or the QR code
-that Steam shows. On Linux, the window needs WebKitGTK: `sudo apt install libwebkit2gtk-4.1-0`.
+that Steam shows. Outside the Media Center system, the window needs WebKitGTK: `sudo apt install libwebkit2gtk-4.1-0`.
 
 ## Timelines
 
@@ -221,24 +221,24 @@ Cartridges. From then on it offers that game whenever it is connected, and needs
 program changes.
 
 Cartridges also copies a game to a drive: choose **Copy a game to** the drive, and then one of the GOG games on this
-computer. Use a drive that is formatted as exFAT if it should work on Windows and on the Media Center system. What a game
+computer. Use a drive that is formatted as exFAT if it should also work on a PC with Windows. What a game
 saves stays on each computer, as far as the game itself saves it outside of its folder.
 
 ## Discs
 
-Disc plays, saves and ejects a DVD or Blu-ray. Playing needs PowerDVD, VLC, or a player in `player.json`. If that one opens a
+Disc plays, saves and ejects a DVD or Blu-ray. Playing needs VLC or a player in `player.json`. If that one opens a
 disc in another way than a file, add `discArguments`, where `{drive}` stands for the drive and `{film}` for its folder:
 
 ```json
-{"program": "C:/Program Files/VideoLAN/VLC/vlc.exe", "arguments": ["--fullscreen", "{film}"],
- "discArguments": ["--fullscreen", "dvd:///{drive}/"]}
+{"program": "/usr/bin/mpv", "arguments": ["--fullscreen", "{film}"],
+ "discArguments": ["--fullscreen", "dvd://", "--dvd-device={drive}"]}
 ```
 
 Saving a disc needs [MakeMKV](https://www.makemkv.com/) and a `movies` folder in `roots.json`. If MakeMKV is not in
 its usual place, name it in `backup.json`:
 
 ```json
-{"program": "D:/Tools/MakeMKV/makemkvcon64.exe"}
+{"program": "/opt/makemkv/bin/makemkvcon"}
 ```
 
 MakeMKV takes the copy protection away, for the main film and for a whole disc, so that other players can open the copy.
@@ -274,8 +274,8 @@ own, open Theme Studio and follow [Build the Home screen](build-home.md).
 
 ## The green button
 
-On Windows the green button of a Media Center remote brings the TV app to the front, or opens it, as long as the
-service runs. For another button, let the remote's software run this program from the installed folder:
+Hold the button in the middle of a controller, or press the green button of a Media Center remote, to bring the TV app to
+the front. For another button, let the remote's software run this program from the installed folder:
 
 ```sh
 media-core --home

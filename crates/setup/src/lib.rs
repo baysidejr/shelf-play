@@ -35,7 +35,9 @@ pub enum SetupError {
     NoCopy,
     #[error("The copy of {0} is damaged. Run this again.")]
     Damaged(String),
-    #[error("The start menu could not be updated: {0}. Restart this computer, and run this again.")]
+    #[error(
+        "The menu of programs could not be updated: {0}. Restart this computer, and run this again."
+    )]
     Shortcuts(std::io::Error),
     #[error("{0}")]
     Service(Failure),

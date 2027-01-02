@@ -131,7 +131,7 @@ async fn work(asked: Asked) -> Result<String> {
             let from = program.parent().ok_or(SetupError::Incomplete)?;
             let folder = setup.install(from, &Version::this()).await?;
             format!(
-                "Media Center is installed in {}.\nOpen it from the start menu.",
+                "Media Center is installed in {}.\nOpen it from the menu of programs.",
                 folder.display()
             )
         }
