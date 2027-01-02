@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use domain::{Found, Id, Pictures, Provider, WorkKind};
-use library::{Filter, Library, LibraryError, Outcome, Shown};
+use library::{Filter, Library, LibraryError, Outcome, Owned, Shown};
 
 async fn open(name: &str) -> (PathBuf, Library) {
     let root =
@@ -411,6 +411,47 @@ async fn titles_get_the_pictures_that_are_here_already() {
     library.show_pictures(&[first]).await.unwrap();
     let newer = library.browse(&Filter::default(), None, 10).await.unwrap();
     assert_ne!(newer.cards[0].art_id, Some(cover));
+    drop(library);
+    let _ = fs::remove_dir_all(root);
+}
+
+#[tokio::test]
+async fn games_of_an_account_are_on_the_shelves_before_they_are_installed() {
+    let (root, mut library) = open("owned").await;
+    let steel = found(Provider::Gog, "1", "Steel Sky");
+    scan(&mut library, "gog", std::slice::from_ref(&steel), true).await;
+    let game = |id: &str, title: &str| Owned {
+        external_id: id.into(),
+        title: title.into(),
+    };
+    let all = [
+        game("1", "Steel Sky (from the store)"),
+        game("2", "Tide"),
+        game("3", " "),
+    ];
+    library.own(Provider::Gog, &all).await.unwrap();
+    library
+        .own(Provider::Steam, &[game("2", "Orbit")])
+        .await
+        .unwrap();
+    let everything = titles(&[("Orbit", false), ("Steel Sky", true), ("Tide", false)]);
+    assert_eq!(shelf(&mut library, Filter::default()).await, everything);
+    let missing = library.without_cover().await.unwrap();
+    assert_eq!(missing.len(), 3);
+    assert_eq!(missing[0], (Provider::Steam, "2".into()));
+
+    // Nothing new, so nobody has to read the shelves again.
+    let before = library.browse(&Filter::default(), None, 1).await.unwrap();
+    library.own(Provider::Gog, &all).await.unwrap();
+    let after = library.browse(&Filter::default(), None, 1).await.unwrap();
+    assert_eq!(before.generation, after.generation);
+
+    // Somebody signs out. What is installed stays.
+    library.own(Provider::Gog, &[]).await.unwrap();
+    let rest = titles(&[("Orbit", false), ("Steel Sky", true)]);
+    assert_eq!(shelf(&mut library, Filter::default()).await, rest);
+    library.own(Provider::Gog, &all).await.unwrap();
+    assert_eq!(shelf(&mut library, Filter::default()).await, everything);
     drop(library);
     let _ = fs::remove_dir_all(root);
 }

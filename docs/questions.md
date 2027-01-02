@@ -29,6 +29,7 @@ On December 28 and 29, 2026, and January 1, 2027:
 | Put a DVD and a Blu-ray in the drive. Play, save and eject each one, and take one out while it is being saved. | The tests use folders in place of discs, and a stand-in for MakeMKV. |
 | Play a film, a disc and a folder with a copy of a whole disc in VLC. | Nobody has tried a real disc yet. |
 | Pair a tag with a film, then start it with the TV app closed. Tap another case while it plays. | No reader was here. **Try the remote and the reader** shows what it sends. Please note the reader's name, and whether Zaparoo says when a tag is taken away. |
+| Sign in to GOG and Steam in Settings, under **Games and films**. Look whether all your games are in the library, and install one from each store. | Only you can sign in. Stand-ins for both stores play their part in the tests. |
 | Open Store, choose a game that you want and add it to a cart. Sign in and buy it with the controller, once at GOG and once at Steam. | Only you can sign in and pay. The tests stop at a stand-in for the pay button. |
 | Run `media-center-measure` and keep the `measurements.md` that it writes. | The targets are for that PC and that TV. [Measurements](measurements.md) says what is still unknown. |
 

@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64 = "0.22"
 enigo = "0.6.1"
 getrandom = "0.4"
 gilrs = "0.11.2"

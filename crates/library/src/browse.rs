@@ -42,6 +42,11 @@ pub struct Page {
     pub next: Option<Cursor>,
 }
 
+/// A game that left the account, and is not installed, has no place on the shelves.
+const IS_HERE: &str =
+    " AND EXISTS (SELECT 1 FROM sources s WHERE s.work_id = w.id AND (s.owned IS NOT 0
+    OR EXISTS (SELECT 1 FROM installations i WHERE i.source_id = s.id AND i.available = 1)))";
+
 const CARD: &str = "SELECT w.id, w.kind, w.title, w.sort_title,
     (SELECT group_concat(DISTINCT s.provider) FROM sources s WHERE s.work_id = w.id),
     EXISTS (SELECT 1 FROM sources s JOIN installations i ON i.source_id = s.id
@@ -69,6 +74,7 @@ impl Library {
         }
         let mut query = QueryBuilder::<Sqlite>::new(CARD);
         query.push(" AND w.hidden = ").push_bind(filter.hidden);
+        query.push(IS_HERE);
         if let Some(kind) = filter.kind {
             query.push(" AND w.kind = ").push_bind(kind.as_str());
         }
@@ -252,6 +258,7 @@ impl Library {
                 "WHERE true",
                 "JOIN played p ON p.work_id = w.id WHERE w.hidden = 0",
             ))
+            .push(IS_HERE)
             .push(" ORDER BY p.last DESC, w.id LIMIT ")
             .push_bind(i64::try_from(limit.min(PAGE_LIMIT)).unwrap_or(0));
         let rows = query.build().fetch_all(&mut self.db).await?;

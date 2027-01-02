@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use domain::{Found, Provider, WorkKind};
 use local_games::{
-    CannotPlay, Clients, Contents, Film, Seen, film, gog_task, scan, steam_libraries,
+    CannotPlay, Clients, Contents, Film, Seen, film, gog_task, scan, steam_downloads,
+    steam_libraries,
 };
 
 struct Folder(PathBuf);
@@ -374,5 +375,32 @@ fn films_have_pictures_next_to_them() {
     assert_eq!(
         pictures,
         expected.map(|(title, files)| (title.to_owned(), files.map(str::to_owned)))
+    );
+}
+
+#[test]
+fn steam_says_how_far_a_download_is() {
+    let folder = Folder::new("downloads");
+    folder.steam("10", "Here", "Here", 4);
+    folder.steam("20", "Begins", "Begins", 1026);
+    folder.steam(
+        "228980",
+        "Steamworks Common Redistributables",
+        "Shared",
+        1026,
+    );
+    let text = r#""AppState" { "appid" "30" "name" "appid_30" "StateFlags" "1026"
+        "installdir" "Half Way" "BytesToDownload" "400" "BytesDownloaded" "200" }"#;
+    folder.write("steamapps/appmanifest_30.acf", text);
+    let all = steam_downloads(&folder.0).into_iter();
+    let all: Vec<_> = all
+        .map(|one| (one.external_id, one.title, one.percent))
+        .collect();
+    assert_eq!(
+        all,
+        [
+            ("20".into(), "Begins".into(), None),
+            ("30".into(), "Half Way".into(), Some(50))
+        ]
     );
 }

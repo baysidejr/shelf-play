@@ -36,6 +36,7 @@ var cartridges: CartridgeSheets = CartridgeSheets.new(self)
 var discs: DiscSheets = DiscSheets.new(self)
 var tags: TagSheets = TagSheets.new(self)
 var packages: PackageRows = PackageRows.new(self)
+var installs: Installs = Installs.new(self)
 var timelines: TimelinesPage = TimelinesPage.new(self)
 var store: StoreScreen
 var settings: SettingsScreen
@@ -172,6 +173,7 @@ func open(data: String) -> void:
 	_on_moved()
 	if not library.is_complete:
 		library.reload()
+	installs.follow()
 	await tags.follow(true)
 
 
@@ -299,6 +301,9 @@ func _on_changed(topics: Array[String]) -> void:
 			settings.news_for("Timelines")
 	if topics.is_empty() or topics.any(func(topic: String) -> bool: return topic in RELOADS):
 		await library.reload()
+		installs.follow()
+		if settings != null and settings.list.has_focus():
+			settings.news_for("Games and films")
 		await cartridges.follow()
 		await discs.follow()
 
@@ -630,13 +635,15 @@ func _offer(body: Dictionary, choices: Array, other_release: bool) -> void:
 	var title: String = library.view.title_of(str(body["workId"]))
 	var ready: Array = choices.filter(func(copy: Dictionary) -> bool: return copy["available"])
 	if ready.is_empty():
+		if await installs.offer(str(body["workId"]), title):
+			return
 		var stores: Array[String] = []
 		for copy: Dictionary in choices:
 			var store: String = MediaLibraryView.PROVIDER_NAMES[copy["provider"]]
 			if not stores.has(store):
 				stores.append(store)
-		await ask("%s is not installed" % title, "You have it from: %s. Install it there, or "
-			% ", ".join(stores) + "connect the drive that holds it.", ["Close"])
+		await ask("%s is not installed" % title, ("You have it from: %s. Sign in to the store "
+			+ "in Settings, or connect the drive that holds it.") % ", ".join(stores), ["Close"])
 		return
 	var rows: Array[String] = []
 	for copy: Dictionary in ready:

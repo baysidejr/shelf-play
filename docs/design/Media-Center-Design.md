@@ -505,14 +505,13 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/keys` | None | For each online service whether there is a key, and whether the service took it. Never the key. |
 | `PUT /v1/keys/{name}` | The key, or an empty text to take it away | Keeps it in `keys.json` beside the owner's other keys, asks the service about it and says what it answered. |
 | `POST /v1/keys/{name}/check` | None | Asks the service again. |
-| `GET /v1/folders` | None | The approved folders with their paths, and those of Steam and GOG that are not approved yet. Only Settings asks for this. A theme never gets a path. |
+| `GET /v1/folders` | None | The approved folders with their paths, and those that the owner took off the list. Only Settings asks for this. A theme never gets a path. |
 | `POST /v1/folders` | Path, and optionally what it holds | The new folder. `NOTHING_FOUND` when it holds no games or films. |
 | `DELETE /v1/folders/{name}` | Name | Takes it off the list. Its titles stay in the library, and can't start. No file changes. |
-| `POST /v1/folders/look` | None | Looks for new games and films now. |
-| `GET /v1/gog` | None | Whether somebody is signed in, and the account's games: installed or not, and what gets done with each. |
-| `POST /v1/gog` | A game and `install`, `update`, `remove` or `null` | Does that in the background, one game after the other. `null` takes it back. |
+| `GET /v1/accounts` | Optionally `busy=true` | Whether somebody is signed in to GOG and Steam, and the games of both: installed or not, and what gets done with each. `busy` leaves out the games that nothing happens to. |
+| `POST /v1/accounts` | A store, a game and `install`, `update`, `remove` or `null` | GOG's games come in the background, one after the other, and `null` takes it back. Steam's own program does it for Steam, after it asked the person. |
 | `POST /v1/steam` | None | Steam opens its Big Picture. |
-| `POST /v1/gog/sign-in` | None | GOG's own sign-in opens in the window for the stores. `DELETE` forgets it. |
+| `POST /v1/accounts/{store}` | None | The store's own sign-in opens in the window for the stores. `DELETE` forgets it, and takes the games that are not installed off the shelves. |
 | `GET /v1/computer` | None | The version of the Media Center system, and the ones before and after it. Not there on any other system. |
 | `POST /v1/computer` | `sleep`, `restart`, `turnOff`, `update` or `goBack` | The computer does that. |
 | `GET /v1/wifi`, `/v1/bluetooth`, `/v1/sound` | None | The networks, the devices without a cable and the outputs for sound around the Media Center system. Not there on any other system. |

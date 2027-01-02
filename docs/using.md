@@ -47,7 +47,7 @@ closes Settings.
 | Page | What is there |
 |---|---|
 | Look | The theme, how often it changes, larger text, less motion and sounds |
-| Games and films | Your folders, a search for new titles, and hidden titles |
+| Games and films | Your accounts at GOG and Steam, installed games, folders with films, and hidden titles |
 | This title | Get, write or share its timeline, read about it, hide it, or pair a tag with it |
 | Game information | Where descriptions, years, genres and ratings come from, and one more source if you want it |
 | Timelines | The history of a game: shared by others, written by Claude or from a file |
@@ -156,28 +156,40 @@ else about you. When a title fits more than one game there, Media Center leaves 
 
 ## Games and films
 
-Choose **Add a folder** in Settings, under **Games and films**, and go to the folder. Media Center sees by itself
-whether it has Steam games, GOG games or films. The folders of Steam and GOG on this computer are offered already.
-Their titles show up within a moment.
+Sign in to GOG and to Steam in Settings, under **Games and films**. Each sign-in happens on the store's own page, so
+Media Center never sees your password. Steam shows a code there that you can scan with its app on your phone. Leave
+**Remember me** on, or Steam forgets you.
 
-**Open Steam** there opens its Big Picture, where you sign in and install games. They show up here within ten minutes.
+All games that you have in both stores then show up in the library. Under the ones that are not on this computer, it
+says **Not installed**, and their Play button says **Install**. You can go on with something else meanwhile, and the
+library shows how far each one is. A game that you buy shows up when you leave the store, or within three hours if you
+bought it elsewhere.
 
-On Linux, the Media Center system also gets the games of your GOG account. Choose **Your GOG games** there, sign in on
-GOG's own page, and choose a game to install, update or delete it. One game comes after the other, and goes on after a
-restart. What a game saved stays when it is deleted.
+- **GOG**: Media Center gets the game itself. One game comes after the other, and goes on after a restart.
+- **Steam**: Steam's own program gets it. It asks you to confirm each game, and to sign in there too the first time.
+  **Open Steam** in Settings does that at any time.
 
-The list is also in `roots.json` in the library folder. Changes there count within ten minutes:
+**Installed games** in Settings shows what is on this computer and what is on its way. You can update, repair or delete
+a game there. Steam looks after its updates itself. What a game saved stays when it is deleted.
+
+Films need no set-up either. The Media Center system has a folder **Films** for them, where saved discs go too. On a
+drive, put them in a folder called **Films**, **Movies** or **Videos** and connect it. You can take such a folder off the
+list, and put it back, in Settings.
+
+The folders are in `roots.json` in the library folder. You can add others there, such as games from GOG's own
+installers, and they count within ten minutes:
 
 ```json
 [
-  {"name": "gog", "path": "D:/GOG Games", "contents": "gog"},
-  {"name": "steam", "path": "D:/SteamLibrary", "contents": "steam"},
-  {"name": "films", "path": "E:/Movies", "contents": "movies"}
+  {"name": "gog", "path": "/mnt/games/GOG Games", "contents": "gog"},
+  {"name": "steam", "path": "/mnt/games/SteamLibrary", "contents": "steam"},
+  {"name": "films", "path": "/mnt/films", "contents": "movies"}
 ]
 ```
 
-Media Center only reads these folders. Covers and wide pictures come from the copies that Steam and GOG Galaxy keep
-on this computer, and from files next to a film such as `poster.jpg` and `fanart.jpg`.
+Media Center only reads these folders. Covers and wide pictures come from the copies that Steam keeps
+on this computer, from the stores themselves for other games, and from files next to a film such as `poster.jpg` and
+`fanart.jpg`.
 
 For films without a cover, Media Center can ask [The Movie Database](https://www.themoviedb.org). Get a free key in
 [your account settings there](https://www.themoviedb.org/settings/api), and enter it in Settings, under **Online services**. You can type
@@ -192,24 +204,20 @@ Both the short key and the long token work. Media Center then sends the title an
 nothing else. It shows a cover only when exactly one film fits, so name the folder with the year:
 `Heat (1995)`. It asks again after a month when it found nothing. Take the key away to stop.
 
-GOG games start directly, and Steam games start through Steam. On Linux, GOG games for Windows need
+GOG games start directly, and Steam games start through Steam. GOG games are made for Windows and need
 [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), which the Media Center system brings along. The
 first one takes a few minutes to start, because Proton is downloaded then. If a game does not
 start, `windows-games/last-start.txt` next to the library folder holds what umu and Proton said. Each game saves in a Windows folder of its
 own, in `windows-games` next to the library folder.
 
-Films open in the program that this computer uses for
-them. If PowerDVD or [VLC](https://www.videolan.org) is installed, Settings offers it too, also for discs and for
-folders with a copy of a whole disc. VLC is free and closes by itself after a film, so Media Center comes back.
-The Media Center system comes with VLC and uses it from the start.
-
-If Windows has no player for a kind of film yet, it asks which one to use. That question can hide behind other windows.
-Double-click a film once, choose a player and then **Always**.
+Films open in the program that this computer uses for them. If [VLC](https://www.videolan.org) is installed, Settings
+offers it too, also for discs and for folders with a copy of a whole disc. VLC is free and closes by itself after a
+film, so Media Center comes back. The Media Center system comes with VLC and uses it from the start.
 
 To use another player for all of that, name it in `player.json`. Settings then offers that one as well:
 
 ```json
-{"program": "C:/Program Files/VideoLAN/VLC/vlc.exe", "arguments": ["--fullscreen", "{film}"]}
+{"program": "/usr/bin/vlc", "arguments": ["--fullscreen", "{film}"]}
 ```
 
 Settings hides the selected title under **This title**, and **Games and films** brings hidden ones back.
