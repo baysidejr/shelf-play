@@ -92,7 +92,7 @@ fn answer(mut stream: TcpStream, bank: u16, heard: &Sender<String>) -> std::io::
         return stream.write_all(games);
     }
     if path == "/let-in-as-42" {
-        let back = "HTTP/1.1 302 Found\r\nLocation: /steam\r\nSet-Cookie: pass=1\r\nContent-Length: 0\r\n\r\n";
+        let back = "HTTP/1.1 302 Found\r\nLocation: /steam\r\nSet-Cookie: pass=1; Max-Age=9999\r\nContent-Length: 0\r\n\r\n";
         return stream.write_all(back.as_bytes());
     }
     if path == "/let-in" {
@@ -282,6 +282,14 @@ fn somebody_buys_a_game_with_a_controller() {
 fn games(store: &str, page: &str, renew: &str, is_hidden: bool) -> String {
     let name = format!("games-{}{}", std::process::id(), renew.replace('/', "-"));
     let profile = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    // Media Center keeps the cookies elsewhere, and there are none before the first sign-in.
+    #[cfg(target_os = "linux")]
+    let cookies = {
+        let cookies = profile.with_extension("cookies");
+        std::fs::create_dir_all(&profile).unwrap();
+        std::os::unix::fs::symlink(&cookies, profile.join("cookies")).unwrap();
+        cookies
+    };
     let mut window = Window(
         Command::new(env!("CARGO_BIN_EXE_store-window"))
             .args(["--store", "steam", "--read-input"])
@@ -304,6 +312,16 @@ fn games(store: &str, page: &str, renew: &str, is_hidden: bool) -> String {
     output.read_line(&mut said).unwrap();
     assert!(window.0.wait().unwrap().success());
     drop(window);
+    #[cfg(target_os = "linux")]
+    {
+        let link = std::fs::symlink_metadata(profile.join("cookies")).unwrap();
+        assert!(link.is_symlink(), "the window put a file in its place");
+        if !is_hidden {
+            let kept = std::fs::read_to_string(&cookies).unwrap();
+            assert!(kept.contains("pass\t1"), "{kept}");
+        }
+        let _ = std::fs::remove_file(cookies);
+    }
     let _ = std::fs::remove_dir_all(profile);
     said.trim().to_owned()
 }

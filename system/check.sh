@@ -33,6 +33,7 @@ fail() {
 }
 clean_up() {
   [[ ! -f "$room/qemu.pid" ]] || kill "$(cat "$room/qemu.pid")" || true
+  [[ ! -f "$room/chip.pid" ]] || kill "$(cat "$room/chip.pid")" 2>/dev/null || true
   podman rm --force registry >/dev/null || true
 }
 trap clean_up EXIT
@@ -124,10 +125,15 @@ df -h /var/tmp
 
 say "Start"
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$room/vars.fd"
+# The security chip that real computers have.
+mkdir "$room/chip"
+swtpm socket --tpm2 --tpmstate "dir=$room/chip" --ctrl "type=unixio,path=$room/chip.sock" \
+  --pid "file=$room/chip.pid" --daemon
 qemu-system-x86_64 -enable-kvm -cpu host -smp "$(nproc)" -m 8G -machine q35 \
   -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
   -drive "if=pflash,format=raw,file=$room/vars.fd" \
   -drive "if=virtio,format=raw,cache=unsafe,discard=unmap,file=$room/disk.raw" \
+  -chardev "socket,id=chip,path=$room/chip.sock" -tpmdev emulator,id=chip,chardev=chip -device tpm-crb,tpmdev=chip \
   -device virtio-vga,xres=1920,yres=1080 -device qemu-xhci -device usb-kbd \
   -device intel-hda -device hda-duplex,audiodev=none -audiodev none,id=none \
   -nic user,model=virtio,hostfwd=tcp:127.0.0.1:2222-:22 \
@@ -169,6 +175,30 @@ picture after-game
 echo "Game: $(difference media-center game), after it: $(difference media-center after-game)"
 (($(difference media-center game) >= 10)) || fail "The game was not in front"
 (($(difference media-center after-game) <= 9)) || fail "Media Center did not come back"
+
+say "A key is encrypted, and the security chip is part of it"
+library="/home/player/.local/share/Media Center/library"
+secret="sample-$RANDOM$RANDOM$RANDOM"
+# Where it was before Media Center encrypted keys.
+inside "runuser -u player -- tee '$library/keys.json' >/dev/null" <<<"{\"tmdb\": \"$secret\"}"
+key_is_locked() {
+  local now
+  now="$(api keys)"
+  echo "It says: $now" >&2
+  jq -e '.[] | select(.name == "tmdb") | .locked and .state != "missing"' <<<"$now" >/dev/null
+}
+key_is_locked || fail "The key is not encrypted"
+inside "test ! -e '$library/keys.json'" || fail "The readable file with the key is still there"
+if inside "grep -rlF '$secret' /home/player /run/user/1000 /var/log 2>/dev/null"; then fail "The key can be read there"; fi
+# How systemd marks what needs the chip, the system's own key and this account.
+[[ "$(inside "base64 -d '$library/locked/keys.cred' | head -c 16 | od -An -tx1 | tr -d ' \n'")" == ef4ac13679a9480ea7db68897f9f165d ]] ||
+  fail "The security chip is not part of it"
+[[ "$(inside "runuser -u player -- systemd-creds decrypt --user --name=media-center.keys '$library/locked/keys.cred' -")" == *"$secret"* ]] ||
+  fail "It can't be opened again"
+if inside "runuser -u nobody -- systemd-creds decrypt --user --no-ask-password --name=media-center.keys - -" \
+  < <(inside "cat '$library/locked/keys.cred'") >/dev/null 2>&1; then
+  fail "Another account can open it"
+fi
 
 home_button() {
   say "The Home button leaves a game, and goes back to it"
@@ -345,6 +375,7 @@ wait_for "The update is ready" 400 update_is_ready
 restart_with restart
 [[ "$(version)" == newer ]] || fail "The update is not there after a restart"
 shows_media_center
+key_is_locked || fail "The key did not survive the update"
 picture after-update
 
 say "Going back, asked for on the TV"
@@ -354,6 +385,7 @@ restart_with goBack
 shows_media_center
 inside systemctl start media-center-update.service
 state_has '"next":null' || fail "It got the system again that the owner left"
+key_is_locked || fail "The key did not survive going back"
 picture after-going-back
 
 say "The sign-in of GOG opens"

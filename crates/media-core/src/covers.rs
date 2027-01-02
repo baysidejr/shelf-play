@@ -1,15 +1,15 @@
 //! Covers of films from The Movie Database, for films without one on this computer. It asks only once the
-//! owner put a key of their own in `keys.json`, and it sends nothing but the title and year of a film.
+//! owner has a key of their own, and it sends nothing but the title and year of a film.
 //! See <https://developer.themoviedb.org/reference/search-movie>.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Error, ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex as Quick;
+use std::sync::{Arc, Mutex as Quick};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use contracts::Status;
+use contracts::{KeyName, Status};
 use domain::{Pictures, Provider};
 use library::{Library, Shown};
 use reqwest::{Client, Response, StatusCode};
@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
 use crate::Failure;
-use crate::keys;
+use crate::keys::Keys;
 use crate::log::Log;
 
 const ASKED: &str = "tmdb.json";
@@ -72,14 +72,16 @@ struct Asked {
 
 pub struct Covers {
     data: PathBuf,
+    keys: Arc<Keys>,
     site: FilmSite,
     last: Quick<Answer>,
 }
 
 impl Covers {
-    pub fn new(data: &Path, site: FilmSite) -> Self {
+    pub fn new(data: &Path, keys: Arc<Keys>, site: FilmSite) -> Self {
         Self {
             data: data.into(),
+            keys,
             site,
             last: Quick::new(Answer::None),
         }
@@ -108,7 +110,7 @@ impl Covers {
     }
 
     fn key(&self) -> std::io::Result<Option<String>> {
-        keys::key(&self.data, "tmdb", "tmdb.txt")
+        self.keys.key(KeyName::Tmdb)
     }
 
     fn last(&self) -> std::sync::MutexGuard<'_, Answer> {
@@ -403,6 +405,8 @@ mod tests {
     use tokio::net::TcpListener;
 
     use super::*;
+    use crate::facts::FactSites;
+    use crate::vault::{Lock, Vault};
     use crate::{PictureFinder, Root, look_for_games};
 
     fn reading(title: &str, year: Option<u16>) -> Reading {
@@ -513,8 +517,10 @@ mod tests {
         assert_eq!(films.len(), 2);
 
         let (site, heard) = stand_in().await;
-        let covers = Covers::new(&data, site);
-        let log = Log::open(&data);
+        let log = Arc::new(Log::open(&data));
+        let vault = Arc::new(Vault::open(&data, Lock::default(), log.clone()));
+        let keys = Keys::new(&data, vault, "", "", "", &FactSites::default());
+        let covers = Covers::new(&data, Arc::new(keys), site);
         let look = || covers.look(&library, &films, &log);
         look().await;
         assert_eq!(covers.status().0, Status::NeedsSetup);

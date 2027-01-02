@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 use super::*;
+use crate::vault::{Lock, Vault};
 
 type Asks = Arc<Quick<Vec<String>>>;
 
@@ -168,7 +169,7 @@ struct Room {
     data: PathBuf,
     library: Mutex<Library>,
     facts: Facts,
-    log: Log,
+    log: Arc<Log>,
 }
 
 impl Room {
@@ -181,11 +182,13 @@ impl Room {
         let mut scan = library.begin_scan("games").await.unwrap();
         library.record(&mut scan, found).await.unwrap();
         library.finish_scan(scan).await.unwrap();
-        let keys = Arc::new(Keys::new(&data, "", "", "", &sites));
+        let log = Arc::new(Log::open(&data));
+        let vault = Arc::new(Vault::open(&data, Lock::default(), log.clone()));
+        let keys = Arc::new(Keys::new(&data, vault, "", "", "", &sites));
         Self {
             facts: Facts::new(&data, sites, keys).unwrap(),
             library: Mutex::new(library),
-            log: Log::open(&data),
+            log,
             data,
         }
     }

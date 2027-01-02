@@ -2,7 +2,7 @@
 //! window in front. Works on Windows. Elsewhere the button and the window are left to the owner.
 
 use std::ffi::{OsStr, OsString};
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc;
@@ -173,12 +173,27 @@ fn steam_address(app: u32) -> String {
 
 /// Like `Command::output`, for a program that may hang. PowerShell does when the virus scanner is stuck.
 pub fn output_within(command: &mut Command, limit: Duration) -> io::Result<Output> {
+    output_of(command, &[], limit)
+}
+
+/// The same for a program that reads `input`. Unlike an argument, nobody else can see that.
+pub fn output_of(command: &mut Command, input: &[u8], limit: Duration) -> io::Result<Output> {
     let end = Instant::now() + limit;
+    let stdin = if input.is_empty() {
+        Stdio::null()
+    } else {
+        Stdio::piped()
+    };
     let mut child = command
-        .stdin(Stdio::null())
+        .stdin(stdin)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let input = input.to_vec();
+        // One that reads nothing says why in its output.
+        std::thread::spawn(move || stdin.write_all(&input));
+    }
     let stdout = all_of(child.stdout.take());
     let stderr = all_of(child.stderr.take());
     let status = loop {

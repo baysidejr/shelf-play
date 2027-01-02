@@ -26,10 +26,13 @@ use tokio::time::timeout;
 
 use crate::log::Log;
 use crate::roots::{Root, add_folder, read_roots};
+use crate::vault::Vault;
 
 const ANSWER: Duration = Duration::from_secs(15);
 /// GOG gives 50 games on a page.
 const MOST_PAGES: u32 = 200;
+/// The name in the vault.
+const SIGN_IN: &str = "gog-sign-in";
 const DOWNLOADS: &str = ".media-center-downloads";
 
 /// Where GOG answers, and what gets its games. Tests have a stand-in.
@@ -120,6 +123,7 @@ pub struct GogGames {
     changed: Notify,
     stop: Notify,
     look_now: Arc<Notify>,
+    vault: Arc<Vault>,
     log: Arc<Log>,
 }
 
@@ -135,6 +139,7 @@ impl GogGames {
         data: &Path,
         options: GogOptions,
         look_now: Arc<Notify>,
+        vault: Arc<Vault>,
         log: Arc<Log>,
     ) -> Result<Self, GogError> {
         let room = data.join("gog");
@@ -158,6 +163,7 @@ impl GogGames {
             changed: Notify::new(),
             stop: Notify::new(),
             look_now,
+            vault,
             log,
         })
     }
@@ -175,6 +181,7 @@ impl GogGames {
         self.now.lock().unwrap_or_else(|error| error.into_inner())
     }
 
+    /// Where it was before the vault, and still is without one.
     fn sign_in_file(&self) -> PathBuf {
         self.room.join("sign-in.json")
     }
@@ -199,7 +206,7 @@ impl GogGames {
         let mut command = Command::new(program);
         command.args(first).arg("--auth-config-path");
         command
-            .arg(self.sign_in_file())
+            .arg(self.vault.lend(SIGN_IN, &self.sign_in_file())?)
             // It keeps notes about each game there.
             .env("GOGDL_CONFIG_PATH", &self.room)
             .stdin(Stdio::null())
@@ -247,10 +254,7 @@ impl GogGames {
 
     /// The games stay. Only the sign-in goes.
     pub fn sign_out(&self) -> Result<(), GogError> {
-        match fs::remove_file(self.sign_in_file()) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
-            _ => {}
-        }
+        self.vault.forget(SIGN_IN, &self.sign_in_file())?;
         let mut now = self.now();
         now.is_current = false;
         now.kept.owned.clear();
@@ -313,7 +317,7 @@ impl GogGames {
     }
 
     pub fn is_signed_in(&self) -> bool {
-        self.sign_in_file().is_file()
+        self.vault.is_kept(SIGN_IN, &self.sign_in_file())
     }
 
     pub fn is_current(&self) -> bool {

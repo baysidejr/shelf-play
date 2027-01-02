@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use media_core::{Drives, Failure, Options, ThisComputer, ask_home, put_in_front, run, usual_data};
+use media_core::{
+    Drives, Failure, Lock, Options, ThisComputer, ask_home, put_in_front, run, usual_data,
+};
 
 const TRIES: u32 = 100;
 const PAUSE: Duration = Duration::from_millis(100);
@@ -54,6 +56,7 @@ async fn serve(data: &Path, home: bool) -> Result<Option<()>, Failure> {
         drives: drives.clone(),
         show_tv: home,
         home_button: true,
+        lock: Lock::usual(),
         ..Options::default()
     };
     if !home {

@@ -502,8 +502,8 @@ Use versioned JSON under `/v1`, opaque string IDs and decimal strings for 64-bit
 | `GET /v1/capabilities` | None | The system, and the status of each thing the app can do with the reason when it does not work. |
 | `GET /v1/choices` | None | The players for films that are there, the chosen one, and whether the TV app opens at sign-in. |
 | `PUT /v1/choices` | Any of `player`, `opensAtSignIn`, `storeCountry`, `largeText`, `reducedMotion`, `sounds`, `storeFacts`, `scraper`, `timelinePictures` | Changes what it names. `NOT_THERE` when this computer does not have it. |
-| `GET /v1/keys` | None | For each online service whether there is a key, and whether the service took it. Never the key. |
-| `PUT /v1/keys/{name}` | The key, or an empty text to take it away | Keeps it in `keys.json` beside the owner's other keys, asks the service about it and says what it answered. |
+| `GET /v1/keys` | None | For each online service whether there is a key, whether it is encrypted, and whether the service took it. Never the key. |
+| `PUT /v1/keys/{name}` | The key, or an empty text to take it away | Keeps it encrypted, or in `keys.json` where the computer can't encrypt, asks the service about it and says what it answered. |
 | `POST /v1/keys/{name}/check` | None | Asks the service again. |
 | `GET /v1/folders` | None | The approved folders with their paths, and those that the owner took off the list. Only Settings asks for this. A theme never gets a path. |
 | `POST /v1/folders` | Path, and optionally what it holds | The new folder. `NOTHING_FOUND` when it holds no games or films. |

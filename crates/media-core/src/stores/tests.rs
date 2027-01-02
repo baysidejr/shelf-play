@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 use super::*;
+use crate::log::Log;
+use crate::vault::{Lock, Vault};
 
 type Asked = Arc<Quick<Vec<String>>>;
 
@@ -137,7 +139,9 @@ fn look(stores: &[StoreName], shelf: StoreShelf, query: &str) -> Look {
 const BOTH: [StoreName; 2] = [StoreName::Gog, StoreName::Steam];
 
 fn open(sites: StoreSites) -> Stores {
-    Stores::new(Path::new("nowhere"), sites, None).unwrap()
+    let nowhere = &std::env::temp_dir().join(format!("shelf-play-stores-{}", std::process::id()));
+    let vault = Vault::open(nowhere, Lock::default(), Arc::new(Log::open(nowhere)));
+    Stores::new(nowhere, sites, Arc::new(vault), None).unwrap()
 }
 
 fn offers(game: &StoreGame) -> Vec<(StoreName, &str)> {

@@ -757,7 +757,7 @@ async fn ask_about_key<L>(service: &Service<L>, name: KeyName) -> Reply<KeyView>
     if looks && state == KeyState::Works {
         service.look_now.notify_one();
     }
-    Ok(Json(KeyView { name, state }))
+    Ok(Json(service.keys.about(name, state)))
 }
 
 /// A sleeping drive can take seconds.

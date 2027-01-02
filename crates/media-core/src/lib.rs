@@ -35,6 +35,7 @@ use timelines::Timelines;
 use tokio::net::TcpListener;
 use tokio::sync::{Mutex, Notify};
 use tokio::time::{Instant, sleep_until, timeout_at};
+use vault::Vault;
 
 mod accounts;
 mod appearance;
@@ -69,6 +70,7 @@ mod steam_games;
 mod stores;
 mod tags;
 mod timelines;
+mod vault;
 
 pub use cartridges::Drives;
 pub use computer::Computer;
@@ -84,6 +86,7 @@ pub use roots::{Root, look_for_games, read_roots};
 pub use shared::SharedSite;
 pub use steam_games::SteamOptions;
 pub use stores::StoreSites;
+pub use vault::Lock;
 
 pub type Failure = Box<dyn std::error::Error + Send + Sync>;
 
@@ -162,6 +165,8 @@ pub struct Options {
     pub store_window: Option<Vec<OsString>>,
     /// The computer itself, where the whole system is ours.
     pub computer: Computer,
+    /// What encrypts keys and sign-ins.
+    pub lock: Lock,
     /// What gets the games of a GOG account.
     pub gog: GogOptions,
     pub steam: SteamOptions,
@@ -215,8 +220,10 @@ pub async fn run(
     // Before the first look for films, which would find a copy that was just put in its place.
     backups.recover().await?;
     let claude_site = options.claude_site.0;
+    let vault = Arc::new(Vault::open(data, options.lock, log.clone()));
     let keys = Arc::new(Keys::new(
         data,
+        vault.clone(),
         &options.film_site.api,
         &claude_site,
         &options.shared_site.api,
@@ -240,8 +247,7 @@ pub async fn run(
         library.clone(),
         log.clone(),
     );
-    #[cfg(unix)]
-    if let Err(error) = keys::close(data) {
+    if let Err(error) = keys.settle() {
         log.problem("the keys", &error);
     }
     let timelines = Arc::new(Timelines::open(
@@ -253,13 +259,23 @@ pub async fn run(
         log.clone(),
     )?);
     let look_now = Arc::new(Notify::new());
-    let covers = Arc::new(Covers::new(data, options.film_site));
+    let covers = Arc::new(Covers::new(data, keys.clone(), options.film_site));
     let stores = Arc::new(Stores::new(
         data,
         options.store_sites,
+        vault.clone(),
         options.store_window,
     )?);
-    let gog = GogGames::open(data, options.gog, look_now.clone(), log.clone())?;
+    if let Err(error) = stores.visits.take_in_cookies() {
+        log.problem("locking the sign-ins", &error);
+    }
+    let gog = GogGames::open(
+        data,
+        options.gog,
+        look_now.clone(),
+        vault.clone(),
+        log.clone(),
+    )?;
     let gog = Arc::new(gog);
     let steam = Arc::new(SteamGames::open(data, options.steam));
     let accounts = Arc::new(Accounts::new(
@@ -330,6 +346,7 @@ pub async fn run(
         () = tags.watch(&library, &broker, &home) => {}
         () = timelines.work() => {}
         () = gog.work() => {}
+        () = vault.work() => {}
         () = accounts.work() => {}
         () = timelines.look_for_shared() => {}
         () = event_pictures.work(&library, &log) => {}
@@ -337,6 +354,7 @@ pub async fn run(
         () = follow_computer(data, &steam, &options.drives, films, &look_now, &log) => {}
         () = plugs::Plugs::default().watch(tools, &log), if is_ours && cfg!(target_os = "linux") => {}
     }
+    vault.settle(true);
     Ok(Some(()))
 }
 

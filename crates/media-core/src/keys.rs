@@ -1,23 +1,25 @@
-//! The owner's own keys for services on the internet, in `keys.json`. An empty one counts as missing.
+//! The owner's own keys for services on the internet. An empty one counts as missing. The vault has them where
+//! the computer can encrypt, and takes in what the owner puts in `keys.json`. Elsewhere that file keeps them.
 //! They never go into a log, an error, a theme or an answer to the TV app.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::{Error, ErrorKind, Result};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use contracts::{KeyName, KeyState, KeyView};
 use reqwest::{Client, StatusCode};
 
 use crate::facts::{FactSites, igdb};
+use crate::vault::Vault;
 
 /// Windows hides the end of a name, so a new text file can get a second one.
 const FILES: [&str; 2] = ["keys.json", "keys.json.txt"];
 
 /// `alone` is a text file that holds just this key.
-pub fn key(data: &Path, name: &str, alone: &str) -> Result<Option<String>> {
+fn key(data: &Path, name: &str, alone: &str) -> Result<Option<String>> {
     for file in FILES {
         if let Some(text) = read(&data.join(file))? {
             let mut keys = parse(file, &text)?;
@@ -34,7 +36,9 @@ pub fn key(data: &Path, name: &str, alone: &str) -> Result<Option<String>> {
     Ok(None)
 }
 
-fn parse(file: &str, text: &str) -> Result<BTreeMap<String, Option<String>>> {
+type Entries = BTreeMap<String, Option<String>>;
+
+fn parse(file: &str, text: &str) -> Result<Entries> {
     // The error of the parser can quote a key.
     serde_json::from_str(text).map_err(|error| {
         let place = format!("line {}, column {}", error.line(), error.column());
@@ -44,7 +48,7 @@ fn parse(file: &str, text: &str) -> Result<BTreeMap<String, Option<String>>> {
 
 /// Lets nobody but the owner read the files with keys, also those from an editor or an older version.
 #[cfg(unix)]
-pub fn close(data: &Path) -> Result<()> {
+fn close(data: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
 
     let alone = NAMES.map(|name| place(name).1);
@@ -62,7 +66,7 @@ pub fn close(data: &Path) -> Result<()> {
 
 /// Puts a key into `keys.json`, and leaves the others as they are. An empty key takes away what was there,
 /// in all files. Changes nothing when a file can't be read, because the owner's other keys are in it.
-pub fn keep(data: &Path, name: &str, alone: &str, new: &str) -> Result<()> {
+fn keep(data: &Path, name: &str, alone: &str, new: &str) -> Result<()> {
     let mut files = Vec::new();
     for file in FILES {
         if let Some(text) = read(&data.join(file))? {
@@ -108,11 +112,16 @@ const NAMES: [KeyName; 5] = [
     KeyName::Igdb,
     KeyName::TheGamesDb,
 ];
+/// The name in the vault.
+const KEYS: &str = "keys";
 const ANSWER: Duration = Duration::from_secs(15);
 
 /// Knows for each key whether its service takes it.
 pub struct Keys {
     data: PathBuf,
+    vault: Arc<Vault>,
+    /// What the vault has, once it was opened.
+    opened: Mutex<Option<Entries>>,
     /// One address for each service that answers any good key, and does and costs nothing.
     addresses: HashMap<KeyName, String>,
     /// The key that each answer was about, because the owner can also change the file.
@@ -120,7 +129,14 @@ pub struct Keys {
 }
 
 impl Keys {
-    pub fn new(data: &Path, films: &str, claude: &str, github: &str, facts: &FactSites) -> Self {
+    pub fn new(
+        data: &Path,
+        vault: Arc<Vault>,
+        films: &str,
+        claude: &str,
+        github: &str,
+        facts: &FactSites,
+    ) -> Self {
         let addresses = [
             (KeyName::Tmdb, format!("{films}/configuration")),
             (KeyName::Anthropic, format!("{claude}/v1/models?limit=1")),
@@ -134,6 +150,8 @@ impl Keys {
         ];
         Self {
             data: data.into(),
+            vault,
+            opened: Mutex::default(),
             addresses: addresses.into(),
             answers: Mutex::default(),
         }
@@ -150,14 +168,71 @@ impl Keys {
                         _ => KeyState::Kept,
                     },
                 };
-                Ok(KeyView { name, state })
+                Ok(self.about(name, state))
             })
             .collect()
     }
 
+    pub fn about(&self, name: KeyName, state: KeyState) -> KeyView {
+        KeyView {
+            name,
+            state,
+            locked: self.vault.is_on() && state != KeyState::Missing,
+        }
+    }
+
+    /// Puts what lies in files into the vault, or at least hides it from others.
+    pub fn settle(&self) -> Result<()> {
+        if self.vault.is_on() {
+            return self.entries().map(drop);
+        }
+        #[cfg(unix)]
+        close(&self.data)?;
+        Ok(())
+    }
+
+    /// What is in the vault, with what the owner put into a file since.
+    fn entries(&self) -> Result<MutexGuard<'_, Option<Entries>>> {
+        let mut opened = self.opened.lock().unwrap_or_else(PoisonError::into_inner);
+        if opened.is_none() {
+            let kept = self.vault.read(KEYS)?;
+            *opened = Some(match kept {
+                Some(kept) => parse("keys", &String::from_utf8_lossy(&kept))?,
+                None => Entries::new(),
+            });
+        }
+        let (files, new) = lying(&self.data)?;
+        if !files.is_empty() {
+            let mut entries = opened.clone().unwrap_or_default();
+            entries.extend(new);
+            self.lock_up(&mut opened, entries)?;
+            for file in files {
+                fs::remove_file(file)?;
+            }
+        }
+        Ok(opened)
+    }
+
+    fn lock_up(&self, opened: &mut Option<Entries>, entries: Entries) -> Result<()> {
+        if opened.as_ref() != Some(&entries) {
+            self.vault.keep(KEYS, &serde_json::to_vec(&entries)?)?;
+            *opened = Some(entries);
+        }
+        Ok(())
+    }
+
     pub fn keep(&self, name: KeyName, new: &str) -> Result<()> {
         let (entry, alone) = place(name);
-        keep(&self.data, entry, alone, new)
+        if !self.vault.is_on() {
+            return keep(&self.data, entry, alone, new);
+        }
+        let mut opened = self.entries()?;
+        let mut entries = opened.clone().unwrap_or_default();
+        match filled(new.to_owned()) {
+            Some(new) => entries.insert(entry.into(), Some(new)),
+            None => entries.remove(entry),
+        };
+        self.lock_up(&mut opened, entries)
     }
 
     /// Asks the service whether it takes the key.
@@ -206,12 +281,39 @@ impl Keys {
 
     pub fn key(&self, name: KeyName) -> Result<Option<String>> {
         let (entry, alone) = place(name);
-        key(&self.data, entry, alone)
+        if !self.vault.is_on() {
+            return key(&self.data, entry, alone);
+        }
+        let opened = self.entries()?;
+        let found = opened.as_ref().and_then(|entries| entries.get(entry));
+        Ok(found.cloned().flatten().and_then(filled))
     }
 
     fn answers(&self) -> std::sync::MutexGuard<'_, HashMap<KeyName, (String, KeyState)>> {
         self.answers.lock().expect("nothing panics with this lock")
     }
+}
+
+/// The files with keys that are there, and all keys in them that aren't empty. The first file counts.
+fn lying(data: &Path) -> Result<(Vec<PathBuf>, Entries)> {
+    let (mut files, mut found) = (Vec::new(), Entries::new());
+    for name in NAMES {
+        let (entry, alone) = place(name);
+        for file in [format!("{alone}.txt"), alone.to_owned()] {
+            if let Some(text) = read(&data.join(&file))? {
+                files.push(data.join(file));
+                found.extend(filled(text).map(|key| (entry.to_owned(), Some(key))));
+            }
+        }
+    }
+    for file in FILES.into_iter().rev() {
+        if let Some(text) = read(&data.join(file))? {
+            let entries = parse(file, &text)?.into_iter();
+            files.push(data.join(file));
+            found.extend(entries.filter_map(|(name, key)| Some((name, Some(filled(key?)?)))));
+        }
+    }
+    Ok((files, found))
 }
 
 /// The entry in `keys.json`, and the text file that can hold just this key.
