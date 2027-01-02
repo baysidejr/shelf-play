@@ -1,0 +1,9 @@
+[Unit]
+Description=Look for a new Proton
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=1d
+
+[Install]
+WantedBy=timers.target

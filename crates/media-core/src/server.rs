@@ -535,7 +535,7 @@ async fn computer<L: Launcher + 'static>(
     State(service): Shared<L>,
     _: Caller,
 ) -> Reply<ComputerView> {
-    let view = tokio::task::spawn_blocking(move || service.computer.view()).await;
+    let view = tokio::task::spawn_blocking(move || service.computer.view(&service.data)).await;
     let view = view.map_err(std::io::Error::other).flatten();
     let view = view.map_err(LibraryError::Io)?;
     view.map(Json).ok_or_else(Refused::not_found)

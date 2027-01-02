@@ -29,6 +29,9 @@ func _system_rows() -> Array[SettingsRow]:
 	result.append(_guest("Internet", WifiPage.new(_host), "Wi-Fi networks, and the cable"))
 	result.append(_guest("Controllers and headphones", BluetoothPage.new(_host), "Without a cable, over Bluetooth"))
 	result.append(_guest("Sound", SoundPage.new(_host), "Where it comes from, and how loud"))
+	if system["freeBytes"] != null:
+		result.append(SettingsRow.new("Free space", _make_room, "Where your games and films are",
+			"%.0f GB" % (system["freeBytes"] / 1e9)))
 	if system["next"] != null:
 		result.append(SettingsRow.new("Restart to update", _restart_to_update.bind(system["next"]),
 			"Version %s is ready" % system["next"], system["version"]))
@@ -42,6 +45,13 @@ func _system_rows() -> Array[SettingsRow]:
 		result.append(SettingsRow.new("Go back to the version before", _go_back.bind(system["before"]),
 			"If something stopped working after an update", system["before"]))
 	return result
+
+
+func _make_room() -> void:
+	if await _can("install.gog"):
+		_host.settings.show_guest(GogPage.new(_host), "Your GOG games")
+	else:
+		_host.noticed.emit("Delete games in the program that installed them.")
 
 
 func _guest(title: String, page: SettingsPage, about: String) -> SettingsRow:

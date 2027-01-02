@@ -22,6 +22,9 @@ use crate::roots::{Root, read_roots};
 
 /// A program that ends sooner may have opened the real game, or crashed.
 const TOO_SOON: Duration = Duration::from_secs(20);
+/// Getting Proton can take this long to fail.
+const RIGHT_AWAY: Duration = Duration::from_secs(90);
+const NO_PROTON: &str = "NO_PROTON";
 
 pub struct ThisComputer {
     data: PathBuf,
@@ -103,6 +106,7 @@ fn play(data: &Path, task: PlayTask, name: &str) -> Started {
         folder: task.folder,
         arguments: Arguments::Line(task.arguments),
         environment: Vec::new(),
+        says: None,
     };
     let program = match proton::umu() {
         _ if !for_windows => program,
@@ -112,7 +116,8 @@ fn play(data: &Path, task: PlayTask, name: &str) -> Started {
         },
         None => return Started::No("WRONG_SYSTEM"),
     };
-    match (run(&program), task.is_launcher) {
+    let started = run_for(&program, TOO_SOON, for_windows.then_some(NO_PROTON));
+    match (started, task.is_launcher) {
         (Started::Running(_), true) => Started::HandedOff,
         (started, _) => started,
     }
@@ -189,7 +194,7 @@ fn just_the_film() -> Vec<String> {
 impl Player {
     fn run(&self, program: &Program) -> Started {
         let shortest = if self.stays { Duration::ZERO } else { TOO_SOON };
-        run_for(program, shortest)
+        run_for(program, shortest, None)
     }
 
     fn film(&self, film: &Path) -> Program {
@@ -217,6 +222,7 @@ impl Player {
             path: self.program.clone(),
             arguments: Arguments::List(arguments.collect()),
             environment: Vec::new(),
+            says: None,
         }
     }
 }
@@ -281,12 +287,9 @@ pub fn player(data: &Path) -> std::io::Result<Option<Player>> {
     Ok(Some(player))
 }
 
-fn run(program: &Program) -> Started {
-    run_for(program, TOO_SOON)
-}
-
-/// A program that ends before `shortest` may have handed over to another one.
-fn run_for(program: &Program, shortest: Duration) -> Started {
+/// A program that ends before `shortest` may have handed over to another one. With `trouble`, it never does
+/// that, and that is what to call it when it fails right away.
+fn run_for(program: &Program, shortest: Duration, trouble: Option<&'static str>) -> Started {
     let mut child = match desktop::start(program) {
         Ok(child) => child,
         Err(error) if desktop::needs_administrator(&error) => {
@@ -299,9 +302,18 @@ fn run_for(program: &Program, shortest: Duration) -> Started {
     let (tell, end) = tokio::sync::oneshot::channel();
     // A thread of its own, because a game can run for days.
     std::thread::spawn(move || {
-        let known = child.wait().is_ok() && began.elapsed() >= shortest;
+        let status = child.wait();
+        let (time, failed) = (
+            began.elapsed(),
+            status.as_ref().is_ok_and(|how| !how.success()),
+        );
+        let end = match trouble {
+            Some(code) if failed && time < RIGHT_AWAY => End::Failed(code),
+            _ if status.is_ok() && time >= shortest => End::Over,
+            _ => End::Unclear,
+        };
         // Nobody listens once this service closes.
-        let _ = tell.send(if known { End::Over } else { End::Unclear });
+        let _ = tell.send(end);
     });
     Started::Running(end)
 }
@@ -433,6 +445,23 @@ mod tests {
             panic!("it did not start");
         };
         assert_eq!(end.await, Ok(End::Over));
+
+        // umu that can't get Proton.
+        if cfg!(unix) {
+            let fails = Program {
+                path: "/bin/sh".into(),
+                folder: root.path.clone(),
+                arguments: Arguments::List(vec!["-c".into(), "echo no internet; exit 1".into()]),
+                environment: Vec::new(),
+                says: Some(data.join("said")),
+            };
+            let Started::Running(end) = run_for(&fails, TOO_SOON, Some(NO_PROTON)) else {
+                panic!("it did not start");
+            };
+            assert_eq!(end.await, Ok(End::Failed(NO_PROTON)));
+            let said = fs::read_to_string(data.join("said")).unwrap();
+            assert_eq!(said, "no internet\n");
+        }
 
         fs::remove_file(&program).unwrap();
         assert!(matches!(

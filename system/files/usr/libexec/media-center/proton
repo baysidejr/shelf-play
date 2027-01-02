@@ -1,0 +1,38 @@
+#!/usr/bin/bash
+# Gets the newest GE-Proton, which runs games for Windows, so that it is there before the first game. Steam and
+# umu look in the same folder. Asks for the page of the newest one, because GitHub limits its API.
+set -euo pipefail
+page=https://github.com/GloriousEggroll/proton-ge-custom/releases
+folder="$HOME/.local/share/Steam/compatibilitytools.d"
+ours=.media-center
+
+latest="$(curl -fsSL --retry 3 --output /dev/null --write-out '%{url_effective}' "$page/latest")"
+name="${latest##*/}"
+[[ "$name" =~ ^GE-Proton[0-9]+-[0-9]+$ ]] || { echo "This is no version: $latest" >&2; exit 1; }
+# Since version 11, the name also says for which processor it is.
+for known in "$folder/$name"{,-x86_64}/proton; do [[ ! -e "$known" ]] || exit 0; done
+mkdir -p "$folder"
+# On the same disk, so that the last step is all or nothing.
+draft="$(mktemp -d "$folder/.draft.XXXXXX")"
+trap 'rm -rf "$draft"' EXIT
+cd "$draft"
+file="$name-x86_64"
+curl -fsSL --retry 3 --remote-name "$page/download/$name/$file.sha512sum" || {
+  file="$name"
+  curl -fsSL --retry 3 --remote-name "$page/download/$name/$file.sha512sum"
+}
+curl -fsSL --retry 3 --remote-name "$page/download/$name/$file.tar.gz"
+sha512sum --check --strict "$file.sha512sum"
+mkdir new
+tar -xzf "$file.tar.gz" -C new
+new="$(ls new)"
+[[ "$new" == "$name"* && -e "new/$new/proton" ]] || { echo "It holds something else: $new" >&2; exit 1; }
+touch "new/$new/$ours"
+mv "new/$new" "$folder/$new"
+echo "Got $new"
+
+# A game may still run with the one before. What somebody else put there stays.
+cd "$folder"
+for mark in GE-Proton*/"$ours"; do dirname "$mark"; done | sort -V | head -n -2 | while read -r old; do
+  rm -rf "${old:?}"
+done
