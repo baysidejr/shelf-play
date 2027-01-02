@@ -213,6 +213,16 @@ remote() {
 }
 goes_on_without remote
 
+tag_reader() {
+  say "Media Center listens to the program that reads tags"
+  hears_tags() { [[ "$(api tags)" == *'"connected":true'* ]]; }
+  wait_for "It answers" 60 hears_tags
+  listens="$(inside 'ss -Hltn "sport = :7497"')"
+  echo "$listens"
+  [[ "$listens" == *127.0.0.1:7497* && "$listens" != *$'\n'* ]] || fail "Others could reach it"
+}
+goes_on_without tag_reader
+
 say "The TV app comes back when it closes"
 old="$(inside pgrep -x media-center)"
 inside pkill -x media-center

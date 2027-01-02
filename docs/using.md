@@ -282,9 +282,10 @@ Discs open in VLC or in the player in `player.json`. If that one opens a disc in
 
 ## Tags
 
-With an NFC reader and [Zaparoo](https://zaparoo.org) on this computer, a tag on a case can start its title. Select
-the title, open Settings and choose **Pair a tag**. Use tags with nothing written on them. If Zaparoo doesn't listen
-on port 7497, put `{"port": 1234}` with its port in `tags.json`.
+With an NFC reader, a tag on a case can start its title. Plug the reader in, select the title, open Settings and choose
+**Pair a tag**. Use tags with nothing written on them. [Zaparoo](https://zaparoo.org), which comes with the system, reads
+them, and its site lists the readers that work. If yours listens on another port than 7497, put `{"port": 1234}` with its
+port in `tags.json`.
 
 ## Themes and histories
 

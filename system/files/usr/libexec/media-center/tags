@@ -1,0 +1,10 @@
+#!/usr/bin/bash
+# Runs Zaparoo, which reads tags. It saves its settings itself, so ours are only its first ones: Media Center
+# on this computer is the only one that it talks to, and a new version comes with the system.
+set -euo pipefail
+settings="$HOME/.config/zaparoo/config.toml"
+if [[ ! -s "$settings" ]]; then
+  mkdir -p "${settings%/*}"
+  cp --no-preserve=mode /usr/lib/media-center/zaparoo.toml "$settings"
+fi
+exec /usr/lib/media-center/zaparoo/zaparoo -daemon

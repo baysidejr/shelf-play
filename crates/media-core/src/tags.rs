@@ -45,7 +45,7 @@ const FRESH: Duration = Duration::from_secs(60);
 pub enum TagError {
     #[error(transparent)]
     Library(#[from] LibraryError),
-    #[error("Zaparoo does not answer. Install it from zaparoo.org, and start it.")]
+    #[error("Zaparoo, which reads the tags, does not answer. Restart this computer.")]
     NotConnected,
     #[error("That took too long. Start again.")]
     TooLate,
