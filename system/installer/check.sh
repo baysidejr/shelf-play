@@ -19,7 +19,7 @@ stop() {
 trap 'stop; podman rm --force registry >/dev/null || true' EXIT
 fail() {
   echo "FAILED: $1" >&2
-  picture failed || true
+  [[ ! -e "$room/qemu.pid" ]] || picture failed || true
   tr -d '\033' <"$room/serial.log" | tail -c 20000 || true
   exit 1
 }
@@ -88,28 +88,127 @@ done
 ! kill -0 "$(cat "$room/qemu.pid" 2>/dev/null)" 2>/dev/null || fail "It did not finish within half an hour"
 rm -f "$room/qemu.pid"
 
+# What lies on the disk, for when the system there can't tell it any more.
+look_at_disk() {
+  stop
+  local disk part
+  disk="$(losetup --find --show --partscan --read-only "$room/disk.raw")"
+  lsblk -o NAME,SIZE,FSTYPE,LABEL,PARTTYPENAME "$disk"
+  mkdir -p "$room/look"
+  for part in "$disk"p1 "$disk"p2; do
+    mount -o ro,noload "$part" "$room/look" 2>/dev/null || mount -o ro "$part" "$room/look" || continue
+    echo "-- $part"
+    (cd "$room/look" && find . -not -path './ostree/*/*' -not -name '*.mod' | head -80 && ls -l loader loader/entries
+      find . -name '*.conf' -path '*entries*' -print -exec cat {} \;
+      find . \( -name grub.cfg -o -name bootuuid.cfg -o -name '*.CSV' \) -print -exec head -c 3000 {} \;) || true
+    umount "$room/look"
+  done
+  losetup --detach "$disk"
+}
+
+say "A newer system waits"
+printf 'FROM %s\nRUN echo newer >/usr/lib/media-center/system-version\nLABEL org.opencontainers.image.version=newer\n' \
+  localhost:5000/media-center:latest >"$room/Containerfile"
+podman build --quiet --tls-verify=false --tag localhost:5000/media-center:newer "$room"
+podman push --quiet --tls-verify=false localhost:5000/media-center:newer localhost:5000/media-center:latest
+
 say "Start from the disk"
 # The installed system is as people get it, without a way in. So the virtual machine gives it one more unit, as
-# https://systemd.io/CREDENTIALS describes, and that one says over the serial line how it is. It opens that line
-# late, because the login there hangs up on whoever had it before.
-cat >"$room/check.service" <<'END'
-[Service]
-ExecStart=/bin/sh -c 'exec >/run/told 2>&1; \
-  for second in `seq 120`; do \
-    test -s "/home/player/.local/share/Media Center/library/core.endpoint.json" && echo MEDIA CENTER IS OPEN && break; \
-    sleep 2; \
-  done; \
-  systemctl get-default; findmnt -no SOURCE,FSTYPE,OPTIONS /sysroot; bootc status | grep image:; \
-  systemctl --failed --no-pager; journalctl -b --no-pager -p err | grep -v "resolve group" | tail -30; journalctl -b --no-pager | grep -i avc: | tail -20; ls -ldZ / /etc /var /var/home; echo THAT IS ALL; sleep 5; cat /run/told >/dev/ttyS0'
-END
-start -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.check.service=$(base64 -w0 "$room/check.service")"
-for _ in {1..120}; do
-  ! grep -aq "THAT IS ALL" "$room/serial.log" || break
-  sleep 3
+# https://systemd.io/CREDENTIALS describes, and that one says how it is. The system changes itself for this
+# computer and starts again, all within the first start here. The second gets the update, and the third is the
+# new system. That one then gets a check that always fails: the computer starts again by itself a few times, and
+# the start after that must still be the new system.
+cat >"$room/inside" <<'END'
+notes=/var/lib/check
+mkdir -p "$notes"
+tell() { cat >/dev/virtio-ports/told; }
+if [ -e "$notes/fails" ]; then
+  # Greenboot starts the computer again until it gives up.
+  sleep 90
+  echo x >>"$notes/gave-up"
+  {
+    journalctl -b --no-pager -o cat -u greenboot-healthcheck.service | tail -30
+    grub2-editenv - list
+    echo "GAVE UP $(wc -l <"$notes/gave-up") in $(cat /usr/lib/media-center/system-version)"
+  } 2>&1 | tell
+  sleep 5
+  [ "$(wc -l <"$notes/gave-up")" = 2 ] || systemctl reboot
+  exit
+fi
+touch "$notes/starts"
+start=$(($(wc -l <"$notes/starts") + 1))
+exec >/run/told 2>&1
+for second in $(seq 120); do
+  test -s "/home/player/.local/share/Media Center/library/core.endpoint.json" && echo "MEDIA CENTER IS OPEN $start" && break
+  sleep 2
 done
-sleep 10
-picture installed
-grep -aq "MEDIA CENTER IS OPEN" "$room/serial.log" || fail "The installed system did not open Media Center"
-sed -n '/MEDIA CENTER IS OPEN/,/THAT IS ALL/p' "$room/serial.log"
-! grep -aq "service.*loaded failed" "$room/serial.log" || fail "Something did not start on the installed system"
+for second in $(seq 120); do
+  systemctl list-jobs --no-legend | grep -q . || break
+  sleep 2
+done
+echo "VERSION $(cat /usr/lib/media-center/system-version)"
+if [ "$start" = 2 ]; then
+  printf '[[registry]]\nlocation = "10.0.2.2:5000"\ninsecure = true\n' >/etc/containers/registries.conf.d/check.conf
+  systemctl start media-center-update.service
+  journalctl -b --no-pager -u media-center-update.service | tail -20
+fi
+systemctl get-default
+findmnt -no SOURCE,FSTYPE,OPTIONS /sysroot
+cat /proc/cmdline
+bootc status
+wdctl
+journalctl -b --no-pager -o cat -u bazzite-hardware-setup.service -u bootloader-update.service -u greenboot-healthcheck.service | tail -60
+efibootmgr
+mokutil --sb-state
+mokutil --list-new | head -5
+tail -n 30 /var/log/anaconda/ks-script-*.log
+ls -lR /boot/loader/ /boot/efi/EFI
+cat /boot/loader/entries/*.conf
+grub2-editenv - list
+systemctl --failed --no-pager
+journalctl -b --no-pager -p err | grep -v "resolve group" | tail -30
+journalctl -b --no-pager | grep -i avc: | grep -v mac_admin | tail -20
+echo "THAT IS ALL $start"
+cat /run/told | tell
+sleep 5
+echo x >>"$notes/starts"
+if [ "$start" = 3 ]; then
+  touch "$notes/fails"
+  mkdir -p /etc/greenboot/check/required.d
+  printf '#!/bin/sh\nexit 1\n' >/etc/greenboot/check/required.d/99_always_fails.sh
+  chmod 0755 /etc/greenboot/check/required.d/99_always_fails.sh
+fi
+systemctl reboot
+END
+printf '[Service]\nExecStart=/bin/sh -c "echo %s | base64 -d | sh"\n' "$(base64 -w0 "$room/inside")" >"$room/check.service"
+printf 'io.systemd.credential.binary:systemd.extra-unit.check.service=%s' "$(base64 -w0 "$room/check.service")" >"$room/credential"
+# A real computer has a watchdog, and some things only happen with one.
+start -smbios "type=11,path=$room/credential" -device i6300esb -action watchdog=none \
+  -device virtio-serial -chardev "file,id=told,path=$room/told" -device virtserialport,chardev=told,name=told
+shown=0
+hears() {
+  local end=$((SECONDS + $2))
+  until grep -aq "^$1" "$room/told"; do
+    if ((SECONDS > end)); then
+      picture failed
+      tail -c "+$((shown + 1))" "$room/told"
+      look_at_disk || true
+      fail "It did not say: $1"
+    fi
+    sleep 3
+  done
+  tail -c "+$((shown + 1))" "$room/told"
+  shown="$(stat --format %s "$room/told")"
+}
+for number in 1 2 3; do
+  say "Start $number of the installed system"
+  hears "THAT IS ALL $number" 600
+  picture "installed-$number"
+  grep -aq "^MEDIA CENTER IS OPEN $number" "$room/told" || fail "Start $number did not open Media Center"
+done
+grep -aqx "VERSION newer" "$room/told" || fail "The update is not there after a restart"
+! grep -aq "service.*loaded failed" "$room/told" || fail "Something did not start on the installed system"
+say "A check that always fails"
+hears "GAVE UP 1 in newer" 900
+hears "GAVE UP 2 in newer" 900
 say "Everything works"

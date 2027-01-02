@@ -198,6 +198,21 @@ home_button() {
 }
 goes_on_without home_button
 
+remote() {
+  say "The green button of a Media Center remote does the same"
+  inside 'systemd-run --quiet --unit=remote python3 /root/controller remote'
+  wait_for "The receiver is there" 20 inside 'test -p /run/remote'
+  press() { inside "echo '$*' >/run/remote"; sleep 4; }
+  on_tv 'vkcube --wsi xcb --c 100000 --width 1920 --height 1080' >"$pictures/game.log" 2>&1 &
+  sleep 8
+  press green
+  picture green-button
+  (($(difference game green-button) >= 10)) || fail "The green button did not leave the game"
+  press down down ok
+  wait_for "The remote closed the game" 20 inside '! pgrep vkcube'
+}
+goes_on_without remote
+
 say "The TV app comes back when it closes"
 old="$(inside pgrep -x media-center)"
 inside pkill -x media-center
@@ -431,6 +446,8 @@ podman push --quiet --tls-verify=false "$here:newer" "$here:latest"
 inside "printf '[[registry]]\nlocation = \"10.0.2.2:5000\"\ninsecure = true\n' >/etc/containers/registries.conf.d/check.conf"
 state_has '"next":null,"before":null' || fail "It names other systems before there are any"
 ask_computer update
+# It may be over before anybody looks, because the update is small here.
+for _ in {1..10}; do state_has '"updatePercent":null' || break; sleep 1; done
 update_is_ready() { state_has '"next":"newer"'; }
 wait_for "The update is ready" 400 update_is_ready
 [[ "$(version)" == "$first" ]] || fail "The system changed while it ran"

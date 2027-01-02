@@ -11,6 +11,8 @@ pub struct ComputerView {
     pub before: Option<String>,
     /// Whether it looks for an update now, or gets one.
     pub is_updating: bool,
+    /// How much of the update is here. `None` while that is not known.
+    pub update_percent: Option<u8>,
     /// Whether the last look for an update failed.
     pub update_failed: bool,
     /// Where the library and the games are. `None` when the system doesn't say.

@@ -59,11 +59,17 @@ impl Computer {
         };
         let state: State = serde_json::from_slice(&text)?;
         let update = self.run(&["show", "--property=ActiveState", "--value", UPDATE])?;
+        let is_updating = update == "activating";
+        let percent = std::fs::read_to_string(self.state.with_file_name("update-percent"));
         Ok(Some(ComputerView {
             version: state.version,
             next: state.next,
             before: state.before,
-            is_updating: update == "activating",
+            is_updating,
+            update_percent: percent
+                .ok()
+                .filter(|_| is_updating)
+                .and_then(|text| text.trim().parse().ok()),
             update_failed: update == "failed",
             free_bytes: desktop::free_space(data),
         }))
@@ -121,7 +127,9 @@ mod tests {
 
         let state = r#"{"version": "0.1.7", "next": "0.1.8", "before": null}"#;
         std::fs::write(&computer.state, state).unwrap();
+        std::fs::write(folder.join("update-percent"), "42\n").unwrap();
         let view = computer.view(&folder).unwrap().unwrap();
+        assert_eq!(view.update_percent, Some(42));
         assert_eq!(view.next.as_deref(), Some("0.1.8"));
         assert!(view.is_updating && !view.update_failed && view.before.is_none());
         computer.run_task(ComputerTask::GoBack).unwrap();

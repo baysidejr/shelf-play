@@ -79,7 +79,7 @@ jobs:
           `media-center-linux.tar.gz` holds the programs alone, for a Linux that is already there, such as Ubuntu
           24.04 or newer. Unpack it and run `media-center-setup`. The store window needs WebKitGTK 4.1.
 
-          Version 0.1.98 was the last one for Windows and macOS.
+          Version 0.1.114 was the last one for Windows and macOS.
           NOTES
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Media Center $VERSION" \
             --notes-file notes.md --generate-notes --latest \

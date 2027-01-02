@@ -335,7 +335,6 @@ async fn the_connection_refuses_strangers() {
     let editor = client(&directory, "studio", EDIT).await;
     let endpoint = Endpoint::read(&endpoint_file(&directory)).unwrap();
     assert!(endpoint.address.ip().is_loopback());
-    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = fs::metadata(endpoint_file(&directory))

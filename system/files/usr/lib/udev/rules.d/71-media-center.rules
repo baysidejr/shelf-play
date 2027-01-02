@@ -1,0 +1,5 @@
+# Whoever sits at the TV may use these.
+# The receiver of a Media Center remote, whose green button works in every program.
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="*eHome Infrared*", TAG+="uaccess"
+# Readers for tags, and the LED matrix on an Arduino.
+SUBSYSTEM=="tty", KERNEL=="ttyACM*|ttyUSB*", TAG+="uaccess"

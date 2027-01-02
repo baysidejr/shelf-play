@@ -22,7 +22,7 @@ Media Center is for Linux only since January 1, 2027. What ran on Windows and ma
 | Remote and its green button | Simulated key presses. No real receiver was here. |
 | Controller | Simulated button presses |
 | Cartridge | A folder that the tests connect and take away |
-| Disc drive and discs | Folders with the files of a DVD |
+| Disc drive and discs | Folders with the files of a DVD. In the virtual machine, a DVD with a menu and without copy protection, in a drive that isn't real. Media Center got libdvdcss and MakeMKV from the internet, VLC used libdvdcss, and MakeMKV answered and found the drive. |
 | MakeMKV | A small program that prints what the MakeMKV documentation describes |
 | NFC reader and Zaparoo | A small server that sends what the Zaparoo documentation describes |
 | Games, Steam and GOG Galaxy | Sample programs, and DOOM 3 from GOG. The pictures and lists of installed games were compared with the real folders on your PC. |

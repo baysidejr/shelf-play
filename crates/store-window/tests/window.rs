@@ -54,18 +54,16 @@ fn answer(mut stream: TcpStream, bank: u16, heard: &Sender<String>) -> std::io::
     let mut asked = BufReader::new(stream.try_clone()?);
     let mut first = String::new();
     asked.read_line(&mut first)?;
-    let mut length = 0;
-    loop {
-        let mut line = String::new();
-        if asked.read_line(&mut line)? == 0 || line.trim().is_empty() {
-            break;
-        }
-        let (name, value) = line.split_once(':').unwrap_or_default();
-        if name.eq_ignore_ascii_case("content-length") {
+    let (mut line, mut length) = (String::new(), 0);
+    while asked.read_line(&mut line)? > 0 && !line.trim().is_empty() {
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("content-length")
+        {
             length = value.trim().parse().unwrap_or(0);
         }
+        line.clear();
     }
-    // Linux cuts a connection that closes with something unread, and then the page can miss the answer.
+    // A connection that closes before all was read can take the answer with it.
     std::io::copy(&mut asked.take(length), &mut std::io::sink())?;
     let path = first.split(' ').nth(1).unwrap_or("").to_owned();
     let page = match path.as_str() {
