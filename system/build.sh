@@ -37,6 +37,29 @@ for option in --platform --path --support --lang --with-dlcs; do
   grep -q -- "$option" <<<"$takes" || { echo "gogdl has no $option" >&2; exit 1; }
 done
 
+# The remote of Windows Media Center.
+systemd-hwdb update --usr
+rm -f /etc/udev/hwdb.bin
+remote="$(systemd-hwdb query 'evdev:name:Media Center Ed. eHome Infrared Remote Transceiver (0471:0815):')"
+grep -q "KEYBOARD_KEY_800f0422=enter" <<<"$remote"
+modinfo -k "$(ls /usr/lib/modules)" -F filename mceusb ir_rc6_decoder rc-loopback
+
+# What the next step needs to know about Zaparoo.
+(
+  set +e
+  cd /tmp
+  latest="$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/ZaparooProject/zaparoo-core/releases/latest)"
+  version="${latest##*/v}"
+  curl -fsSLO "https://github.com/ZaparooProject/zaparoo-core/releases/download/v$version/zaparoo-linux_amd64-$version.tar.gz"
+  sha256sum zaparoo-*.tar.gz
+  tar -xvzf zaparoo-*.tar.gz
+  ldd ./zaparoo
+  ./zaparoo -help
+  ./zaparoo -install service
+  ./zaparoo -install hardware
+  find "$HOME" /etc/udev/rules.d /etc/modprobe.d -newer zaparoo -type f -size -20k | xargs tail -n +1
+) || true
+
 # Nobody sits at a desk here, so the base system's own first questions, its choice of a session and its
 # updates through Steam make way for ours.
 for unit in plasma-setup.service bazzite-autologin.service uupd.timer; do
