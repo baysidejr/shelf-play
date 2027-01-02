@@ -160,6 +160,7 @@ impl Visits {
     fn command(&self, store: StoreName, cart: &str, more: &[&str]) -> Result<Command, VisitError> {
         let window = self.window.as_deref().unwrap_or_default();
         let (program, first) = window.split_first().ok_or(VisitError::NoProgram)?;
+        #[cfg(unix)]
         self.lend_cookies(store)?;
         let mut command = Command::new(program);
         command.args(first);
@@ -205,8 +206,8 @@ impl Visits {
     }
 
     /// The window finds them where it always looks.
+    #[cfg(unix)]
     fn lend_cookies(&self, store: StoreName) -> Result<(), Error> {
-        #[cfg(unix)]
         if self.vault.is_on() {
             let profile = self.folder.join(name(store));
             std::fs::create_dir_all(&profile)?;
