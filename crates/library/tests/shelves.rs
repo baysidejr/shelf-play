@@ -454,5 +454,5 @@ async fn games_of_an_account_are_on_the_shelves_before_they_are_installed() {
     library.own(Provider::Gog, &all).await.unwrap();
     assert_eq!(shelf(&mut library, Filter::default()).await, everything);
     drop(library);
-    fs::remove_dir_all(root).unwrap();
+    let _ = fs::remove_dir_all(root);
 }
