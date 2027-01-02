@@ -1,0 +1,3 @@
+# The first start of a new system turns on what the presets name. Only the owner turns this on, at the TV.
+disable sshd.service
+disable sshd.socket
