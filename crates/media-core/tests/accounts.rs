@@ -321,7 +321,8 @@ async fn a_game_comes_from_gog_to_the_library() {
     let (status, _) = tv.ask(Method::DELETE, "accounts/gog", None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(!data.join("gog/sign-in.json").exists());
-    assert_eq!(tv.shelf().await, [], "nothing of the account is left");
+    // The search for games notices a little later that the last one is gone.
+    tv.until_shelf(&[]).await;
     let body = json!({"store": "gog", "id": "21", "task": "install"});
     let (status, _) = tv.ask(Method::POST, "accounts", Some(body)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);

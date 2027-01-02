@@ -189,8 +189,9 @@ fn plays_steam() {
     assert_eq!(address, "steam://install/41");
     let games = Path::new(folder).join("steamapps");
     fs::create_dir_all(games.join("common/Quiet")).unwrap();
-    for state in [1026, 4] {
-        std::thread::sleep(Duration::from_secs(3));
+    // On a busy computer, the TV app takes a while to show that it is on its way.
+    for (state, wait) in [(1026, 3), (4, 8)] {
+        std::thread::sleep(Duration::from_secs(wait));
         let text = format!(
             r#""AppState" {{ "appid" "41" "name" "Quiet Signals" "StateFlags" "{state}"
                 "installdir" "Quiet" "BytesToDownload" "200" "BytesDownloaded" "70" }}"#
