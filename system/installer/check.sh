@@ -19,7 +19,7 @@ stop() {
 trap 'stop; podman rm --force registry >/dev/null || true' EXIT
 fail() {
   echo "FAILED: $1" >&2
-  picture failed || true
+  [[ ! -e "$room/qemu.pid" ]] || picture failed || true
   tr -d '\033' <"$room/serial.log" | tail -c 20000 || true
   exit 1
 }
@@ -88,28 +88,94 @@ done
 ! kill -0 "$(cat "$room/qemu.pid" 2>/dev/null)" 2>/dev/null || fail "It did not finish within half an hour"
 rm -f "$room/qemu.pid"
 
+# What lies on the disk, for when the system there can't tell it any more.
+look_at_disk() {
+  stop
+  local disk part
+  disk="$(losetup --find --show --partscan --read-only "$room/disk.raw")"
+  lsblk -o NAME,SIZE,FSTYPE,LABEL,PARTTYPENAME "$disk"
+  mkdir -p "$room/look"
+  for part in "$disk"p1 "$disk"p2; do
+    mount -o ro,noload "$part" "$room/look" 2>/dev/null || mount -o ro "$part" "$room/look" || continue
+    echo "-- $part"
+    (cd "$room/look" && find . -not -path './ostree/*/*' -not -name '*.mod' | head -80 && ls -l loader loader/entries
+      find . -name '*.conf' -path '*entries*' -print -exec cat {} \;
+      find . \( -name grub.cfg -o -name bootuuid.cfg -o -name '*.CSV' \) -print -exec head -c 3000 {} \;) || true
+    umount "$room/look"
+  done
+  losetup --detach "$disk"
+}
+
+say "A newer system waits"
+printf 'FROM %s\nRUN echo newer >/usr/lib/media-center/system-version\nLABEL org.opencontainers.image.version=newer\n' \
+  localhost:5000/media-center:latest >"$room/Containerfile"
+podman build --quiet --tls-verify=false --tag localhost:5000/media-center:newer "$room"
+podman push --quiet --tls-verify=false localhost:5000/media-center:newer localhost:5000/media-center:latest
+
 say "Start from the disk"
 # The installed system is as people get it, without a way in. So the virtual machine gives it one more unit, as
-# https://systemd.io/CREDENTIALS describes, and that one says over the serial line how it is. It opens that line
-# late, because the login there hangs up on whoever had it before.
-cat >"$room/check.service" <<'END'
-[Service]
-ExecStart=/bin/sh -c 'exec >/run/told 2>&1; \
-  for second in `seq 120`; do \
-    test -s "/home/player/.local/share/Media Center/library/core.endpoint.json" && echo MEDIA CENTER IS OPEN && break; \
-    sleep 2; \
-  done; \
-  systemctl get-default; findmnt -no SOURCE,FSTYPE,OPTIONS /sysroot; bootc status | grep image:; \
-  systemctl --failed --no-pager; journalctl -b --no-pager -p err | grep -v "resolve group" | tail -30; journalctl -b --no-pager | grep -i avc: | tail -20; ls -ldZ / /etc /var /var/home; echo THAT IS ALL; sleep 5; cat /run/told >/dev/ttyS0'
-END
-start -smbios "type=11,value=io.systemd.credential.binary:systemd.extra-unit.check.service=$(base64 -w0 "$room/check.service")"
-for _ in {1..120}; do
-  ! grep -aq "THAT IS ALL" "$room/serial.log" || break
-  sleep 3
+# https://systemd.io/CREDENTIALS describes, and that one says over the serial line how it is. It writes there
+# late, because the login there hangs up on whoever had it before. The first start makes its changes for this
+# computer, the second gets the update, and the third is the new system.
+cat >"$room/inside" <<'END'
+exec >/run/told 2>&1
+start=$(($(cat /var/lib/check-starts 2>/dev/null || echo 0) + 1))
+echo "$start" >/var/lib/check-starts
+for second in $(seq 120); do
+  test -s "/home/player/.local/share/Media Center/library/core.endpoint.json" && echo MEDIA CENTER IS OPEN && break
+  sleep 2
 done
-sleep 10
-picture installed
-grep -aq "MEDIA CENTER IS OPEN" "$room/serial.log" || fail "The installed system did not open Media Center"
-sed -n '/MEDIA CENTER IS OPEN/,/THAT IS ALL/p' "$room/serial.log"
+for second in $(seq 120); do
+  systemctl list-jobs --no-legend | grep -q . || break
+  sleep 2
+done
+cat /usr/lib/media-center/system-version
+if [ "$start" = 2 ]; then
+  printf '[[registry]]\nlocation = "10.0.2.2:5000"\ninsecure = true\n' >/etc/containers/registries.conf.d/check.conf
+  systemctl start media-center-update.service
+  journalctl -b --no-pager -u media-center-update.service | tail -20
+fi
+systemctl get-default
+findmnt -no SOURCE,FSTYPE,OPTIONS /sysroot
+cat /proc/cmdline
+bootc status
+journalctl -b --no-pager -u bazzite-hardware-setup.service -u bootloader-update.service | tail -40
+bootupctl status
+tail -n 30 /var/log/anaconda/ks-script-*.log
+efibootmgr -v
+mokutil --sb-state
+mokutil --list-new | head -5
+ostree config --repo=/ostree/repo get sysroot.bootloader
+ls -lR /boot/loader /boot/loader/ /boot/efi/EFI
+cat /boot/loader/entries/*.conf
+grub2-editenv /boot/grub2/grubenv list
+systemctl --failed --no-pager
+journalctl -b --no-pager -p err | grep -v "resolve group" | tail -30
+journalctl -b --no-pager | grep -i avc: | tail -20
+echo "THAT IS ALL $start"
+sleep 5
+cat /run/told >/dev/ttyS0
+sleep 5
+[ "$start" = 3 ] || systemctl reboot
+END
+printf '[Service]\nExecStart=/bin/sh -c "echo %s | base64 -d | sh"\n' "$(base64 -w0 "$room/inside")" >"$room/check.service"
+printf 'io.systemd.credential.binary:systemd.extra-unit.check.service=%s' "$(base64 -w0 "$room/check.service")" >"$room/credential"
+start -smbios "type=11,path=$room/credential"
+for number in 1 2 3; do
+  for _ in {1..160}; do
+    ! grep -aq "THAT IS ALL $number" "$room/serial.log" || break
+    sleep 3
+  done
+  picture "installed-$number"
+  if ! grep -aq "THAT IS ALL $number" "$room/serial.log"; then
+    picture failed
+    look_at_disk || true
+    fail "Start $number of the installed system did not get far enough"
+  fi
+  echo "-- Start $number"
+  tr -d '\033\r' <"$room/serial.log" | sed -n "/^MEDIA CENTER IS OPEN/,/^THAT IS ALL/{p}" | awk -v n="$number" '/^MEDIA CENTER IS OPEN/{i++} i==n'
+  [[ "$(grep -ac "MEDIA CENTER IS OPEN" "$room/serial.log")" == "$number" ]] || fail "Start $number did not open Media Center"
+done
+grep -aqx "newer.*" <(tr -d '\r' <"$room/serial.log") || fail "The update is not there after a restart"
 ! grep -aq "service.*loaded failed" "$room/serial.log" || fail "Something did not start on the installed system"
 say "Everything works"
