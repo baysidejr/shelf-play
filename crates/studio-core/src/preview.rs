@@ -15,13 +15,7 @@ use crate::StudioError;
 
 const TIME_LIMIT: Duration = Duration::from_secs(10);
 /// Where `tools/install-godot.sh` puts the pinned version.
-const GODOT: &str = if cfg!(windows) {
-    ".tools/godot-4.8-stable/Godot_v4.8-stable_win64.exe"
-} else if cfg!(target_os = "macos") {
-    ".tools/godot-4.8-stable/Godot.app/Contents/MacOS/Godot"
-} else {
-    ".tools/godot-4.8-stable/Godot_v4.8-stable_linux.x86_64"
-};
+const GODOT: &str = ".tools/godot-4.8-stable/Godot_v4.8-stable_linux.x86_64";
 
 pub struct Previewer {
     directory: PathBuf,
@@ -107,8 +101,7 @@ impl Previewer {
 
 /// The TV app of a finished build, which lies next to this program and brings its own Godot.
 fn packaged() -> Option<Command> {
-    let app = format!("media-center{}", std::env::consts::EXE_SUFFIX);
-    let app = std::env::current_exe().ok()?.with_file_name(app);
+    let app = std::env::current_exe().ok()?.with_file_name("media-center");
     let mut command = Command::new(&app);
     command.args(["--audio-driver", "Dummy"]);
     app.is_file().then_some(command)

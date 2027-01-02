@@ -16,7 +16,6 @@ ROOT = pathlib.Path(__file__).parent.parent
 OUT = ROOT / "tools/installers/icons"
 DRAWINGS = {
     "media-center": "godot/tv/icon.svg",
-    "theme-studio": "godot/addons/theme_studio/icon.svg",
 }
 
 OUT.mkdir(exist_ok=True)

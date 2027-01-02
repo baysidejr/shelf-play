@@ -56,12 +56,11 @@ mod desktop_files {
         found.ok_or_else(|| Error::other("HOME is not set"))
     }
 
-    fn files() -> Result<[PathBuf; 3]> {
+    fn files() -> Result<[PathBuf; 2]> {
         let menu = folder("XDG_DATA_HOME", ".local/share")?.join("applications");
         let start = folder("XDG_CONFIG_HOME", ".config")?.join("autostart");
         Ok([
             menu.join("media-center.desktop"),
-            menu.join("media-center-studio.desktop"),
             start.join("media-center.desktop"),
         ])
     }
@@ -75,16 +74,12 @@ mod desktop_files {
 
     impl Shortcuts for System {
         fn point_to(&self, app: &Path, start: Option<Start>) -> Result<()> {
-            let [menu, studio, autostart] = files()?;
+            let [menu, autostart] = files()?;
             let write = |file: &Path, text: String| {
                 fs::create_dir_all(file.parent().unwrap_or(Path::new("")))?;
                 fs::write(file, text)
             };
             write(&menu, entry("Media Center", app, "", "media-center.png"))?;
-            write(
-                &studio,
-                entry("Theme Studio", app, " -- --studio", "theme-studio.png"),
-            )?;
             match start {
                 Some(start) => {
                     let argument = if start.opens_tv { " --home" } else { "" };

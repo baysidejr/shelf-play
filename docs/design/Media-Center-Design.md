@@ -288,7 +288,7 @@ Studio and the MCP bridge both reach `studio-core` over HTTP on a random IPv4 lo
 
 Studio keeps edits that are not valid yet in the workspace's `drafts` folder, with the revision they started from. When the project opens again, they are merged with anything saved since.
 
-The service refuses any request with an `Origin` header or the wrong `Host`, which keeps web pages out. The secret file is readable only by its owner. Theme Studio still runs on Windows until the theme editor is a part of Media Center. There the file has the workspace directory's permissions, so keep the workspace inside your user profile. Anyone who can read the workspace can already read the projects in it. The service exits ten seconds after its last client leaves, or after ten minutes without a request. The next client starts it again.
+The service refuses any request with an `Origin` header or the wrong `Host`, which keeps web pages out. The secret file is readable only by its owner. Anyone who can read the workspace can already read the projects in it. The service exits ten seconds after its last client leaves, or after ten minutes without a request. The next client starts it again.
 
 ### Worked AI edit
 
