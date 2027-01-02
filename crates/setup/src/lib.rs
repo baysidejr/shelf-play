@@ -23,7 +23,7 @@ const PARTS: [&str; 3] = ["media-center", "media-core", "media-center-setup"];
 
 #[derive(Debug, thiserror::Error)]
 pub enum SetupError {
-    #[error("This folder holds no complete Media Center. Unpack the whole zip file first.")]
+    #[error("This folder holds no complete Media Center. Unpack the whole archive first.")]
     Incomplete,
     #[error("Media Center is still open. Close it, and run this again.")]
     StillOpen,
@@ -35,7 +35,9 @@ pub enum SetupError {
     NoCopy,
     #[error("The copy of {0} is damaged. Run this again.")]
     Damaged(String),
-    #[error("The start menu could not be updated: {0}. Restart this computer, and run this again.")]
+    #[error(
+        "The menu of programs could not be updated: {0}. Restart this computer, and run this again."
+    )]
     Shortcuts(std::io::Error),
     #[error("{0}")]
     Service(Failure),
@@ -107,7 +109,7 @@ impl<S: Shortcuts> Setup<S> {
     /// Installs the build in `from`, or upgrades to it. Running it again repairs the shortcuts.
     pub async fn install(&self, from: &Path, version: &Version) -> Result<PathBuf> {
         for part in PARTS {
-            if !from.join(program(part)).is_file() {
+            if !from.join(part).is_file() {
                 return Err(SetupError::Incomplete);
             }
         }
@@ -160,7 +162,7 @@ impl<S: Shortcuts> Setup<S> {
         if now.is_some_and(|now| now > before.version.library) {
             // Only the older version knows how its library looks.
             let copy = before.copy.ok_or(SetupError::NoCopy)?;
-            let result = std::process::Command::new(folder.join(program("media-center-setup")))
+            let result = std::process::Command::new(folder.join("media-center-setup"))
                 .arg("--data")
                 .arg(&self.data)
                 .arg("--restore")
@@ -199,9 +201,7 @@ impl<S: Shortcuts> Setup<S> {
         self.stop().await?;
         self.shortcuts.clear().map_err(SetupError::Shortcuts)?;
         fs::remove_file(self.programs.join("installed.json"))?;
-        // On Windows the program that runs now stays until somebody deletes the folder.
-        let _ = remove(&self.programs.join("versions"));
-        Ok(())
+        Ok(remove(&self.programs.join("versions"))?)
     }
 
     fn folder(&self, version: &Version) -> PathBuf {
@@ -221,18 +221,18 @@ impl<S: Shortcuts> Setup<S> {
         let draft = self.programs.join("installed.tmp");
         fs::write(&draft, serde_json::to_vec_pretty(state)?)?;
         fs::rename(draft, self.programs.join("installed.json"))?;
-        media_core::tell_tv_app(&self.data, &folder.join(program("media-center")))?;
-        let service = folder.join(program("media-core"));
+        media_core::tell_tv_app(&self.data, &folder.join("media-center"))?;
+        let service = folder.join("media-core");
         let start = (state.at_sign_in || state.tv_at_sign_in).then_some(Start {
             service: &service,
             opens_tv: state.tv_at_sign_in,
         });
         self.shortcuts
-            .point_to(&folder.join(program("media-center")), start)
+            .point_to(&folder.join("media-center"), start)
             .map_err(SetupError::Shortcuts)
     }
 
-    /// Keeps only what `installed.json` names. What Windows still uses goes next time.
+    /// Keeps only what `installed.json` names. What can't be deleted now goes next time.
     fn clean_up(&self, state: &Installed) {
         let kept = [
             Some(&state.current.name),
@@ -273,10 +273,6 @@ pub async fn fit_library(data: &Path) -> Result<bool> {
     let copy = library::copy_for_this_version(data)?.ok_or(SetupError::NoCopy)?;
     library::Library::restore(data, &copy).await?;
     Ok(true)
-}
-
-fn program(name: &str) -> String {
-    format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }
 
 fn remove(folder: &Path) -> std::io::Result<()> {

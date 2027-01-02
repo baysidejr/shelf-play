@@ -80,7 +80,7 @@ impl Discs {
     pub async fn look(&self, library: &Mutex<Library>, again: bool) -> Result<(), LibraryError> {
         let mut slots = self.slots.lock().await;
         let drives = self.drives.clone();
-        let found = blocking(move || drives.discs(again)).await?;
+        let found = blocking(move || drives.discs()).await?;
         let same = found.iter().eq(slots.list.iter().map(|slot| &slot.drive));
         if same && !again {
             return Ok(());
@@ -234,7 +234,7 @@ fn root(drive: &DiscDrive) -> String {
 
 /// Finds the disc of a title in any of the drives.
 pub fn find(drives: &Drives, identity: &str) -> Option<FilmDisc> {
-    let list = drives.discs(false);
+    let list = drives.discs();
     let mut films = list.iter().filter_map(read);
     films.find(|film| film.identity == identity)
 }
@@ -346,7 +346,7 @@ mod tests {
         let inside = Arc::new(Shared::new(None::<Disc>));
         let discs = Discs::new(Drives::new(Vec::new).with_discs({
             let inside = inside.clone();
-            move |_| {
+            move || {
                 vec![DiscDrive {
                     device: "E:".into(),
                     disc: inside.lock().unwrap().clone(),
@@ -404,7 +404,6 @@ mod tests {
         let again = insert("harbor", "HARBOR LIGHTS").await;
         assert_eq!(again.film.unwrap().work_id, added.work_id);
         assert_eq!(shelf().await, [("Harbor Lights".to_owned(), true)]);
-        // Windows may still have the closed library open.
         drop(library);
         let _ = fs::remove_dir_all(&folder);
     }

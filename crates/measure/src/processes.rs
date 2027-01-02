@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tokio::time::{Instant, sleep};
 
 use crate::Result;
@@ -44,37 +44,25 @@ fn used(system: &mut System, programs: &Path, name: &str) -> Result<(f64, u64)> 
         .with_cpu()
         .with_exe(UpdateKind::OnlyIfNotSet);
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, what);
-    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     let found = system.processes().iter().find(|(_, process)| {
-        // Threads are listed too on Linux.
+        // Threads are listed too.
         process.thread_kind().is_none()
             && process.exe().is_some_and(|exe| {
-                exe.file_name().is_some_and(|name| *name == *file)
+                exe.file_name().is_some_and(|file| file == name)
                     && exe
                         .parent()
                         .and_then(|folder| folder.canonicalize().ok())
                         .is_some_and(|folder| folder == programs)
             })
     });
-    let (pid, process) = found.ok_or_else(|| format!("{file} has stopped"))?;
-    let memory = private_memory(*pid, process)?;
+    let (pid, process) = found.ok_or_else(|| format!("{name} has stopped"))?;
+    let memory = private_memory(*pid)?;
     Ok((memory as f64 / MIB, process.accumulated_cpu_time()))
 }
 
-#[cfg(target_os = "linux")]
-fn private_memory(pid: Pid, _: &Process) -> Result<u64> {
+fn private_memory(pid: Pid) -> Result<u64> {
     let text = std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup"))?;
     let lines = text.lines().filter(|line| line.starts_with("Private_"));
     let sizes = lines.filter_map(|line| line.split_whitespace().nth(1)?.parse::<u64>().ok());
     Ok(sizes.sum::<u64>() * 1024)
-}
-
-/// On Windows sysinfo calls the private memory virtual. Elsewhere this includes shared memory.
-#[cfg(not(target_os = "linux"))]
-fn private_memory(_: Pid, process: &Process) -> Result<u64> {
-    Ok(if cfg!(windows) {
-        process.virtual_memory()
-    } else {
-        process.memory()
-    })
 }

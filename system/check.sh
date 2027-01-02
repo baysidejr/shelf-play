@@ -274,10 +274,12 @@ film() {
   ffmpeg -loglevel error -f lavfi -i color=red:size=1280x720:rate=24 -f lavfi -i sine -t 30 \
     -c:v libx264 -pix_fmt yuv420p -c:a aac "$room/film.mp4"
   convert -size 400x600 gradient:orange-navy "$room/poster.jpg"
-  inside "runuser -u player -- mkdir -p '$films/Test Film (2001)'"
-  inside "runuser -u player -- tee '$films/Test Film (2001)/Test Film (2001).mp4' >/dev/null" <"$room/film.mp4"
-  inside "runuser -u player -- tee '$films/Test Film (2001)/poster.jpg' >/dev/null" <"$room/poster.jpg"
-  echo "The folder: $(api folders "{\"path\": \"$films\"}")"
+  # Media Center made the folder and notices the film by itself, so it gets there in one piece.
+  new="/var/home/player/Test Film (2001)"
+  inside "runuser -u player -- mkdir -p '$new'"
+  inside "runuser -u player -- tee '$new/Test Film (2001).mp4' >/dev/null" <"$room/film.mp4"
+  inside "runuser -u player -- tee '$new/poster.jpg' >/dev/null" <"$room/poster.jpg"
+  inside "runuser -u player -- mv '$new' '$films/'"
   work=""
   is_in_the_library() {
     work="$(api library | jq -er '[.. | objects | select(.title? == "Test Film (2001)")][0] | .id')"
@@ -397,8 +399,9 @@ picture after-going-back
 
 say "The sign-in of GOG opens"
 # Only to look at, because it is GOG's own page.
-[[ "$(api gog)" == *'"signedIn":false'* ]] || fail "It can't get games from GOG"
-api gog/sign-in '{}'
+api accounts | jq -e '.accounts | length == 2 and all(.isSetUp and (.signedIn | not))' >/dev/null ||
+  fail "It can't get games from GOG and Steam"
+api accounts/gog '{}'
 sleep 20
 picture gog-sign-in
 inside pkill store-window || true

@@ -5,11 +5,11 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use contracts::{CartridgeSummary, DeviceState, Drive, DriveGame, RegisterCartridge, TitleMatch};
-use desktop::{DiscDrive, DiscWatch, Volume};
+use desktop::{DiscDrive, Volume};
 use domain::{Id, Provider};
 use library::{Approved, Cartridge, Library, LibraryError};
 use local_games::{CannotPlay, Manifest, OnCartridge, Payload, PlayTask, cartridge_task, games_on};
@@ -20,7 +20,7 @@ use tokio::sync::{Mutex, Notify};
 const LOOK_AGAIN: Duration = Duration::from_secs(2);
 
 type Listing = dyn Fn() -> Vec<Volume> + Send + Sync;
-type DiscListing = dyn Fn(bool) -> Vec<DiscDrive> + Send + Sync;
+type DiscListing = dyn Fn() -> Vec<DiscDrive> + Send + Sync;
 
 /// Where the list of drives comes from. Tests bring their own.
 #[derive(Clone)]
@@ -33,12 +33,12 @@ impl Drives {
     pub fn new(list: impl Fn() -> Vec<Volume> + Send + Sync + 'static) -> Self {
         Self {
             volumes: Arc::new(list),
-            discs: Arc::new(|_| Vec::new()),
+            discs: Arc::new(Vec::new),
         }
     }
 
-    /// Adds disc drives. The list is told whether to look for drives that were plugged in since.
-    pub fn with_discs(self, list: impl Fn(bool) -> Vec<DiscDrive> + Send + Sync + 'static) -> Self {
+    /// Adds disc drives.
+    pub fn with_discs(self, list: impl Fn() -> Vec<DiscDrive> + Send + Sync + 'static) -> Self {
         Self {
             discs: Arc::new(list),
             ..self
@@ -49,17 +49,18 @@ impl Drives {
         (self.volumes)()
     }
 
-    pub fn discs(&self, again: bool) -> Vec<DiscDrive> {
-        (self.discs)(again)
+    pub fn discs(&self) -> Vec<DiscDrive> {
+        (self.discs)()
     }
 }
 
 impl Default for Drives {
     fn default() -> Self {
-        let discs = std::sync::Mutex::new(DiscWatch::default());
-        Self::new(desktop::volumes).with_discs(move |again| {
-            let mut discs = discs.lock().unwrap_or_else(PoisonError::into_inner);
-            discs.list(again)
+        Self::new(desktop::volumes).with_discs(|| {
+            desktop::disc_drives().unwrap_or_else(|error| {
+                eprintln!("The disc drives could not be listed: {error}");
+                Vec::new()
+            })
         })
     }
 }
@@ -517,11 +518,10 @@ mod tests {
             drive
         }
 
-        /// Windows keeps files that are still open, so the library closes first.
+        /// Closes the library before its files go.
         fn leave(self) {
             let folder = self.folder.clone();
             drop(self);
-            // Windows may still have the closed library open.
             let _ = fs::remove_dir_all(folder);
         }
 
@@ -694,16 +694,13 @@ mod tests {
             assert_eq!(seen.state, DeviceState::NeedsReview);
             assert_eq!(seen.cartridge, None);
         }
-        #[cfg(unix)]
-        {
-            let elsewhere = room.drive("elsewhere");
-            fs::remove_dir_all(drive.join("Games/Steel")).unwrap();
-            let link = drive.join("Games/Steel");
-            std::os::unix::fs::symlink(elsewhere.join("Games/Steel"), link).unwrap();
-            let id = room.drives().await.remove(0).id;
-            let games = room.cartridges.games(&room.library, &id).await.unwrap();
-            assert_eq!(games, []);
-        }
+        let elsewhere = room.drive("elsewhere");
+        fs::remove_dir_all(drive.join("Games/Steel")).unwrap();
+        let link = drive.join("Games/Steel");
+        std::os::unix::fs::symlink(elsewhere.join("Games/Steel"), link).unwrap();
+        let id = room.drives().await.remove(0).id;
+        let games = room.cartridges.games(&room.library, &id).await.unwrap();
+        assert_eq!(games, []);
         room.leave();
     }
 }

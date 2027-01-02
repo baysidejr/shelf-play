@@ -51,8 +51,7 @@ impl Bridge {
     pub fn new(workspace: PathBuf, grants: Vec<Grant>) -> std::io::Result<Self> {
         let service = match std::env::var_os("STUDIO_CORE") {
             Some(path) => path.into(),
-            None => std::env::current_exe()?
-                .with_file_name(format!("studio-core{}", std::env::consts::EXE_SUFFIX)),
+            None => std::env::current_exe()?.with_file_name("studio-core"),
         };
         Ok(Self {
             workspace,

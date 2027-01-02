@@ -35,6 +35,7 @@ func _initialize() -> void:
 		return (_view.navigator != null and _live.library.view.items("library.games", "", "").size() == 4))
 	if "--part=store" in OS.get_cmdline_user_args():
 		await _shop()
+		await _write_a_history()
 	else:
 		await _use_the_library()
 	await _live.client.close()
@@ -49,6 +50,7 @@ func _use_the_library() -> void:
 	await _read_an_event()
 	await _start_from_the_event()
 	await _change_the_theme()
+	await _design_a_theme()
 	await _look_at_what_works()
 	await _choose_for_this_computer()
 	await _hide_a_title()
@@ -196,6 +198,172 @@ func _change_the_theme() -> void:
 	await _until("the text is as before", func() -> bool: return _view.look().text_scale == 1.0)
 
 
+## With a mouse and a keyboard, in the app itself.
+func _design_a_theme() -> void:
+	var keys: Array[String] = []
+	var note: Callable = func(sound: String) -> void: keys.append(sound)
+	await _open_editor()
+	var editor: EditorScreen = _live.editor
+	var studio: Studio = editor.studio
+	_expect(studio.stories.form.games.get("steel-sky") == "Beneath a Steel Sky",
+		"histories can be about the games that are here")
+	await _picture("editor-first")
+	_button_in(studio, "New").pressed.emit()
+	await process_frame
+	var dialog: ConfirmationDialog = studio.find_children("*", "ConfirmationDialog", true, false)[0]
+	var field: LineEdit = dialog.find_children("*", "LineEdit", true, false)[0]
+	var start: OptionButton = dialog.find_children("*", "OptionButton", true, false)[0]
+	_live.sounds.played.connect(note)
+	# None of these is a command for the TV while somebody types.
+	field.text = ""
+	for key: Key in [KEY_M, KEY_P]:
+		await _type_key(key)
+	_expect(field.text == "mp", "the field gets the letters: %s" % field.text)
+	_expect(keys.is_empty() and _live.sheet == null, "typing is silent: %s" % [keys])
+	_live.sounds.played.disconnect(note)
+	for index: int in start.item_count:
+		if start.get_item_text(index) == "A copy of Stadia":
+			start.select(index)
+	await _picture("editor-new")
+	dialog.confirmed.emit()
+	await _until("the copy is open", func() -> bool:
+		return studio.project != null and studio.project.id == "mp" and studio.project.head > 0)
+	var screens: Array = studio.project.document["screens"]
+	_expect(screens.size() == 6, "it starts with all screens of Stadia")
+
+	# Picks Play on the page and moves it with the keyboard.
+	await process_frame
+	var rect: Array = studio._node("play")["rect"]
+	var middle: Vector2 = Vector2(rect[0] + rect[2] / 2.0, rect[1] + rect[3] / 2.0)
+	await _click(studio.canvas.global_position + studio.canvas.to_screen(middle))
+	_expect(studio.selected == "play", "a click selects: %s" % studio.selected)
+	await _type_key(KEY_RIGHT)
+	_expect(studio._node("play")["rect"][0] == rect[0] + 1, "an arrow key moves it")
+	await _until("it is saved", func() -> bool: return studio.project.is_saved())
+	await _picture("editor")
+
+	# A controller tries the theme, and leaves that with its own button.
+	studio.try_it()
+	_live.repeat("down")
+	await _picture("editor-trying")
+	await _pad(JOY_BUTTON_BACK)
+	_expect(not studio.is_trying() and _live.editor != null, "the trial stops and the editor stays")
+
+	_button_in(studio, "Use on this TV").pressed.emit()
+	await _until("the new theme is on the TV", func() -> bool:
+		return _live.editor == null and _live.settings == null and _live.theme_id == "mp")
+	_expect(root.content_scale_factor == 1.0, "everything has its usual size again")
+	_expect(_view._views[_view.navigator.focus].has_focus(), "the remote works again")
+	_expect(DirAccess.get_files_at(_live.client.data.path_join("inbox")).find("mp-2.mctheme") < 0,
+		"nothing is left in the inbox")
+	await _picture("own-theme")
+
+	# The same theme is open next time. Escape and a controller leave.
+	await _open_editor()
+	await _until("the same theme is open", func() -> bool:
+		return _live.editor.studio.project != null and _live.editor.studio.project.id == "mp")
+	await _press_key(KEY_ESCAPE)
+	await _until("Escape leaves the editor", func() -> bool: return _live.editor == null)
+	await _until("Settings has the focus back", func() -> bool:
+		return not _live.settings.is_busy and _live.settings.list.has_focus())
+	await _open_editor()
+	await _until("the editor is ready", func() -> bool: return _live.editor.studio.project != null)
+	await _pad(JOY_BUTTON_B)
+	await _until("B leaves the editor", func() -> bool: return _live.editor == null)
+	await _until("Settings is ready again", func() -> bool: return not _live.settings.is_busy)
+	# A page that is read again can take the focus in between.
+	await _until("the right button goes back", func() -> bool:
+		if _live.settings != null:
+			await _click(Vector2(900.0, 300.0), MOUSE_BUTTON_RIGHT)
+		return _live.settings == null)
+	# The checks after this one know this theme.
+	await _choose_in_settings("Theme")
+	await _sheet("Which theme?")
+	_live.sheet.close(_live.sheet.rows.find("Column"))
+	await _until("Column is back", func() -> bool:
+		return _live.theme_id == "column" and not _live.settings.is_busy)
+
+
+## The editor asks for files itself on our own system, and puts a history on the TV.
+func _write_a_history() -> void:
+	await _open_editor()
+	var studio: Studio = _live.editor.studio
+	studio._tabs.current_tab = 1
+	var text: String = FileAccess.get_file_as_string(
+		MediaFiles.root().path_join("stories/steel-story.json"))
+	var story: Dictionary = StudioClient.whole_numbers(JSON.parse_string(text))
+	var game: String = studio.stories.form.games.find_key("Lantern")
+	story["id"] = "lantern-story"
+	story["workId"] = game
+	await studio.stories.import_history(story)
+	await _until("the history is saved", func() -> bool: return studio.stories.project.head > 0)
+	OS.set_environment("XDG_CURRENT_DESKTOP", "media-center")
+	StudioUi.ask_for_file(studio, StudioKit.PICTURES, func(_path: String) -> void: pass)
+	var dialog: FileDialog = studio.find_children("*", "FileDialog", true, false)[0]
+	_expect(dialog.visible and not dialog.use_native_dialog, "the app asks for a file itself")
+	await _picture("editor-file")
+	dialog.canceled.emit()
+	await process_frame
+	await _picture("editor-stories")
+	_button_in(studio.stories, "Use on this TV").pressed.emit()
+	await _until("the history is on the TV", func() -> bool:
+		return _live.editor == null and _live.library.view.history_of(game) == "lantern-story")
+	await _notice("The history is installed.")
+
+
+## Finds its row with the mouse.
+func _open_editor() -> void:
+	await _open_page("Look")
+	var screen: SettingsScreen = _live.settings
+	await _until("a click opens a page", func() -> bool:
+		await _click(screen.tabs.global_position + Vector2(40.0, 40.0))
+		return screen.tabs.has_focus() and screen.page() == "Look")
+	await _until("the page is there", func() -> bool: return _row("Theme editor") != null)
+	var at: float = screen.list.rows.find(_row("Theme editor")) * SettingsList.STEP + 50.0
+	await _click(screen.list.global_position + Vector2(80.0, at))
+	await _until("the editor is ready", func() -> bool:
+		return _live.editor != null and not _live.editor.studio.stories.form.games.is_empty())
+
+
+func _button_in(parent: Node, text: String) -> Button:
+	var found: Array[Node] = parent.find_children("*", "Button", true, false).filter(
+		func(button: Node) -> bool: return button.get("text") == text)
+	return found[0]
+
+
+func _click(point: Vector2, button: MouseButton = MOUSE_BUTTON_LEFT) -> void:
+	for is_down: bool in [true, false]:
+		var event: InputEventMouseButton = InputEventMouseButton.new()
+		event.button_index = button
+		event.pressed = is_down
+		event.position = point
+		event.global_position = point
+		root.push_input(event, true)
+	await process_frame
+
+
+func _pad(button: JoyButton) -> void:
+	for is_down: bool in [true, false]:
+		var event: InputEventJoypadButton = InputEventJoypadButton.new()
+		event.button_index = button
+		event.pressed = is_down
+		Input.parse_input_event(event)
+		await process_frame
+	await process_frame
+
+
+## A key with its letter.
+func _type_key(key: Key) -> void:
+	for is_down: bool in [true, false]:
+		var event: InputEventKey = InputEventKey.new()
+		event.keycode = key
+		event.unicode = key + 32 if key >= KEY_A and key <= KEY_Z else 0
+		event.pressed = is_down
+		Input.parse_input_event(event)
+		await process_frame
+	await process_frame
+
+
 func _look_at_what_works() -> void:
 	await _choose_in_settings("What works on this computer")
 	await _sheet("What works on this computer")
@@ -208,7 +376,7 @@ func _choose_for_this_computer() -> void:
 	await _choose_in_settings("Open films in")
 	await _sheet("Open films in")
 	await _picture("film-player")
-	# PowerDVD and VLC stand between the two where they are installed.
+	# VLC stands between the two where it is installed.
 	var players: Array[String] = _live.sheet.rows
 	_expect(players[0] == "This computer's own player" and players[-1] == "The player from player.json",
 		"the players that are here: %s" % [players])
@@ -226,7 +394,7 @@ func _choose_for_this_computer() -> void:
 	await _no_sheet()
 	await _enter_a_key()
 	await _ask_others_about_games()
-	await _add_a_folder()
+	await _look_at_the_folders()
 
 
 ## The services are stand-ins that take one key each.
@@ -308,30 +476,20 @@ func _type(letter: String) -> void:
 	root.push_input(key)
 
 
-func _add_a_folder() -> void:
+## Folders with films come and go by themselves, so there is nothing to look for.
+func _look_at_the_folders() -> void:
 	await _open_page("Games and films")
 	await _until("the folders are listed", func() -> bool: return _row("films") != null)
+	_expect(_row("gog") == null and _row("steam") == null, "games come from the accounts")
 	await _picture("folders")
-	await _choose_in_settings("Add a folder")
-	await _sheet("Where are your games or films?")
-	_live.press("back")
-	await _no_sheet()
-	var page: FoldersPage = FoldersPage.new(_live)
-	var data: String = _live.client.data
-	DirAccess.make_dir_recursive_absolute(data.path_join("more films"))
-	page._add(data.path_join("more films"))
-	await _sheet("Use this folder for films?")
+	await _choose_in_settings("films")
+	await _sheet("films")
 	_live.press("down")
 	_live.press("ok")
-	await _notice("more films is added: Films")
+	await _notice("films is off the list. Its files are still there.")
 	await _until("the settings are ready", func() -> bool: return not _live.settings.is_busy)
-	await _choose_in_settings("more films")
-	await _sheet("more films")
-	_live.press("down")
-	_live.press("ok")
-	await _notice("more films is off the list. Its files are still there.")
-	await _choose_in_settings("Look for new games and films")
-	await _notice("Looking for new games and films")
+	await _choose_in_settings("Show films again")
+	await _notice("films is back.")
 
 
 func _hide_a_title() -> void:
@@ -367,11 +525,7 @@ func _replace_the_history() -> void:
 ## The stand-in for Claude names one event that no page is behind.
 func _let_claude_write() -> void:
 	var before: Dictionary = _view.navigator.anchor()
-	var works: MediaItems = _live.library.view.items("library.games", "", "")
-	var orbit: String = ""
-	for index: int in works.size():
-		if _live.library.view.title_of(works.key(index)) == "Orbit":
-			orbit = works.key(index)
+	var orbit: String = _work_called("Orbit")
 	_view.return_to({"route": "details", "role": "play", "workId": orbit})
 	await _choose_in_settings("Write the timeline of Orbit")
 	await _sheet("Claude needs a key")
@@ -670,30 +824,69 @@ func _shop() -> void:
 	await _notice("The Store shows prices for Argentina.")
 	await _choose_in_settings("Sign out of Steam in the Store")
 	await _notice("Steam asks you to sign in next time.")
-	await _get_a_gog_game()
+	await _get_games_from_the_accounts()
 	await _make_a_cartridge()
 	await _look_after_the_computer()
 
 
-## The games of a GOG account come without GOG Galaxy.
-func _get_a_gog_game() -> void:
-	await _choose_in_settings("Your GOG games")
-	await _until("the sign-in is offered", func() -> bool: return _row("Sign in to GOG") != null)
-	_live.press("ok")
-	await _notice("Opening GOG")
-	await _notice("Welcome back")
+## Everything that the accounts have is on the shelves, and comes to this computer from there.
+func _get_games_from_the_accounts() -> void:
+	await _open_page("Games and films")
+	await _until("the sign-ins are offered", func() -> bool:
+		return _row("Sign in to GOG") != null and _row("Sign in to Steam") != null)
+	await _picture("sign-in")
+	for store: String in ["GOG", "Steam"]:
+		await _choose_in_settings("Sign in to " + store)
+		await _notice("Opening " + store)
+		await _notice("Welcome back")
+		await _until("the page shows it", func() -> bool: return _row("Your %s account" % store) != null)
+	await _picture("signed-in")
+	await _leave_settings()
+	await _install("Night Market", "GOG", "Night Market is on its way. You can go on meanwhile.", "Installing, 64%")
+	await _choose_in_settings("Installed games")
 	await _until("the games are there", func() -> bool: return _row("Night Market") != null)
-	_expect(_row("Steel Sky").value == "Installed", "it knows what is here")
-	_live.settings.list.place = _live.settings.list.rows.find(_row("Night Market"))
-	_live.press("ok")
-	await _sheet("Night Market")
-	_live.press("down")
-	_live.press("ok")
-	await _no_sheet()
-	await _until("it is on its way", func() -> bool: return _row("Night Market").value == "Installing, 64%")
-	await _picture("gog-games")
-	await _until("it is installed", func() -> bool: return _row("Night Market").value == "Installed")
+	_expect(_row("Night Market").value == "Installed", _row("Night Market").value)
+	_expect(_row("Rooftops") == null, "the others are in the library")
+	await _picture("installed-games")
 	_live.press("back")
+	await _leave_settings()
+	await _install("Quiet Signals", "Steam", "Opening Steam", "Installing, 35%")
+
+
+func _install(title: String, store: String, notice: String, state: String) -> void:
+	await _until("%s is on the shelf" % title, func() -> bool: return not _work_called(title).is_empty())
+	var work: String = _work_called(title)
+	_view.return_to({"route": "details", "role": "play", "workId": work})
+	_expect(_view._views["play"].spoken_name() == "Install, " + title, _view._views["play"].spoken_name())
+	_live.library.look_at(work)
+	await _until("its details are there", func() -> bool: return _live.library.view.has_details(work))
+	await _picture("not-installed-" + store)
+	_live.press("ok")
+	await _sheet("Install %s?" % title)
+	_expect(_live.sheet.rows == (["Install from " + store, "Not now"] as Array[String]), str(_live.sheet.rows))
+	await _picture("install-from-" + store)
+	_live.press("ok")
+	await _notice(notice)
+	if store == "Steam":
+		await _until("Steam waits", func() -> bool: return _live.library.progress.get(work, "") == "Waiting")
+	await _until("it is on its way", func() -> bool: return _live.library.progress.get(work, "") == state)
+	_live.press("ok")
+	await _sheet(title)
+	_live.press("back")
+	await _no_sheet()
+	await _picture("installing-from-" + store)
+	_view.return_to({"route": "games", "role": "library", "workId": work})
+	await _picture("library-" + store)
+	await _notice("%s is ready to play." % title)
+	await _until("it can start", func() -> bool: return not _live.library.view.can_install(_work_called(title)))
+
+
+func _work_called(title: String) -> String:
+	var works: MediaItems = _live.library.view.items("library.games", "", "")
+	for index: int in works.size():
+		if _live.library.view.title_of(works.key(index)) == title:
+			return works.key(index)
+	return ""
 
 
 func _make_a_cartridge() -> void:

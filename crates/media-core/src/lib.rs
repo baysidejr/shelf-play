@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use accounts::Accounts;
 use backups::Backups;
 use broker::{Broker, Launcher};
 use cartridges::Cartridges;
@@ -17,6 +18,7 @@ use covers::Covers;
 use discs::Discs;
 use event_pictures::EventPictures;
 use facts::Facts;
+use game_covers::{CoverSites, GameCovers};
 use gog_games::GogGames;
 use home::Home;
 use keys::Keys;
@@ -26,6 +28,7 @@ use log::Log;
 use loopback::{Endpoint, Sessions};
 use server::Service;
 use shared::Shared;
+use steam_games::SteamGames;
 use stores::Stores;
 use tags::Tags;
 use timelines::Timelines;
@@ -33,6 +36,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{Mutex, Notify};
 use tokio::time::{Instant, sleep_until, timeout_at};
 
+mod accounts;
 mod appearance;
 mod backups;
 mod capabilities;
@@ -46,13 +50,13 @@ mod covers;
 mod discs;
 mod event_pictures;
 mod facts;
+mod game_covers;
 mod github;
 mod gog_games;
 mod home;
 mod keys;
 mod launcher;
 mod log;
-mod login_agent;
 mod makemkv;
 mod pictures;
 mod plugs;
@@ -61,6 +65,7 @@ mod remote_access;
 mod roots;
 mod server;
 mod shared;
+mod steam_games;
 mod stores;
 mod tags;
 mod timelines;
@@ -77,6 +82,7 @@ pub use launcher::ThisComputer;
 pub use pictures::PictureFinder;
 pub use roots::{Root, look_for_games, read_roots};
 pub use shared::SharedSite;
+pub use steam_games::SteamOptions;
 pub use stores::StoreSites;
 
 pub type Failure = Box<dyn std::error::Error + Send + Sync>;
@@ -84,7 +90,9 @@ pub type Failure = Box<dyn std::error::Error + Send + Sync>;
 /// A new drive or game shows up within this time.
 const LOOK_AGAIN: Duration = Duration::from_secs(10 * 60);
 
-const STEAM_AGAIN: Duration = Duration::from_secs(30);
+/// How often to look at what Steam does and which drives are there. Somebody who waits for a game sees more.
+const CALM: Duration = Duration::from_secs(10);
+const BUSY: Duration = Duration::from_secs(2);
 
 const CLOSING: Duration = Duration::from_millis(500);
 /// A busy TV app asks for news a little later. One that finds no service would start another.
@@ -101,13 +109,7 @@ pub fn usual_data() -> Option<PathBuf> {
         let folder = PathBuf::from(std::env::var_os(name)?);
         folder.is_absolute().then_some(folder)
     };
-    let all_apps = if cfg!(windows) {
-        folder("APPDATA")
-    } else if cfg!(target_os = "macos") {
-        folder("HOME").map(|home| home.join("Library/Application Support"))
-    } else {
-        folder("XDG_DATA_HOME").or_else(|| Some(folder("HOME")?.join(".local/share")))
-    };
+    let all_apps = folder("XDG_DATA_HOME").or_else(|| Some(folder("HOME")?.join(".local/share")));
     Some(all_apps?.join("Media Center/library"))
 }
 
@@ -156,6 +158,19 @@ pub struct Options {
     pub computer: Computer,
     /// What gets the games of a GOG account.
     pub gog: GogOptions,
+    pub steam: SteamOptions,
+    /// For films on a system that is all ours.
+    pub films: FilmFolder,
+}
+
+/// Where saved discs and other films go.
+#[derive(Clone, Debug)]
+pub struct FilmFolder(pub Option<PathBuf>);
+
+impl Default for FilmFolder {
+    fn default() -> Self {
+        Self(std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Films")))
+    }
 }
 
 /// Runs until something fails. `Ok(None)` means that another one has this folder already.
@@ -184,7 +199,7 @@ pub async fn run(
     endpoint.publish(&endpoint_file(data))?;
     let home = Arc::new(Home::new(data, log.clone()));
     let cartridges = Arc::new(Cartridges::new(options.drives.clone()));
-    let discs = Arc::new(Discs::new(options.drives));
+    let discs = Arc::new(Discs::new(options.drives.clone()));
     let backups = Arc::new(Backups::new(
         data,
         library.clone(),
@@ -201,6 +216,15 @@ pub async fn run(
         &options.shared_site.api,
         &options.fact_sites,
     ));
+    let game_covers = GameCovers::new(
+        data,
+        CoverSites {
+            gog_games: options.fact_sites.gog_games.clone(),
+            gog_pictures: options.store_sites.gog_pictures.clone(),
+            steam_details: options.fact_sites.steam_details.clone(),
+            steam_pictures: options.store_sites.steam_pictures.clone(),
+        },
+    )?;
     let facts = Facts::new(data, options.fact_sites, keys.clone())?;
     let event_pictures = Arc::new(EventPictures::new(data, options.picture_sites)?);
     let shared = Shared::new(
@@ -210,7 +234,6 @@ pub async fn run(
         library.clone(),
         log.clone(),
     );
-    #[cfg(unix)]
     if let Err(error) = keys::close(data) {
         log.problem("the keys", &error);
     }
@@ -231,7 +254,17 @@ pub async fn run(
     )?);
     let gog = GogGames::open(data, options.gog, look_now.clone(), log.clone())?;
     let gog = Arc::new(gog);
+    let steam = Arc::new(SteamGames::open(data, options.steam));
+    let accounts = Arc::new(Accounts::new(
+        gog.clone(),
+        steam.clone(),
+        stores.clone(),
+        library.clone(),
+        look_now.clone(),
+        log.clone(),
+    ));
     let is_ours = options.computer.is_ours();
+    let films = options.films.0.filter(|_| is_ours);
     let tools = options.computer.connections.clone();
     let quit = Arc::new(Notify::new());
     let told = Arc::new(Notify::new());
@@ -257,7 +290,7 @@ pub async fn run(
         event_pictures: event_pictures.clone(),
         stores,
         computer: options.computer,
-        gog: gog.clone(),
+        accounts: accounts.clone(),
         endpoint,
         data: data.into(),
         quit: quit.clone(),
@@ -278,7 +311,7 @@ pub async fn run(
     };
     tokio::select! {
         result = axum::serve(listener, router) => result?,
-        result = keep_up(data, &library, &covers, &facts, &timelines, &look_now, &log) => result?,
+        result = keep_up(data, &library, &covers, &game_covers, &facts, &timelines, &look_now, &log) => result?,
         result = cartridges.watch(&library) => result?,
         result = discs.watch(&library) => result?,
         // Leaves a moment for the reply, and for the TV app to close.
@@ -290,32 +323,80 @@ pub async fn run(
         () = tags.watch(&library, &broker, &home) => {}
         () = timelines.work() => {}
         () = gog.work() => {}
+        () = accounts.work() => {}
         () = timelines.look_for_shared() => {}
         () = event_pictures.work(&library, &log) => {}
         () = show => {}
-        () = wait_for_steam(data, &look_now, &log), if is_ours => {}
-        () = plugs::Plugs::default().watch(tools, &log), if is_ours && cfg!(target_os = "linux") => {}
+        () = follow_computer(data, &steam, &options.drives, films, &look_now, &log) => {}
+        () = plugs::Plugs::default().watch(tools, &log), if is_ours => {}
     }
     Ok(Some(()))
 }
 
-/// On a system that is all ours, nobody else would tell this service that Steam has games now.
-async fn wait_for_steam(data: &Path, look_now: &Notify, log: &Log) {
+/// Notices new games of Steam, new films, and drives that come and go, so that nobody has to ask for a look.
+async fn follow_computer(
+    data: &Path,
+    steam: &Arc<SteamGames>,
+    drives: &Drives,
+    films: Option<PathBuf>,
+    look_now: &Notify,
+    log: &Log,
+) {
+    let mut before = None;
+    let mut last_problem = String::new();
     loop {
-        match roots::add_steam(data) {
-            Ok(true) => break look_now.notify_one(),
-            Ok(false) => tokio::time::sleep(STEAM_AGAIN).await,
-            Err(error) => break log.problem("the folder of Steam", &error),
+        let (folder, steam_here) = (data.to_owned(), steam.clone());
+        let (drives, films) = (drives.clone(), films.clone());
+        let looked = tokio::task::spawn_blocking(move || {
+            let usual = roots::Usual {
+                steam: steam_here.libraries(),
+                drives: drives.list(),
+                films,
+            };
+            let added = roots::add_usual(&folder, &usual);
+            let connected: Vec<PathBuf> = usual.drives.into_iter().map(|one| one.path).collect();
+            (
+                added,
+                steam_here.here(),
+                connected,
+                roots::film_folders(&folder),
+            )
+        });
+        let Ok((added, here, connected, films_then)) = looked.await else {
+            tokio::time::sleep(CALM).await;
+            continue;
+        };
+        let problem = added.as_ref().err().map(ToString::to_string);
+        if let Err(error) = &added
+            && problem.as_ref() != Some(&last_problem)
+        {
+            log.problem("the folders with games and films", error);
+        }
+        last_problem = problem.unwrap_or_default();
+        // The person answered Steam's question, so Media Center shows how far it is.
+        if steam.settle(&here) {
+            tokio::spawn(home::put_in_front());
+        }
+        let is_busy = steam.is_waiting() || !here.downloads.is_empty();
+        let now = Some((here.installed, connected, films_then));
+        if added.unwrap_or(false) || (before.is_some() && before != now) {
+            look_now.notify_one();
+        }
+        before = now;
+        tokio::select! {
+            () = tokio::time::sleep(if is_busy { BUSY } else { CALM }) => {}
+            () = steam.changed.notified() => {}
         }
     }
-    std::future::pending().await
 }
 
 /// Looks for games now and then. The cached library answers meanwhile.
+#[allow(clippy::too_many_arguments)]
 async fn keep_up(
     data: &Path,
     library: &Mutex<Library>,
     covers: &Covers,
+    game_covers: &GameCovers,
     facts: &Facts,
     timelines: &Timelines,
     look_now: &Notify,
@@ -344,7 +425,8 @@ async fn keep_up(
         let missing = pictures.missing();
         let covers_then_rest = async {
             let covers = timeout_at(next, covers.look(library, &missing, log));
-            let _ = tokio::join!(covers, timeout_at(next, facts.look(library, log)));
+            let games = timeout_at(next, game_covers.look(library, log));
+            let _ = tokio::join!(covers, games, timeout_at(next, facts.look(library, log)));
             sleep_until(next).await;
         };
         tokio::select! {

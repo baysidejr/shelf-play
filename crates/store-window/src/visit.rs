@@ -37,21 +37,31 @@ pub struct Visit {
     /// The window closes at an address that starts like this, and says which one it was. Only a store's sign-in
     /// has one, and nothing of that page is shown.
     pub until: Option<String>,
+    /// Says which games the account has, as soon as somebody is signed in, and closes. This address renews an old
+    /// sign-in. Only for Steam.
+    pub games: Option<String>,
+    /// Shows nothing, for somebody who signed in before.
+    pub is_hidden: bool,
     /// Reads the names of buttons from the standard input, for tests.
     pub reads_input: bool,
 }
 
 const USAGE: &str = "Usage: store-window --store gog|steam --cart <address> --profile <directory> \
-    [--page <address> [--item <number>]] [--until <address>] [--read-input]";
+    [--page <address> [--item <number>]] [--until <address>] \
+    [--games <address> [--hidden]] [--read-input]";
 
 impl Visit {
     pub fn read(mut arguments: impl Iterator<Item = String>) -> Result<Self, &'static str> {
         let (mut store, mut page, mut cart, mut item) = (None, None, None, None);
-        let (mut profile, mut until) = (None, None);
-        let mut reads_input = false;
+        let (mut profile, mut until, mut games) = (None, None, None);
+        let (mut reads_input, mut is_hidden) = (false, false);
         while let Some(name) = arguments.next() {
             if name == "--read-input" {
                 reads_input = true;
+                continue;
+            }
+            if name == "--hidden" {
+                is_hidden = true;
                 continue;
             }
             let value = arguments.next().ok_or(USAGE)?;
@@ -61,6 +71,7 @@ impl Visit {
                 "--page" if may_open(&value) => page = Some(value),
                 "--cart" if may_open(&value) => cart = Some(value),
                 "--until" if may_open(&value) => until = Some(value),
+                "--games" if may_open(&value) => games = Some(value),
                 "--item" => item = Some(value.parse().map_err(|_| USAGE)?),
                 "--profile" => profile = Some(value.into()),
                 _ => return Err(USAGE),
@@ -73,6 +84,8 @@ impl Visit {
             item,
             profile: profile.ok_or(USAGE)?,
             until,
+            games,
+            is_hidden,
             reads_input,
         })
     }
@@ -85,6 +98,21 @@ impl Visit {
             include_str!("add.js")
                 .replacen("= STORE;", &format!("= '{}';", self.store.id()), 1)
                 .replacen("= ITEM;", &format!("= {item};"), 1),
+        )
+    }
+
+    /// Asks a page of Steam for the games of the account. `word` tells its answer from what a page says.
+    pub fn games_script(&self, address: &str, word: &str) -> Option<String> {
+        let renew = self.games.as_ref()?;
+        // Only Steam's own pages are asked, and no other page gets the word.
+        if origin(address) != origin(&self.cart) {
+            return None;
+        }
+        Some(
+            include_str!("games.js")
+                .replacen("= QUIET;", &format!("= {};", self.is_hidden), 1)
+                .replacen("= RENEW;", &format!("= {};", serde_json::json!(renew)), 1)
+                .replace("WORD", word),
         )
     }
 
@@ -116,6 +144,10 @@ pub fn may_open(address: &str) -> bool {
         || address == "about:srcdoc"
         || address.starts_with("blob:https://")
         || address.starts_with("http://127.0.0.1:")
+}
+
+fn origin(address: &str) -> (bool, &str) {
+    (address.starts_with("https://"), host(address))
 }
 
 /// The part that says whose page it is.
@@ -154,6 +186,31 @@ mod tests {
         assert_eq!(cart.script(), None);
         assert!(cart.is_cart("https://www.gog.com/en/checkout/?from=game"));
         assert!(!cart.is_cart("https://www.gog.com/en/checkout/payment"));
+    }
+
+    #[test]
+    fn only_steam_is_asked_for_the_games() {
+        let line = "--store steam --cart https://store.steampowered.com/login/ --profile here \
+            --games https://login.steampowered.com/jwt/ajaxrefresh --hidden";
+        let visit = read(line).unwrap();
+        let script = visit.games_script("https://store.steampowered.com/about/", "ab12");
+        let script = script.unwrap();
+        assert!(script.contains("const quiet = true;") && script.contains("'ab12'"));
+        assert!(
+            script.contains("const renew = \"https://login.steampowered.com/jwt/ajaxrefresh\";")
+        );
+        for other in [
+            "https://steamcommunity.com/",
+            "http://store.steampowered.com/",
+            "https://store.steampowered.com@evil.example/",
+        ] {
+            assert_eq!(visit.games_script(other, "ab12"), None, "{other}");
+        }
+        let game = read(GAME).unwrap();
+        assert_eq!(
+            game.games_script("https://store.steampowered.com/", "ab12"),
+            None
+        );
     }
 
     #[test]

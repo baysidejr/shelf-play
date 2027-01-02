@@ -14,6 +14,8 @@ func spoken_name() -> String:
 	var subject: String = bound_text()
 	if data["action"] == "launch_selection":
 		subject = navigator.library.title_of(navigator.work)
+		if _installs():
+			spoken = _label()
 	return spoken if subject.is_empty() else "%s, %s" % [spoken, subject]
 
 
@@ -86,9 +88,20 @@ func _draw_status(rect: Rect2) -> void:
 
 
 func _draw_label(rect: Rect2, color: Color = style.ink) -> void:
-	style.text(self, rect.grow_individual(-PADDING, 0.0, -PADDING, 0.0), str(data["label"]),
+	style.text(self, rect.grow_individual(-PADDING, 0.0, -PADDING, 0.0), _label(),
 		font_size(28), style.bold, color, HORIZONTAL_ALIGNMENT_CENTER, true)
 
 
+## Play installs a game that is not on this computer.
+func _installs() -> bool:
+	return data["action"] == "launch_selection" and navigator.library.can_install(navigator.work)
+
+
+func _label() -> String:
+	return navigator.library.progress.get(navigator.work, "Install") if _installs() else str(data["label"])
+
+
 func _glyph() -> String:
+	if _installs():
+		return "download"
 	return data.get("glyph", MediaGlyphs.OF_ACTION.get(str(data["action"]), "play"))

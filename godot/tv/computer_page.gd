@@ -49,10 +49,7 @@ func _system_rows() -> Array[SettingsRow]:
 
 
 func _make_room() -> void:
-	if await _can("install.gog"):
-		_host.settings.show_guest(GogPage.new(_host), "Your GOG games")
-	else:
-		_host.noticed.emit("Delete games in the program that installed them.")
+	_show(GamesPage.new(_host), "Installed games")
 
 
 func _guest(title: String, page: SettingsPage, about: String) -> SettingsRow:

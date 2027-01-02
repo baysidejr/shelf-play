@@ -5,8 +5,7 @@
 //! keyboard. The controller moves the system's own pointer and types with the system's own keys, so that every
 //! page works, also the parts that belong to a bank.
 
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
+mod games;
 mod pad;
 mod visit;
 
@@ -15,6 +14,8 @@ use std::io::BufRead;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use enigo::{Axis, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
 use serde::Deserialize;
 use serde_json::json;
@@ -41,6 +42,8 @@ const AFTER_CLICK: Duration = Duration::from_millis(150);
 const AFTER_PRESS: Duration = Duration::from_secs(2);
 /// A person needs time to enter a date.
 const AGE_CHECK: Duration = Duration::from_mins(5);
+/// Steam says at once which games an account has, and the first page can take a while.
+const COUNTING: Duration = Duration::from_secs(50);
 /// The store's page never came, or never said anything.
 const GIVE_UP: Duration = Duration::from_secs(40);
 
@@ -62,20 +65,6 @@ enum News {
     Arrived(String),
 }
 
-/// Presses count only while people see this window.
-#[cfg(not(windows))]
-fn is_in_front(window: &Window) -> bool {
-    window.is_focused()
-}
-
-/// The page inside has a window of its own there. While that has the keyboard, ours says that it has no focus.
-#[cfg(windows)]
-fn is_in_front(window: &Window) -> bool {
-    use tao::platform::windows::WindowExtWindows;
-
-    winsafe::HWND::GetForegroundWindow().is_some_and(|front| front.ptr() as isize == window.hwnd())
-}
-
 /// A page can send these too, so they count only where they fit what the person just did.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -91,6 +80,8 @@ enum FromPage {
     /// What a list offers, and which one is chosen.
     List(Vec<String>, i64),
     Cart(String),
+    /// How asking for the games of the account goes, what came of it, and the same word.
+    Games(String, String, String),
     /// A key of a remote, and the word that only our own script knows.
     Press(String, String),
 }
@@ -134,6 +125,8 @@ struct Store {
     /// How long its answer counts.
     listens: Option<Instant>,
     moved: Instant,
+    /// Then this closes, whether or not Steam said which games there are.
+    ends: Option<Instant>,
 }
 
 fn main() -> ExitCode {
@@ -158,7 +151,8 @@ fn open(visit: Visit) -> Result<(), Box<dyn std::error::Error>> {
     let window = WindowBuilder::new()
         .with_title(visit.store.name())
         .with_inner_size(LogicalSize::new(1280.0, 720.0))
-        .with_fullscreen(Some(Fullscreen::Borderless(None)))
+        .with_visible(!visit.is_hidden)
+        .with_fullscreen((!visit.is_hidden).then_some(Fullscreen::Borderless(None)))
         .build(&events)?;
     std::fs::create_dir_all(&visit.profile)?;
     let mut context = WebContext::new(Some(visit.profile.clone()));
@@ -232,6 +226,7 @@ fn open(visit: Visit) -> Result<(), Box<dyn std::error::Error>> {
     let size = window.inner_size();
     let mut store = Store {
         adding: visit.script().is_some().then(Instant::now),
+        ends: visit.is_hidden.then(|| Instant::now() + COUNTING),
         visit,
         window,
         page,
@@ -247,8 +242,10 @@ fn open(visit: Visit) -> Result<(), Box<dyn std::error::Error>> {
         moved: Instant::now(),
     };
     store.zoom();
-    store.page.focus()?;
-    store.window.set_focus();
+    if !store.visit.is_hidden {
+        store.page.focus()?;
+        store.window.set_focus();
+    }
     use tao::platform::run_return::EventLoopExtRunReturn;
     events.run_return(move |event, _, flow| {
         let result = match event {
@@ -269,6 +266,9 @@ fn open(visit: Visit) -> Result<(), Box<dyn std::error::Error>> {
         };
         if let Err(error) = result.and_then(|()| store.keep_time()) {
             eprintln!("store-window: {error}");
+        }
+        if store.ends.is_some_and(|end| end <= Instant::now()) {
+            *flow = ControlFlow::Exit;
         }
         if *flow != ControlFlow::Exit {
             *flow = store.next_look();
@@ -330,7 +330,7 @@ impl Store {
 
     /// Input goes to whatever is in front, so there is none while that is another program.
     fn press(&mut self, input: &str, flow: &mut ControlFlow) -> wry::Result<()> {
-        if !is_in_front(&self.window) {
+        if !self.window.is_focused() {
             return Ok(());
         }
         if input == "menu" && self.mode == Mode::Page {
@@ -395,7 +395,7 @@ impl Store {
                 Ok(())
             }
             // One answer for each press. A page does not choose by itself.
-            FromPage::Click if self.is_chosen() && is_in_front(&self.window) => {
+            FromPage::Click if self.is_chosen() && self.window.is_focused() => {
                 self.with_hands(|hands| hands.button(enigo::Button::Left, Direction::Click));
                 self.asks = Some(Instant::now() + AFTER_CLICK);
                 Ok(())
@@ -413,6 +413,11 @@ impl Store {
             }
             FromPage::Field => Ok(()),
             FromPage::Cart(result) => self.cart(&result),
+            FromPage::Games(.., word) if word != self.word => Ok(()),
+            FromPage::Games(news, answer, _) => {
+                self.games(&news, &answer, flow);
+                Ok(())
+            }
             FromPage::Press(_, word) if word != self.word => Ok(()),
             FromPage::Press(input, _) => match input.as_str() {
                 "ok" => self.press("ok", flow),
@@ -420,6 +425,23 @@ impl Store {
                 _ => Ok(()),
             },
         }
+    }
+
+    /// Says it on the standard output: `{"games": […]}`, or `{"games": null}` when nobody is signed in.
+    fn games(&mut self, news: &str, answer: &str, flow: &mut ControlFlow) {
+        if news == "begins" {
+            // The person is done here.
+            self.window.set_visible(false);
+            self.ends = Some(Instant::now() + COUNTING);
+            return;
+        }
+        let games = BASE64_STANDARD.decode(answer).ok();
+        match games.and_then(|games| games::read(&games)) {
+            _ if news == "nobody" => println!("{}", json!({"games": null})),
+            Some(games) if news == "owned" => println!("{}", json!({"games": games})),
+            _ => eprintln!("store-window: Steam did not say which games there are"),
+        }
+        *flow = ControlFlow::Exit;
     }
 
     /// Whether the person just pressed the button for what the page says now.
@@ -454,7 +476,7 @@ impl Store {
             FromBar::Pick(_) => Mode::List,
             _ => Mode::Keyboard,
         };
-        if self.mode != wanted || !is_in_front(&self.window) {
+        if self.mode != wanted || !self.window.is_focused() {
             return Ok(());
         }
         match news {
@@ -483,6 +505,9 @@ impl Store {
 
     fn loaded(&mut self, address: &str) -> wry::Result<()> {
         self.bar_does("where", host(address))?;
+        if let Some(script) = self.visit.games_script(address, &self.word) {
+            return self.page.evaluate_script(&script);
+        }
         if self.adding.is_none() {
             return Ok(());
         }
@@ -507,7 +532,7 @@ impl Store {
         // The first move after a rest counts as one frame.
         let seconds = self.moved.elapsed().as_secs_f64().min(0.03);
         self.moved = Instant::now();
-        if !is_in_front(&self.window) || self.mode != Mode::Page {
+        if !self.window.is_focused() || self.mode != Mode::Page {
             return Ok(());
         }
         if pointer != (0.0, 0.0) {
@@ -576,7 +601,7 @@ impl Store {
     }
 
     fn point(&mut self) {
-        if !is_in_front(&self.window) {
+        if !self.window.is_focused() {
             return;
         }
         let Ok(corner) = self.window.inner_position() else {
@@ -586,13 +611,7 @@ impl Store {
             f64::from(corner.x) + self.pointer.0,
             f64::from(corner.y) + self.pointer.1,
         );
-        // macOS counts in points.
-        let scale = if cfg!(target_os = "macos") {
-            self.window.scale_factor()
-        } else {
-            1.0
-        };
-        let (x, y) = ((place.x / scale) as i32, (place.y / scale) as i32);
+        let (x, y) = (place.x as i32, place.y as i32);
         self.with_hands(|hands| hands.move_mouse(x, y, Coordinate::Abs));
     }
 
@@ -643,21 +662,20 @@ impl Store {
 
     fn next_look(&self) -> ControlFlow {
         let gives_up = self.adding.map(|since| since + GIVE_UP + AFTER_CLICK);
-        match self.asks.into_iter().chain(gives_up).min() {
+        let next = self.asks.into_iter().chain(gives_up).chain(self.ends);
+        match next.min() {
             Some(next) => ControlFlow::WaitUntil(next),
             None => ControlFlow::Wait,
         }
     }
 }
 
-/// Holds both parts of the window. Only GTK needs something of its own for that.
+/// Holds both parts of the window. GTK wants something of its own for that.
 struct Layer {
-    #[cfg(target_os = "linux")]
     fixed: gtk::Fixed,
 }
 
 impl Layer {
-    #[cfg(target_os = "linux")]
     fn new(window: &Window) -> Result<Self, Box<dyn std::error::Error>> {
         use gtk::prelude::{BoxExt, WidgetExt};
         use tao::platform::unix::WindowExtUnix;
@@ -668,19 +686,8 @@ impl Layer {
         Ok(Self { fixed })
     }
 
-    #[cfg(not(target_os = "linux"))]
-    fn new(_: &Window) -> Result<Self, Box<dyn std::error::Error>> {
-        Ok(Self {})
-    }
-
-    #[cfg(target_os = "linux")]
     fn add(&self, view: WebViewBuilder<'_>, _: &Window) -> wry::Result<WebView> {
         use wry::WebViewBuilderExtUnix;
         view.build_gtk(&self.fixed)
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    fn add(&self, view: WebViewBuilder<'_>, window: &Window) -> wry::Result<WebView> {
-        view.build_as_child(window)
     }
 }

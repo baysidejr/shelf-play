@@ -24,6 +24,7 @@ const STEPS: &[&str] = &[
     include_str!("../migrations/8-facts.sql"),
     include_str!("../migrations/9-event-pictures.sql"),
     include_str!("../migrations/10-look-again.sql"),
+    include_str!("../migrations/11-owned.sql"),
 ];
 
 /// The version of the library that this program makes.
@@ -181,7 +182,7 @@ pub(crate) async fn restore(root: &Path, backup: &Path) -> Result<()> {
     fs::copy(backup, &staged)?;
     let mut db = connect(&staged).await?;
     let result = prepare(root, &mut db).await;
-    // Closing the last connection moves the log into the file, and lets Windows delete it.
+    // Closing the last connection moves the log into the file.
     db.close().await?;
     if let Err(error) = result {
         remove_database(&staged)?;

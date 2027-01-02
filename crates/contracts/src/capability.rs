@@ -28,8 +28,6 @@ pub struct Capability {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CapabilityReport {
-    /// `windows`, `linux` or `macos`.
-    pub system: String,
     pub capabilities: Vec<Capability>,
 }
 

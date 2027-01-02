@@ -44,7 +44,6 @@ pub fn film(root: &Path, relative: &str) -> Option<(PathBuf, Film)> {
     } else {
         return None;
     };
-    // Players on Windows cannot all read the form that `canonicalize` gives.
     Some((root.join(relative), kind))
 }
 
