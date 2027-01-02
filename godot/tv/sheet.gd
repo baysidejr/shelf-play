@@ -140,6 +140,12 @@ func press(input: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var click: InputEventMouseButton = event
+		if click.pressed and click.button_index == MOUSE_BUTTON_RIGHT:
+			get_viewport().set_input_as_handled()
+			press("back")
+		return
 	if event is InputEventMouse:
 		return
 	get_viewport().set_input_as_handled()

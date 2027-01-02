@@ -13,15 +13,31 @@ var names: Array[String] = []
 var place: int = 0
 
 
+func _init(look: MediaThemeStyle, pictures: MediaArtCache, rect: Rect2) -> void:
+	super(look, pictures, rect)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+func _gui_input(event: InputEvent) -> void:
+	var at: int = clicked(event, ROW + GAP, names.size())
+	if at >= 0:
+		accept_event()
+		grab_focus()
+		go_to(at)
+
+
 func press(input: String) -> bool:
 	if not input in ["up", "down"]:
 		return false
-	var next: int = clampi(place + (1 if input == "down" else -1), 0, names.size() - 1)
+	go_to(clampi(place + (1 if input == "down" else -1), 0, names.size() - 1))
+	return true
+
+
+func go_to(next: int) -> void:
 	if next != place:
 		place = next
 		refresh()
 		moved.emit()
-	return true
 
 
 func spoken_name() -> String:

@@ -58,7 +58,6 @@ mod home;
 mod keys;
 mod launcher;
 mod log;
-mod login_agent;
 mod makemkv;
 mod pictures;
 mod plugs;
@@ -112,13 +111,7 @@ pub fn usual_data() -> Option<PathBuf> {
         let folder = PathBuf::from(std::env::var_os(name)?);
         folder.is_absolute().then_some(folder)
     };
-    let all_apps = if cfg!(windows) {
-        folder("APPDATA")
-    } else if cfg!(target_os = "macos") {
-        folder("HOME").map(|home| home.join("Library/Application Support"))
-    } else {
-        folder("XDG_DATA_HOME").or_else(|| Some(folder("HOME")?.join(".local/share")))
-    };
+    let all_apps = folder("XDG_DATA_HOME").or_else(|| Some(folder("HOME")?.join(".local/share")));
     Some(all_apps?.join("Media Center/library"))
 }
 
@@ -352,7 +345,7 @@ pub async fn run(
         () = event_pictures.work(&library, &log) => {}
         () = show => {}
         () = follow_computer(data, &steam, &options.drives, films, &look_now, &log) => {}
-        () = plugs::Plugs::default().watch(tools, &log), if is_ours && cfg!(target_os = "linux") => {}
+        () = plugs::Plugs::default().watch(tools, &log), if is_ours => {}
     }
     vault.settle(true);
     Ok(Some(()))

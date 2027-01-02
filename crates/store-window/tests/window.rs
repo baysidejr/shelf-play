@@ -283,7 +283,6 @@ fn games(store: &str, page: &str, renew: &str, is_hidden: bool) -> String {
     let name = format!("games-{}{}", std::process::id(), renew.replace('/', "-"));
     let profile = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     // Media Center keeps the cookies elsewhere, and there are none before the first sign-in.
-    #[cfg(target_os = "linux")]
     let cookies = {
         let cookies = profile.with_extension("cookies");
         std::fs::create_dir_all(&profile).unwrap();
@@ -312,16 +311,13 @@ fn games(store: &str, page: &str, renew: &str, is_hidden: bool) -> String {
     output.read_line(&mut said).unwrap();
     assert!(window.0.wait().unwrap().success());
     drop(window);
-    #[cfg(target_os = "linux")]
-    {
-        let link = std::fs::symlink_metadata(profile.join("cookies")).unwrap();
-        assert!(link.is_symlink(), "the window put a file in its place");
-        if !is_hidden {
-            let kept = std::fs::read_to_string(&cookies).unwrap();
-            assert!(kept.contains("pass\t1"), "{kept}");
-        }
-        let _ = std::fs::remove_file(cookies);
+    let link = std::fs::symlink_metadata(profile.join("cookies")).unwrap();
+    assert!(link.is_symlink(), "the window put a file in its place");
+    if !is_hidden {
+        let kept = std::fs::read_to_string(&cookies).unwrap();
+        assert!(kept.contains("pass\t1"), "{kept}");
     }
+    let _ = std::fs::remove_file(cookies);
     let _ = std::fs::remove_dir_all(profile);
     said.trim().to_owned()
 }

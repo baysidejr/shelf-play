@@ -11,7 +11,6 @@ signal failed(reason: String)
 ## The built-in theme until somebody chooses another.
 const FIRST_THEME: String = "stadia"
 ## Long enough to read what is starting.
-const NOTICE_SECONDS: float = 1.5
 ## Somebody who stays this long at an event of a timeline has read it.
 const READING_SECONDS: float = 2.0
 const DESTINATIONS: Dictionary[String, String] = {
@@ -41,6 +40,7 @@ var installs: Installs = Installs.new(self)
 var timelines: TimelinesPage = TimelinesPage.new(self)
 var store: StoreScreen
 var settings: SettingsScreen
+var editor: EditorScreen
 ## The theme on the screen.
 var theme_id: String = FIRST_THEME
 var text_scale: float = 1.0
@@ -94,7 +94,9 @@ func _process(delta: float) -> void:
 ## This sees every key first, whatever is in front.
 func _input(event: InputEvent) -> void:
 	wake()
-	_listen(MediaRemoteInput.read(event))
+	# Somebody types there.
+	if editor == null or sheet != null:
+		_listen(MediaRemoteInput.read(event))
 
 
 ## Plays the sound of a key after it did its work.
@@ -179,6 +181,8 @@ func open(data: String) -> void:
 func press(input: String) -> void:
 	if sheet != null:
 		sheet.press(input)
+	elif editor != null:
+		editor.press(input)
 	elif settings != null:
 		settings.press(input)
 	elif store != null:
@@ -189,7 +193,8 @@ func press(input: String) -> void:
 
 ## A direction that somebody holds.
 func repeat(direction: String) -> void:
-	_listen(direction)
+	if editor == null or sheet != null:
+		_listen(direction)
 	press(direction)
 
 
@@ -227,7 +232,8 @@ func show_theme(place: Dictionary = {}) -> void:
 		_view.return_to(place)
 	if settings != null:
 		settings.restyle(_view.look())
-		settings.take_focus()
+		if editor == null:
+			settings.take_focus()
 	if not theme.is_empty():
 		# One for the layout, and one to draw it.
 		await get_tree().process_frame
@@ -302,19 +308,9 @@ func _on_changed(topics: Array[String]) -> void:
 		await discs.follow()
 
 
-## Leaves the screen to a launch, and comes back when it is over. Windows keeps a new window behind the
-## one in front, unless that one leaves.
-func make_way_for(launch_id: String) -> void:
+## Notes which launch has the screen now, and comes back when it is over.
+func follow_launch(launch_id: String) -> void:
 	_playing = launch_id
-	await get_tree().create_timer(NOTICE_SECONDS).timeout
-	if not _playing.is_empty():
-		make_way()
-
-
-## Lets another window come to the front.
-func make_way() -> void:
-	if OS.get_name() == "Windows":
-		get_window().mode = Window.MODE_MINIMIZED
 
 
 ## Comes back when the game is over. A store client rarely says so, and then the remote's Home
@@ -449,7 +445,9 @@ func show_sheet(new: Sheet) -> int:
 	_view.get_parent().add_child(sheet)
 	var choice: int = await sheet.closed
 	sheet = null
-	if settings != null:
+	if editor != null:
+		editor.take_focus()
+	elif settings != null:
 		settings.take_focus()
 	elif store != null:
 		store.take_focus()
@@ -471,6 +469,25 @@ func _close_store() -> void:
 	store.queue_free()
 	store = null
 	_view.take_focus()
+
+
+## Returns once the editor is closed.
+func open_editor() -> void:
+	if editor != null:
+		return
+	editor = EditorScreen.new(self)
+	# Settings stays open below it, and the notices above it.
+	var below: Control = settings if settings != null else _view
+	below.add_sibling(editor)
+	_view.set_process_input(false)
+	var shows_result: bool = await editor.closed
+	_view.set_process_input(true)
+	editor.queue_free()
+	editor = null
+	if shows_result and settings != null:
+		_close_settings()
+	elif settings == null:
+		_view.take_focus()
 
 
 func open_settings(page: String = "") -> void:
@@ -580,7 +597,7 @@ func launch(body: Dictionary) -> void:
 				noticed.emit("%s may have started. Look for its window." % title)
 			_:
 				noticed.emit("Starting %s" % title)
-				await make_way_for(answer["id"])
+				follow_launch(answer["id"])
 		return
 	match answer.get("code", ""):
 		"SOURCE_CHOICE":
@@ -650,8 +667,6 @@ func _offer(body: Dictionary, choices: Array, other_release: bool) -> void:
 
 static func _why_not(title: String, code: String) -> String:
 	match code:
-		"NEEDS_ADMINISTRATOR":
-			return "%s wants to run as administrator. Turn that off for it in Windows." % title
 		"NOT_SUPPORTED":
 			return "%s does not say how it starts. Start it from its store." % title
 		"NO_PLAYER":

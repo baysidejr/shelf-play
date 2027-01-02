@@ -412,7 +412,6 @@ async fn titles_get_the_pictures_that_are_here_already() {
     let newer = library.browse(&Filter::default(), None, 10).await.unwrap();
     assert_ne!(newer.cards[0].art_id, Some(cover));
     drop(library);
-    // Windows may still have the closed library open.
     let _ = fs::remove_dir_all(root);
 }
 
@@ -454,5 +453,5 @@ async fn games_of_an_account_are_on_the_shelves_before_they_are_installed() {
     library.own(Provider::Gog, &all).await.unwrap();
     assert_eq!(shelf(&mut library, Filter::default()).await, everything);
     drop(library);
-    fs::remove_dir_all(root).unwrap();
+    let _ = fs::remove_dir_all(root);
 }

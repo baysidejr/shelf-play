@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{Error, ErrorKind, Result};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -36,7 +37,7 @@ impl Lock {
     pub fn usual() -> Self {
         let memory = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
         Self {
-            program: cfg!(target_os = "linux").then(|| vec!["systemd-creds".into()]),
+            program: Some(vec!["systemd-creds".into()]),
             memory: memory.filter(|folder| folder.is_absolute()),
         }
     }
@@ -284,18 +285,11 @@ fn is_real_file(file: &Path) -> bool {
 
 fn make_private_folder(folder: &Path) -> Result<()> {
     fs::create_dir_all(folder)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(folder, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
+    fs::set_permissions(folder, fs::Permissions::from_mode(0o700))
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt;
-
     use super::*;
 
     /// Turns the text around with the number of its chip in front. A file `broken` stops it.

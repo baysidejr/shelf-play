@@ -47,7 +47,6 @@ fn parse(file: &str, text: &str) -> Result<Entries> {
 }
 
 /// Lets nobody but the owner read the files with keys, also those from an editor or an older version.
-#[cfg(unix)]
 fn close(data: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
 
@@ -186,7 +185,6 @@ impl Keys {
         if self.vault.is_on() {
             return self.entries().map(drop);
         }
-        #[cfg(unix)]
         close(&self.data)?;
         Ok(())
     }
@@ -379,17 +377,14 @@ mod tests {
         keep(&data, "tmdb", "tmdb.txt", "new").unwrap();
         assert_eq!(read("tmdb"), Some("new".into()));
         assert_eq!(read("elevenlabs"), Some("sound".into()));
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = |name: &str| fs::metadata(data.join(name)).unwrap().permissions().mode();
-            assert_eq!(mode("keys.json") & 0o777, 0o600);
-            let open = fs::Permissions::from_mode(0o644);
-            fs::set_permissions(data.join("keys.json"), open).unwrap();
-            close(&data).unwrap();
-            for name in ["keys.json", "keys.json.txt", "tmdb.txt"] {
-                assert_eq!(mode(name) & 0o777, 0o600, "{name}");
-            }
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |name: &str| fs::metadata(data.join(name)).unwrap().permissions().mode();
+        assert_eq!(mode("keys.json") & 0o777, 0o600);
+        let open = fs::Permissions::from_mode(0o644);
+        fs::set_permissions(data.join("keys.json"), open).unwrap();
+        close(&data).unwrap();
+        for name in ["keys.json", "keys.json.txt", "tmdb.txt"] {
+            assert_eq!(mode(name) & 0o777, 0o600, "{name}");
         }
         keep(&data, "tmdb", "tmdb.txt", "").unwrap();
         assert_eq!(read("tmdb"), None, "none of the files brings it back");

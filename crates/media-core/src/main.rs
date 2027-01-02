@@ -2,9 +2,6 @@
 //! too, through the service that runs already if there is one. Without a directory it uses the one
 //! that a finished build has for each user.
 
-// Otherwise Windows opens a console window with it at every sign-in.
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;

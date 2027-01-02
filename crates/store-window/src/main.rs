@@ -5,8 +5,6 @@
 //! keyboard. The controller moves the system's own pointer and types with the system's own keys, so that every
 //! page works, also the parts that belong to a bank.
 
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
 mod games;
 mod pad;
 mod visit;
@@ -65,20 +63,6 @@ enum News {
     Loaded(String),
     /// The address that this visit was for.
     Arrived(String),
-}
-
-/// Presses count only while people see this window.
-#[cfg(not(windows))]
-fn is_in_front(window: &Window) -> bool {
-    window.is_focused()
-}
-
-/// The page inside has a window of its own there. While that has the keyboard, ours says that it has no focus.
-#[cfg(windows)]
-fn is_in_front(window: &Window) -> bool {
-    use tao::platform::windows::WindowExtWindows;
-
-    winsafe::HWND::GetForegroundWindow().is_some_and(|front| front.ptr() as isize == window.hwnd())
 }
 
 /// A page can send these too, so they count only where they fit what the person just did.
@@ -346,7 +330,7 @@ impl Store {
 
     /// Input goes to whatever is in front, so there is none while that is another program.
     fn press(&mut self, input: &str, flow: &mut ControlFlow) -> wry::Result<()> {
-        if !is_in_front(&self.window) {
+        if !self.window.is_focused() {
             return Ok(());
         }
         if input == "menu" && self.mode == Mode::Page {
@@ -411,7 +395,7 @@ impl Store {
                 Ok(())
             }
             // One answer for each press. A page does not choose by itself.
-            FromPage::Click if self.is_chosen() && is_in_front(&self.window) => {
+            FromPage::Click if self.is_chosen() && self.window.is_focused() => {
                 self.with_hands(|hands| hands.button(enigo::Button::Left, Direction::Click));
                 self.asks = Some(Instant::now() + AFTER_CLICK);
                 Ok(())
@@ -492,7 +476,7 @@ impl Store {
             FromBar::Pick(_) => Mode::List,
             _ => Mode::Keyboard,
         };
-        if self.mode != wanted || !is_in_front(&self.window) {
+        if self.mode != wanted || !self.window.is_focused() {
             return Ok(());
         }
         match news {
@@ -548,7 +532,7 @@ impl Store {
         // The first move after a rest counts as one frame.
         let seconds = self.moved.elapsed().as_secs_f64().min(0.03);
         self.moved = Instant::now();
-        if !is_in_front(&self.window) || self.mode != Mode::Page {
+        if !self.window.is_focused() || self.mode != Mode::Page {
             return Ok(());
         }
         if pointer != (0.0, 0.0) {
@@ -617,7 +601,7 @@ impl Store {
     }
 
     fn point(&mut self) {
-        if !is_in_front(&self.window) {
+        if !self.window.is_focused() {
             return;
         }
         let Ok(corner) = self.window.inner_position() else {
@@ -627,13 +611,7 @@ impl Store {
             f64::from(corner.x) + self.pointer.0,
             f64::from(corner.y) + self.pointer.1,
         );
-        // macOS counts in points.
-        let scale = if cfg!(target_os = "macos") {
-            self.window.scale_factor()
-        } else {
-            1.0
-        };
-        let (x, y) = ((place.x / scale) as i32, (place.y / scale) as i32);
+        let (x, y) = (place.x as i32, place.y as i32);
         self.with_hands(|hands| hands.move_mouse(x, y, Coordinate::Abs));
     }
 
@@ -692,14 +670,12 @@ impl Store {
     }
 }
 
-/// Holds both parts of the window. Only GTK needs something of its own for that.
+/// Holds both parts of the window. GTK wants something of its own for that.
 struct Layer {
-    #[cfg(target_os = "linux")]
     fixed: gtk::Fixed,
 }
 
 impl Layer {
-    #[cfg(target_os = "linux")]
     fn new(window: &Window) -> Result<Self, Box<dyn std::error::Error>> {
         use gtk::prelude::{BoxExt, WidgetExt};
         use tao::platform::unix::WindowExtUnix;
@@ -710,19 +686,8 @@ impl Layer {
         Ok(Self { fixed })
     }
 
-    #[cfg(not(target_os = "linux"))]
-    fn new(_: &Window) -> Result<Self, Box<dyn std::error::Error>> {
-        Ok(Self {})
-    }
-
-    #[cfg(target_os = "linux")]
     fn add(&self, view: WebViewBuilder<'_>, _: &Window) -> wry::Result<WebView> {
         use wry::WebViewBuilderExtUnix;
         view.build_gtk(&self.fixed)
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    fn add(&self, view: WebViewBuilder<'_>, window: &Window) -> wry::Result<WebView> {
-        view.build_as_child(window)
     }
 }

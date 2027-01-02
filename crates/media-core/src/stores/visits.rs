@@ -160,16 +160,13 @@ impl Visits {
     fn command(&self, store: StoreName, cart: &str, more: &[&str]) -> Result<Command, VisitError> {
         let window = self.window.as_deref().unwrap_or_default();
         let (program, first) = window.split_first().ok_or(VisitError::NoProgram)?;
-        #[cfg(unix)]
         self.lend_cookies(store)?;
         let mut command = Command::new(program);
         command.args(first);
         command.args(["--store", name(store), "--cart", cart, "--profile"]);
         command.arg(self.folder.join(name(store))).args(more);
         // Only there may a program move the pointer. A Wayland session has room for such programs.
-        if cfg!(target_os = "linux") {
-            command.env("GDK_BACKEND", "x11");
-        }
+        command.env("GDK_BACKEND", "x11");
         command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -206,7 +203,6 @@ impl Visits {
     }
 
     /// The window finds them where it always looks.
-    #[cfg(unix)]
     fn lend_cookies(&self, store: StoreName) -> Result<(), Error> {
         if self.vault.is_on() {
             let profile = self.folder.join(name(store));
@@ -228,8 +224,7 @@ impl Visits {
 }
 
 fn usual_window() -> Option<Vec<OsString>> {
-    let name = format!("store-window{}", std::env::consts::EXE_SUFFIX);
-    let program = std::env::current_exe().ok()?.with_file_name(name);
+    let program = std::env::current_exe().ok()?.with_file_name("store-window");
     program.is_file().then(|| vec![program.into()])
 }
 

@@ -18,9 +18,9 @@ One household wants a fast console-like home screen for games and films. GOG and
 
 The starting point is two existing personal projects. [StadiaUI](https://github.com/baysidejr/StadiaUI/tree/a3fcbd9a9b113e26c9b286db653c03ec51cb7866) provides the visual reference. [WeOwnTheShelf PR 1](https://github.com/baysidejr/gog-cover-project/pull/1) confirms an Atari 50–inspired historical timeline, with *Beneath a Steel Sky* as the original example. Reuse these experiences through new contracts and original implementations. Neither project needs to run for the Media Center to work.
 
-**Product decisions carried forward** include Rust, Godot Standard with typed GDScript, SQLite, a separate background process, Windows/Linux/macOS targets, local operation, speed, a visual editor and first-class MCP authoring. The first theme is Stadia. Physical media, the green remote button, Zaparoo, local backups and a consistent family profile matter from the beginning.
+**Product decisions carried forward** include Rust, Godot Standard with typed GDScript, SQLite, a separate background process, Linux as the only system, local operation, speed, a visual editor and first-class MCP authoring. The first theme is Stadia. On January 1, 2027, the owner chose a Linux system of our own that starts in Media Center, and the Windows and macOS versions ended with release 0.1.98. Physical media, the green remote button, Zaparoo, local backups and a consistent family profile matter from the beginning.
 
-**Design proposals to validate** include the exact layout, treating the editor as a Godot plug-in, a data-only theme format, an isolated local authoring process, the history selection algorithm, adapter choices and performance targets. Windows is the first hardware test platform. The core contract and automated checks target all three desktops from the first milestone. No working binary, hardware certification or benchmark results are implied by this specification.
+**Design proposals to validate** include the exact layout, treating the editor as a Godot plug-in, a data-only theme format, an isolated local authoring process, the history selection algorithm, adapter choices and performance targets. The Media Center system on the living-room PC is the test platform for hardware. No working binary, hardware certification or benchmark results are implied by this specification.
 
 ### What success looks like
 
@@ -288,7 +288,7 @@ Studio and the MCP bridge both reach `studio-core` over HTTP on a random IPv4 lo
 
 Studio keeps edits that are not valid yet in the workspace's `drafts` folder, with the revision they started from. When the project opens again, they are merged with anything saved since.
 
-The service refuses any request with an `Origin` header or the wrong `Host`, which keeps web pages out. The secret file is readable only by its owner on Linux and macOS. On Windows it has the workspace directory's permissions, so keep the workspace inside your user profile. Anyone who can read the workspace can already read the projects in it. The service exits ten seconds after its last client leaves, or after ten minutes without a request. The next client starts it again.
+The service refuses any request with an `Origin` header or the wrong `Host`, which keeps web pages out. The secret file is readable only by its owner. Anyone who can read the workspace can already read the projects in it. The service exits ten seconds after its last client leaves, or after ten minutes without a request. The next client starts it again.
 
 ### Worked AI edit
 
@@ -388,7 +388,7 @@ The example uses the [developer's catalog](https://revolution.co.uk/games_catalo
 
 Start the backend as an interactive per-user process after sign-in. Acquire a session lock. A second launch signals the first process to restore the window. Run migrations and load a cached minimal projection before scanning providers. The shell may show recovery UI during migration. Register a small OS-level Home activation path independent of the theme and TV process. Verify the actual green-button scan code on the target IR receiver. A login supervisor can restart a lost core. If a platform blocks global input, expose the same activation through an OS shortcut and report the limitation.
 
-The activation path is `media-core --data <directory> --home`. It starts the service when none runs. The service then leaves a `home.asked` event. An open TV app reads it within a moment and comes to the front. If nothing reads it within three seconds, the service starts the TV app the way `tv.json` in the data folder says, which the app writes each time it opens. Presses wait for each other, so two of them never open two apps. A game or player is never touched. A TV app that hangs has to be closed by hand. While the service runs on Windows, it also answers Win+Alt+Enter, which is what the green button of a Media Center remote sends. If another program has those keys, the remote's own software can run the command instead, and the TV app's Settings says so. Whether Windows lets the app come in front of a full-screen game is checked on the media PC.
+The activation path is `media-core --data <directory> --home`. It starts the service when none runs. The service then leaves a `home.asked` event. An open TV app reads it within a moment and comes to the front. If nothing reads it within three seconds, the service starts the TV app the way `tv.json` in the data folder says, which the app writes each time it opens. Presses wait for each other, so two of them never open two apps. A game or player is never touched. A TV app that hangs has to be closed by hand. While the service runs, it also answers the button in the middle of a controller when somebody holds it. Another button of a remote can run the command.
 
 At logical startup, choose a compatible theme from the active profile. Modes are fixed, random on startup, daily and weekly. Startup means one explicit new TV session, not a crash restart, unlocking or returning from a game. Daily rolls at the next launch after local midnight. Weekly uses the local ISO week. Keep the selected ID for the period. Remove the previous ID when at least two valid themes exist and avoid-repeat is enabled. Choose uniformly from the remainder. With one valid theme reuse it. With zero load recovery. A fixed family profile never inherits another profile's rotation. Preview and **Surprise me** are explicit, reversible actions. Never rotate in the middle of playback.
 
@@ -433,7 +433,7 @@ First enforce active profile, platform, available executable, media presence and
 
 Persist `reserved` with a request digest, idempotency key and return anchor before crossing the process boundary. Transition to `dispatching` before invoking a whitelisted adapter. Use direct structured arguments or a provider-approved handle, never shell text. Successful provider handoff means `handed_off`. Use `running` and `ended` only on reliable observation. A client process ending may merely mean the game was handed off. On a crash after dispatch, set `unknown`, inspect available session signals and require an explicit fresh action if unresolved. Do not claim exactly-once execution by a third-party process.
 
-`crates/media-core/src/launcher.rs` starts the copies. A GOG game starts directly, with the main task that its installer wrote next to it, and only when the program and its working folder are inside the game's own folder. The service sees it end. A program that ends within twenty seconds may have opened the real game, so its end is `unknown`. Steam gets the game's ID through its own `steam://` address, which counts as `handed_off`. A game that is gone is never offered to Steam, because Steam would ask to install it. On Windows the TV app minimizes itself once a game starts, because Windows keeps new windows behind the one in front. It comes back when the game ends or the Home button is pressed.
+`crates/media-core/src/launcher.rs` starts the copies. A GOG game starts directly, with the main task that its installer wrote next to it, and only when the program and its working folder are inside the game's own folder. The service sees it end. A program that ends within twenty seconds may have opened the real game, so its end is `unknown`. Steam gets the game's ID through its own `steam://` address, which counts as `handed_off`. A game that is gone is never offered to Steam, because Steam would ask to install it. The newest window is in front on the Media Center system, and Media Center comes back when the game ends or the Home button is pressed.
 
 While a game or movie owns the foreground, pause motion, release nonessential textures, stop unnecessary rendering and retain the broker and reader subscriptions. A second scan of the same active work is a no-op. A different item prompts before interrupting playback. Never kill an unrelated player. On reliable exit or explicit Home, restore focus by work, route, story, event and artifact. The player handles movie resume and menus. The shell does not maintain a second playback clock.
 
@@ -444,7 +444,7 @@ While a game or movie owns the foreground, pause motion, release nonessential te
 | Zaparoo and case tags | Enroll a real reader, map a tag-derived digest to a work and optional source, listen for fresh token notifications. | Verify identifier visibility, removal events and suppression of native auto-launch on the installed version. A tag is a lookup key, never trusted executable content. |
 | SSD caddy | Detect mounted volume, validate registration, update availability and show a game card. OK launches. | A fresh or changed device requires owner registration. No automatic execution on insertion. Missing SSD means unavailable, with art and history retained. |
 | Disc | Detect DVD or Blu-ray, identify drive and present Play, Back up and Eject when supported. | Refresh media identity before each action. Do not repurpose a stale drive handle. Never eject during an active job. |
-| Movies | Resolve a saved file or supported disc folder to a configured player. | PowerDVD is the first Windows candidate. Verify file, folder and physical disc support separately. Preserve native player controls and resume. |
+| Movies | Resolve a saved file or supported disc folder to a configured player. | VLC comes with the Media Center system. Verify file, folder and physical disc support separately. Preserve native player controls and resume. |
 | IR and controller | Translate arrows, OK, Back, Home, Play, Pause, Menu into one action map. | Suppress duplicate keyboard and controller events from the same physical press. Do not steal directional input while a game is active. |
 
 **Zaparoo ownership.** Prefer a single launch authority. For notification mode, confirm that the paired Core installation can supply a stable tag identity and can avoid launching independently. Subscribe to fresh `tokens.added` and, where supported, `tokens.removed`. Never act on the “last scanned” value from a reconnect snapshot. Disarm a reader/token pair until removal. For readers without removal, apply a measured cooldown starting at 1,500 ms plus the active-session check. If event mode cannot be isolated, use one tested Zaparoo mapping to a registered local activation route instead. Disable the parallel listener. If neither mode is reliable, mark NFC unavailable and retain manual browsing.
@@ -453,7 +453,7 @@ As built, `media-core` listens to Zaparoo on this computer. A tag can be paired 
 
 **Cartridge format.** Read a small UTF-8 `cartridge.json` containing `schemaVersion`, `cartridgeId`, `workId`, `editionId` and `payloadId`. The payload ID is a selector into a locally approved registration. It is never an executable string. Cap the manifest at 16 KiB. Check the current volume identity, recorded manifest digest, approved relative path, containment and executable identity on every mount and before launch. A change requires explicit review. Resolve drive letters and mount points dynamically. On surprise removal stop pending work, warn, preserve metadata and leave existing processes under OS control. Test safe ejection separately on every supported filesystem.
 
-As built, the volume is told apart by the serial number of its file system on Windows and by its UUID on Linux. A cartridge holds a GOG game or a folder with a program, at the top of the drive or in a folder called `Games`. Approving one writes `cartridge.json` and records its digest, the program's digest and how the program is started. All of these are checked when the drive is connected and again right before a start. Files are not read while a drive just stays connected, so that it can go to sleep.
+As built, the volume is told apart by the UUID of its file system. A cartridge holds a GOG game or a folder with a program, at the top of the drive or in a folder called `Games`. Approving one writes `cartridge.json` and records its digest, the program's digest and how the program is started. All of these are checked when the drive is connected and again right before a start. Files are not read while a drive just stays connected, so that it can go to sleep.
 
 **Disc backup workflow.** Use a supported external adapter such as MakeMKV for media the owner is authorized to back up. Probe capabilities for full-disc backup and title export separately. If only one works, explain the difference. Never silently convert a requested full backup into one title. Use an explicit owner confirmation identifying drive, content, format, destination and estimated space. Enforce one job per drive and one reserved destination. This design contains no decryption or access-control bypass logic. The owner decided that a copy is saved without copy protection, which MakeMKV removes with its own `backup --decrypt`.
 
@@ -470,24 +470,24 @@ If a crash occurs after the rename, reconcile the reserved destination and compl
 
 As built, MakeMKV does the copying and is never told to decrypt a copy of a whole disc. The owner chooses the main film as one file, or the whole disc. The copy grows in the hidden folder `.shelf-play` inside the film folder. It counts as verified when the tool ended well, the video or disc structure is there and the same disc is still in the drive. A copy that was interrupted is not continued, because the tool can't. A name that is taken gets a number after it.
 
-### Desktop platform plan
+### Platform plan
 
-| Area | Windows first | Linux | macOS |
-|---|---|---|---|
-| Session ownership | At-logon user agent, single-instance activation | Desktop autostart or user unit attached to graphical session | Login item or user LaunchAgent |
-| Volume and device events | Win32 device notifications and volume identity | udev notifications plus mounted-volume discovery | Disk Arbitration and approved device APIs |
-| Game adapters | Steam client, GOG local installs and optional Galaxy | Native installs, configured compatibility runners where verified | Platform-compatible installs and verified clients |
-| Playback | Validate PowerDVD and alternate local players | Validate local file players and optical support independently | Validate local file players and optical support independently |
-| Input | Actual legacy IR receiver and controller | Test Wayland and X11 permissions, focus and controller layer | Test controller and global shortcut permissions |
-| Packaging | Versioned signed installer proposal | Package with clear device and mount permissions | Signed, notarized bundle proposal and Apple silicon test |
+| Area | Linux |
+|---|---|
+| Session ownership | The Media Center system opens the TV app at the start. Elsewhere a desktop autostart does |
+| Volume and device events | Mounted-volume discovery, and udisks on the Media Center system |
+| Game adapters | Steam client, GOG through gogdl, and Proton through umu for Windows games |
+| Playback | VLC, or a player that the owner names. Validate file, folder and physical disc separately |
+| Input | Actual legacy IR receiver, controller and keyboard under Gamescope |
+| Packaging | A bootable image with a USB installer and updates of its own, and an archive with the programs |
 
-This matrix is a qualification plan. Each operation reports `available`, `needs_setup`, `unavailable` or `unsupported` with a reason and optional safe next action. A working file player does not imply menu, disc, backup or resume support. No task may require a hidden Windows desktop on Linux or macOS. Settings in the TV app shows this list under **What works on this computer**. It is a report. Browsing and reading never wait for it.
+This matrix is a qualification plan. Each operation reports `available`, `needs_setup`, `unavailable` or `unsupported` with a reason and optional safe next action. A working file player does not imply menu, disc, backup or resume support. Settings in the TV app shows this list under **What works on this computer**. It is a report. Browsing and reading never wait for it.
 
 ## API Contracts
 
 ### Local runtime boundary
 
-Bind Axum to a random IPv4 loopback port, never all interfaces. `media-core` writes the address and a random secret to `core.endpoint.json` in its data folder, readable only by the current OS user on Linux and macOS. The TV app trades the secret for a token with `POST /v1/session`, as Studio does with its own service. A token belongs to one profile and stops working after an hour without use. Both change on every start of the service. Keep secrets out of URLs, logs, arguments, themes and fixtures. Check Host, authentication and method on every request. Disallow browser origins and wildcard CORS. An authenticated process under a compromised OS account remains outside this protection.
+Bind Axum to a random IPv4 loopback port, never all interfaces. `media-core` writes the address and a random secret to `core.endpoint.json` in its data folder, readable only by the current OS user. The TV app trades the secret for a token with `POST /v1/session`, as Studio does with its own service. A token belongs to one profile and stops working after an hour without use. Both change on every start of the service. Keep secrets out of URLs, logs, arguments, themes and fixtures. Check Host, authentication and method on every request. Disallow browser origins and wildcard CORS. An authenticated process under a compromised OS account remains outside this protection.
 
 The folders that the owner approved are in `roots.json` in the same data folder. Each has a name, a path and what it holds: a Steam library, a folder of GOG games or one registered game. The library and the API know only the names.
 
@@ -676,7 +676,7 @@ Use an OS-protected configuration store for approved roots, provider credentials
 
 `tools/package.sh` puts the TV app, Theme Studio, the services, themes and samples into one folder. The TV app is Godot's release program with an exported project beside it. Godot's release program can't run single scripts, so Studio's previews go through the TV app with `--preview`.
 
-`crates/setup` installs that folder for one user. Every version has its own folder under `versions`, and `installed.json` names the current one and the one before. An upgrade closes the running service through `POST /v1/quit`, copies the library, and then points the shortcuts to the new version. Going back restores that copy only when the newer version changed the library's structure, and lets the older version do it. The library that is replaced is kept. Nothing is signed yet, and macOS has no package.
+`crates/setup` installs that folder for one user. Every version has its own folder under `versions`, and `installed.json` names the current one and the one before. An upgrade closes the running service through `POST /v1/quit`, copies the library, and then points the shortcuts to the new version. Going back restores that copy only when the newer version changed the library's structure, and lets the older version do it. The library that is replaced is kept. Nothing is signed yet.
 
 ### Storage, resilience and maintenance
 
@@ -742,7 +742,7 @@ Each ID names a product obligation. MUST is required for the identified capabili
 
 ## Non-Functional Requirements
 
-Speed is a release criterion. These are **proposed budgets**, all unmeasured. Establish the first hardware baseline before cutting features or changing renderer. Test plugged-in release builds at 60 Hz with fixed power mode, recorded GPU and driver, SSD, 16 GiB RAM and 100,000 synthetic works. Record exact CPU, OS, display scaling, storage and library sizes in every report. Separate a Windows living-room reference machine from a Linux integrated-GPU lane and an Apple silicon lane. The renderer worker used by Studio is outside TV idle measurements.
+Speed is a release criterion. These are **proposed budgets**, all unmeasured. Establish the first hardware baseline before cutting features or changing renderer. Test plugged-in release builds at 60 Hz with fixed power mode, recorded GPU and driver, SSD, 16 GiB RAM and 100,000 synthetic works. Record exact CPU, OS, display scaling, storage and library sizes in every report. The living-room PC with the Media Center system is the reference machine. The renderer worker used by Studio is outside TV idle measurements.
 
 | ID | Target | Measurement |
 |---|---|---|
@@ -926,9 +926,9 @@ Then integrity and foreign-key checks pass, previous stories and mappings are pr
 
 ### AC-27: Platform capability reporting (FR-30)
 
-Given Windows, Linux and macOS test hosts with different players and readers  
+Given Linux test hosts, with and without the Media Center system, and with different players and readers  
 When a capability probe runs with one provider removed on each host  
-Then each unsupported action has a reason and all supported local reads continue without a Windows-specific dependency.
+Then each unsupported action has a reason and all supported local reads continue.
 
 ### AC-28: Cold start and idle (NFR-1, NFR-5)
 
@@ -1107,7 +1107,6 @@ MC-41 to MC-45 are built. The tests use stand-ins for both stores. What was trie
 | Cross-platform game support | Advertise only verified installations or launch runners. | Record title, edition, platform, runner and actual return behavior. |
 | Earlier media center repositories | Treat `shelf-play` as a fresh start. Reuse from `new-media-center-project` or `windows-media-center-redux` only what the owner names. | The owner says whether either one still matters. |
 | Provider filters on Games | Make the filter header a visible collection option in the theme format, off by default. | The owner agrees before MC-02. The alternate theme's Home list also uses `library.games` and should not gain a header by accident. |
-| macOS CI cost | Run Windows and Linux on every pull request and macOS on merges to main. | Measured minutes per run against the GitHub plan's included usage. |
 | AI client choice | Start with local Codex or another stdio-capable client. | Complete discovery, write, conflict, preview, simulation, export and undo from a clean workspace. |
 | Richer visual effects | Ship safe effect presets first. | Two theme designs need the feature and profiling proves the addition stays within budget. |
 
