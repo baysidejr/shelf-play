@@ -47,7 +47,7 @@ above. Paths are below `crates`, and names ending in `.gd` are in `godot/tests`.
 | AC-6 | `media-core/src/backups.rs`, `setup/tests/interrupted.rs` |
 | AC-7 | `media-core/tests/service.rs`, `run_tv.gd`. Resuming a film is left to the player, and no real player was tried. |
 | AC-8, AC-10 | `run_routes.gd`, `run_contrast.gd` |
-| AC-9 | `run_studio.gd`, with a simulated pointer. No person has built a screen yet. |
+| AC-9 | `run_studio.gd` and, inside the TV app, `run_tv.gd`, with a simulated pointer. No person has built a screen yet. |
 | AC-11, AC-12 | `domain/src/rotation.rs`, `installer/tests/recovery.rs`, `media-core/tests/service.rs` |
 | AC-13, AC-16 | `theme-mcp/tests/preview.rs` |
 | AC-14, AC-15, AC-17 | `studio-core/tests/authoring.rs` |

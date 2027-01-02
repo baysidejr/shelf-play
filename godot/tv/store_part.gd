@@ -33,6 +33,16 @@ func press(_input_name: String) -> bool:
 	return false
 
 
+## The row that a mouse click is on, in a column with one row every `step`. -1 for anything else.
+static func clicked(event: InputEvent, step: float, count: int, scrolled: float = 0.0) -> int:
+	if event is InputEventMouseButton:
+		var click: InputEventMouseButton = event
+		var row: int = floori((click.position.y + scrolled) / step)
+		if click.pressed and click.button_index == MOUSE_BUTTON_LEFT and row >= 0 and row < count:
+			return row
+	return -1
+
+
 ## What a screen reader says.
 func spoken_name() -> String:
 	return ""

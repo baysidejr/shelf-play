@@ -141,7 +141,7 @@ cases in `fixtures/conformance/navigation-cases.json`.
 | `crates/contract-gen` | The generator |
 | `crates/toolchain-check` | Proof that the pinned SQLx and MCP SDK versions work |
 | `godot/addons/media_ui` | Draws a theme and moves focus. The TV app and Theme Studio share it |
-| `godot/addons/theme_studio` | Theme Studio |
+| `godot/addons/theme_studio` | Theme Studio, which the TV app opens as its theme editor |
 | `godot/preview` | Draws pictures and input traces for Theme Studio's AI clients |
 | `godot/tv` | The TV app |
 | `godot/tests` | Checks, the focus timer and a screenshot tool |
