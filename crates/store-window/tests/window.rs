@@ -1,7 +1,7 @@
 //! The real window on a stand-in for a store, used with the buttons of a controller. Needs a display, so
 //! `tools/check.sh` runs it.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -51,12 +51,20 @@ const PUSHY: &str = r#"<!DOCTYPE html><title>Pushy</title>
 </script>"#;
 
 fn answer(mut stream: TcpStream, bank: u16, heard: &Sender<String>) -> std::io::Result<()> {
-    let mut lines = BufReader::new(stream.try_clone()?).lines();
-    let first = lines.next().unwrap_or(Ok(String::new()))?;
-    while lines
-        .next()
-        .is_some_and(|line| line.is_ok_and(|line| !line.is_empty()))
-    {}
+    let mut asked = BufReader::new(stream.try_clone()?);
+    let mut first = String::new();
+    asked.read_line(&mut first)?;
+    let (mut line, mut length) = (String::new(), 0);
+    while asked.read_line(&mut line)? > 0 && !line.trim().is_empty() {
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse().unwrap_or(0);
+        }
+        line.clear();
+    }
+    // A connection that closes before all was read can take the answer with it.
+    std::io::copy(&mut asked.take(length), &mut std::io::sink())?;
     let path = first.split(' ').nth(1).unwrap_or("").to_owned();
     let page = match path.as_str() {
         "/game" => GAME.to_owned(),
