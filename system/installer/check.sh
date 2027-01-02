@@ -114,22 +114,38 @@ podman push --quiet --tls-verify=false localhost:5000/media-center:newer localho
 
 say "Start from the disk"
 # The installed system is as people get it, without a way in. So the virtual machine gives it one more unit, as
-# https://systemd.io/CREDENTIALS describes, and that one says over the serial line how it is. It writes there
-# late, because the login there hangs up on whoever had it before. The first start makes its changes for this
-# computer, the second gets the update, and the third is the new system.
+# https://systemd.io/CREDENTIALS describes, and that one says how it is. The first start makes its changes for this computer, the
+# second gets the update, and the third is the new system. That one then gets a check that always fails: the
+# computer starts again by itself a few times, and the start after that must still be the new system.
 cat >"$room/inside" <<'END'
+notes=/var/lib/check
+mkdir -p "$notes"
+tell() { cat >/dev/virtio-ports/told; }
+if [ -e "$notes/fails" ]; then
+  # Greenboot starts the computer again until it gives up.
+  sleep 90
+  echo x >>"$notes/gave-up"
+  {
+    journalctl -b --no-pager -o cat -u greenboot-healthcheck.service | tail -30
+    grub2-editenv - list
+    echo "GAVE UP $(wc -l <"$notes/gave-up") in $(cat /usr/lib/media-center/system-version)"
+  } 2>&1 | tell
+  sleep 5
+  [ "$(wc -l <"$notes/gave-up")" = 2 ] || systemctl reboot
+  exit
+fi
+echo x >>"$notes/starts"
+start="$(wc -l <"$notes/starts")"
 exec >/run/told 2>&1
-start=$(($(cat /var/lib/check-starts 2>/dev/null || echo 0) + 1))
-echo "$start" >/var/lib/check-starts
 for second in $(seq 120); do
-  test -s "/home/player/.local/share/Media Center/library/core.endpoint.json" && echo MEDIA CENTER IS OPEN && break
+  test -s "/home/player/.local/share/Media Center/library/core.endpoint.json" && echo "MEDIA CENTER IS OPEN $start" && break
   sleep 2
 done
 for second in $(seq 120); do
   systemctl list-jobs --no-legend | grep -q . || break
   sleep 2
 done
-cat /usr/lib/media-center/system-version
+echo "VERSION $(cat /usr/lib/media-center/system-version)"
 if [ "$start" = 2 ]; then
   printf '[[registry]]\nlocation = "10.0.2.2:5000"\ninsecure = true\n' >/etc/containers/registries.conf.d/check.conf
   systemctl start media-center-update.service
@@ -139,45 +155,58 @@ systemctl get-default
 findmnt -no SOURCE,FSTYPE,OPTIONS /sysroot
 cat /proc/cmdline
 bootc status
-journalctl -b --no-pager -u bazzite-hardware-setup.service -u bootloader-update.service | tail -40
-bootupctl status
-tail -n 30 /var/log/anaconda/ks-script-*.log
-efibootmgr -v
+wdctl
+journalctl -b --no-pager -o cat -u bazzite-hardware-setup.service -u bootloader-update.service -u greenboot-healthcheck.service | tail -60
+efibootmgr
 mokutil --sb-state
 mokutil --list-new | head -5
-ostree config --repo=/ostree/repo get sysroot.bootloader
-ls -lR /boot/loader /boot/loader/ /boot/efi/EFI
+tail -n 30 /var/log/anaconda/ks-script-*.log
+ls -lR /boot/loader/ /boot/efi/EFI
 cat /boot/loader/entries/*.conf
-for file in $(find /boot/grub2 /boot/efi -name "*.cfg" -o -name grubenv); do echo "-- $file"; cat "$file"; done
-journalctl -b --no-pager -u "greenboot*" | tail -60
-systemctl list-units --all --no-pager | grep -iE "grub|greenboot|boot-"
+grub2-editenv - list
 systemctl --failed --no-pager
 journalctl -b --no-pager -p err | grep -v "resolve group" | tail -30
-journalctl -b --no-pager | grep -i avc: | tail -20
+journalctl -b --no-pager | grep -i avc: | grep -v mac_admin | tail -20
 echo "THAT IS ALL $start"
+cat /run/told | tell
 sleep 5
-cat /run/told >/dev/ttyS0
-sleep 5
-[ "$start" = 3 ] || systemctl reboot
+if [ "$start" = 3 ]; then
+  touch "$notes/fails"
+  mkdir -p /etc/greenboot/check/required.d
+  printf '#!/bin/sh\nexit 1\n' >/etc/greenboot/check/required.d/99_always_fails.sh
+  chmod 0755 /etc/greenboot/check/required.d/99_always_fails.sh
+fi
+systemctl reboot
 END
 printf '[Service]\nExecStart=/bin/sh -c "echo %s | base64 -d | sh"\n' "$(base64 -w0 "$room/inside")" >"$room/check.service"
 printf 'io.systemd.credential.binary:systemd.extra-unit.check.service=%s' "$(base64 -w0 "$room/check.service")" >"$room/credential"
-start -smbios "type=11,path=$room/credential"
-for number in 1 2 3; do
-  for _ in {1..160}; do
-    ! grep -aq "THAT IS ALL $number" "$room/serial.log" || break
+# A real computer has a watchdog, and some things only happen with one.
+start -smbios "type=11,path=$room/credential" -device i6300esb -action watchdog=none \
+  -device virtio-serial -chardev "file,id=told,path=$room/told" -device virtserialport,chardev=told,name=told
+shown=0
+hears() {
+  local end=$((SECONDS + $2))
+  until grep -aq "^$1" "$room/told"; do
+    if ((SECONDS > end)); then
+      picture failed
+      tail -c "+$((shown + 1))" "$room/told"
+      look_at_disk || true
+      fail "It did not say: $1"
+    fi
     sleep 3
   done
+  tail -c "+$((shown + 1))" "$room/told"
+  shown="$(stat --format %s "$room/told")"
+}
+for number in 1 2 3; do
+  say "Start $number of the installed system"
+  hears "THAT IS ALL $number" 600
   picture "installed-$number"
-  if ! grep -aq "THAT IS ALL $number" "$room/serial.log"; then
-    picture failed
-    look_at_disk || true
-    fail "Start $number of the installed system did not get far enough"
-  fi
-  echo "-- Start $number"
-  tr -d '\033\r' <"$room/serial.log" | sed -n "/^MEDIA CENTER IS OPEN/,/^THAT IS ALL/{p}" | awk -v n="$number" '/^MEDIA CENTER IS OPEN/{i++} i==n'
-  [[ "$(grep -ac "MEDIA CENTER IS OPEN" "$room/serial.log")" == "$number" ]] || fail "Start $number did not open Media Center"
+  grep -aq "^MEDIA CENTER IS OPEN $number" "$room/told" || fail "Start $number did not open Media Center"
 done
-grep -aqx "newer.*" <(tr -d '\r' <"$room/serial.log") || fail "The update is not there after a restart"
-! grep -aq "service.*loaded failed" "$room/serial.log" || fail "Something did not start on the installed system"
+grep -aqx "VERSION newer" "$room/told" || fail "The update is not there after a restart"
+! grep -aq "service.*loaded failed" "$room/told" || fail "Something did not start on the installed system"
+say "A check that always fails"
+hears "GAVE UP 1 in newer" 900
+hears "GAVE UP 2 in newer" 900
 say "Everything works"

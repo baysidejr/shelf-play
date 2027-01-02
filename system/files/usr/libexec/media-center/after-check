@@ -1,0 +1,11 @@
+#!/usr/bin/bash
+# Greenboot restarts a computer whose checks fail, counts that, and gives up in the end. It leaves its count
+# behind then, and with that the start menu takes its second line from then on: the system before, or the
+# settings of the computer itself where there is none. This system did start, so it stays the first choice.
+# https://github.com/fedora-iot/greenboot-rs/issues/263
+set -euo pipefail
+[[ "${SERVICE_RESULT:-success}" != success ]] || exit 0
+count="$(grub2-editenv - list | sed -n 's/^boot_counter=//p')"
+[[ "$count" == 0 || "$count" == -1 ]] || exit 0
+echo "The checks failed until the end. The start menu keeps this system."
+grub2-editenv - unset boot_counter

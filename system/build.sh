@@ -44,18 +44,10 @@ remote="$(systemd-hwdb query 'evdev:name:Media Center Ed. eHome Infrared Remote 
 grep -q "KEYBOARD_KEY_800f0422=enter" <<<"$remote"
 modinfo -k "$(ls /usr/lib/modules)" -F filename mceusb ir_rc6_decoder rc-loopback
 
-# What picks the system in the start menu. Only to read it in the log.
-(
-  set +e
-  tail -n +1 /usr/lib/bootupd/grub2-static/*.cfg /usr/lib/bootupd/grub2-static/configs.d/* /etc/default/grub
-  grep -rIlE "boot_counter|boot_success|boot_indeterminate|grub2-editenv|grub2-set-bootflag|grub2-reboot|grub2-set-default" \
-    /usr/lib/systemd /usr/libexec /usr/lib/greenboot /etc/greenboot /etc/grub.d /usr/share/ublue-os /usr/sbin /etc/systemd
-  rpm -ql greenboot greenboot-default-health-checks
-  find /usr/lib/greenboot /etc/greenboot -type f -print -exec cat {} \;
-  systemctl cat "greenboot*"
-  systemctl list-unit-files | grep -iE "greenboot|grub"
-  rpm -qa | grep -iE "grub|greenboot|bootupd|shim|^bootc|ostree"
-) || true
+# Greenboot goes back to the system before when the new one does not start. Its check of the watchdog can fail on
+# a healthy computer, for example while rpm-ostree does not answer, and restarts that three times.
+sed -i '/^DISABLED_HEALTHCHECKS=(/s/)/ "02_watchdog.sh")/' /etc/greenboot/greenboot.conf
+grep '^DISABLED_HEALTHCHECKS=.*"02_watchdog.sh")$' /etc/greenboot/greenboot.conf
 
 # Nobody sits at a desk here, so the base system's own first questions, its choice of a session and its
 # updates through Steam make way for ours.
