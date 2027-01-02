@@ -571,7 +571,8 @@ async fn somebody_shops_on_the_tv() {
         [
             "suspend",
             "start --no-block media-center-update.service",
-            "start --no-block media-center-go-back.service"
+            "start --no-block media-center-go-back.service",
+            "start media-center-remote@octo-cat.service",
         ]
     );
     let _ = fs::remove_dir_all(&data);

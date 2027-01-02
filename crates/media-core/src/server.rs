@@ -80,14 +80,14 @@ use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
     API_VERSION, ActivatePackage, AddFolder, Appearance, AppearanceView, AskBluetooth, AskGog,
-    AskSound, AskWifi, BackupPlan, Behind, BluetoothView, CapabilityReport, Changes,
-    CheckedCollection, ChoicesView, Choose, ComputerView, CopiesView, CopyGame, DeviceState,
-    DevicesView, Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView, GogView,
-    Hello, HistoryPage, HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView,
-    LaunchRequest, LaunchState, Problem, RegisterCartridge, RunOnComputer, ShareTimelines,
-    SharedTimelines, ShownTheme, SoundView, StartBackup, StoreCountry, StoreName, StorePage,
-    StoreSettings, StoreShelf, TagNews, TagTarget, TagsView, TimelinesView, VisitStore,
-    WaitingPackage, WifiView, WorkPage, WorkView, WriteTimelines,
+    AskRemoteAccess, AskSound, AskWifi, BackupPlan, Behind, BluetoothView, CapabilityReport,
+    Changes, CheckedCollection, ChoicesView, Choose, ComputerView, CopiesView, CopyGame,
+    DeviceState, DevicesView, Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView,
+    GogView, Hello, HistoryPage, HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState,
+    KeyView, LaunchRequest, LaunchState, Problem, RegisterCartridge, RemoteAccessView,
+    RunOnComputer, ShareTimelines, SharedTimelines, ShownTheme, SoundView, StartBackup,
+    StoreCountry, StoreName, StorePage, StoreSettings, StoreShelf, TagNews, TagTarget, TagsView,
+    TimelinesView, VisitStore, WaitingPackage, WifiView, WorkPage, WorkView, WriteTimelines,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -186,6 +186,10 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/diagnostics", get(diagnostics))
         .route("/v1/choices", get(chosen).put(choose))
         .route("/v1/computer", get(computer).post(run_computer_task))
+        .route(
+            "/v1/remote-access",
+            get(remote_access).post(ask_remote_access),
+        )
         .route("/v1/wifi", get(wifi).post(ask_wifi))
         .route("/v1/bluetooth", get(bluetooth).post(ask_bluetooth))
         .route("/v1/sound", get(sound).post(ask_sound))
@@ -558,6 +562,38 @@ async fn run_computer_task<L: Launcher + 'static>(
             Err(Refused::new(StatusCode::CONFLICT, "REFUSED", message))
         }
     }
+}
+
+async fn remote_access<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Reply<RemoteAccessView> {
+    let view = tokio::task::spawn_blocking(move || service.computer.remote_access()).await;
+    let view = view.map_err(std::io::Error::other).flatten();
+    let view = view.map_err(LibraryError::Io)?;
+    view.map(Json).ok_or_else(Refused::not_found)
+}
+
+async fn ask_remote_access<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<AskRemoteAccess>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(wanted) = body?;
+    let log = service.log.clone();
+    let done = tokio::task::spawn_blocking(move || service.computer.ask_remote_access(&wanted));
+    let message = match done.await.map_err(std::io::Error::other).flatten() {
+        Ok(()) => return Ok(StatusCode::NO_CONTENT),
+        Err(error) => match error.kind() {
+            std::io::ErrorKind::NotFound => return Err(Refused::not_found()),
+            std::io::ErrorKind::InvalidInput => "GitHub has no account with such a name.",
+            _ => {
+                log.problem("remote access", &error);
+                "That did not work. Check the name, and that the account has an SSH key on GitHub."
+            }
+        },
+    };
+    Err(Refused::new(StatusCode::CONFLICT, "REFUSED", message))
 }
 
 /// Does something with the connections of our own system. A person reads `what` if it doesn't work.

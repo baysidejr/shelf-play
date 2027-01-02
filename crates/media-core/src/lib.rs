@@ -57,6 +57,7 @@ mod makemkv;
 mod pictures;
 mod plugs;
 mod proton;
+mod remote_access;
 mod roots;
 mod server;
 mod shared;
