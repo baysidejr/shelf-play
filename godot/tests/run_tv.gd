@@ -938,6 +938,7 @@ func _look_after_the_computer() -> void:
 	await _picture("go-back")
 	_live.press("ok")
 	await _no_sheet()
+	await _let_another_computer_in()
 	await _connect_things()
 
 
@@ -955,6 +956,26 @@ func _turn_on_protected_discs() -> void:
 	await _picture("protected-discs")
 	await _choose_in_settings("Protected Blu-rays")
 	await _notice("Protected Blu-rays: off")
+
+
+func _let_another_computer_in() -> void:
+	await _choose_in_settings("Remote access")
+	await _until("remote access is there", func() -> bool: return _row("Let another computer in") != null)
+	_expect(_row("Let another computer in").value == "Off", "nobody gets in at first")
+	await _picture("remote-access")
+	_live.press("ok")
+	await _sheet("Let another computer in?")
+	_live.press("down")
+	await _picture("remote-access-question")
+	_live.press("ok")
+	await _until("the keyboard is open", func() -> bool: return _live.settings.keys.visible)
+	await process_frame
+	for letter: String in "octo-cat":
+		_type(letter)
+	for input: String in ["right", "right", "right", "ok"] as Array[String]:
+		_live.press(input)
+	await _notice("Getting the keys of octo-cat")
+	await _notice("The keys of octo-cat open this computer")
 
 
 ## The programs of the system are stand-ins that know two networks, two devices and two outputs.

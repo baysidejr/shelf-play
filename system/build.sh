@@ -49,6 +49,15 @@ systemctl --global disable steamos-powerbuttond.service || true
 rm -f /usr/lib/systemd/user/gamescope-session-plus@ogui-steam.service.wants/steamos-powerbuttond.service
 systemctl enable media-center-user.service media-center-state.service media-center-update.timer media-center-proton.timer
 
+# Nobody gets in from elsewhere until the owner allows it at the TV, and then only with a key.
+systemctl disable sshd.service sshd.socket || true
+[[ "$(systemctl is-enabled sshd.service)" == disabled ]] || { echo "SSH would be on for everybody" >&2; exit 1; }
+ssh-keygen -q -t ed25519 -N '' -f /tmp/host-key
+settings="$(sshd -T -h /tmp/host-key -C user=player,host=tv,addr=192.0.2.1)"
+for line in "passwordauthentication no" "kbdinteractiveauthentication no"; do
+  grep -qix "$line" <<<"$settings" || { echo "SSH lacks: $line" >&2; exit 1; }
+done
+
 # The ID stays, because programs of the base system ask for it.
 sed -i \
   -e 's|^NAME=.*|NAME="Media Center"|' \

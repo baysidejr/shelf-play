@@ -54,7 +54,7 @@ closes Settings.
 | Film player | The player for films and discs, and where covers come from |
 | Online services | Your keys for The Movie Database, Claude, GitHub, IGDB and TheGamesDB, and whether they work |
 | Store | The country for prices, and signing out |
-| This computer | Opening at the start, what works here, and trying out the remote. On the Media Center system also Wi-Fi, Bluetooth, sound, updates, going back and turning the computer off |
+| This computer | Opening at the start, what works here, and trying out the remote. On the Media Center system also Wi-Fi, Bluetooth, sound, remote access, updates, going back and turning the computer off |
 
 ## Store
 

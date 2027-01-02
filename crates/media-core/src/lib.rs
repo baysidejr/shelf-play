@@ -64,6 +64,7 @@ mod pictures;
 mod plugs;
 mod protected;
 mod proton;
+mod remote_access;
 mod roots;
 mod server;
 mod shared;

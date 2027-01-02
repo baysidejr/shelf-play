@@ -84,7 +84,7 @@ impl Computer {
         self.run(arguments).map(drop)
     }
 
-    fn run(&self, arguments: &[&str]) -> Result<String> {
+    pub(crate) fn run(&self, arguments: &[&str]) -> Result<String> {
         let (program, first) = self.control.split_first().ok_or(ErrorKind::NotFound)?;
         let mut command = std::process::Command::new(program);
         let output = desktop::output_within(command.args(first).args(arguments), LIMIT)?;

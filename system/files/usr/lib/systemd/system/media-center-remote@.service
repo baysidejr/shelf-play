@@ -1,0 +1,6 @@
+[Unit]
+Description=Let %i in from another computer
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/media-center/remote on %i

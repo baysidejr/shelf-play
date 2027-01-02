@@ -1,0 +1,35 @@
+#!/usr/bin/bash
+# Lets the owner sign in from another computer, or nobody: remote on <GitHub account> | remote off
+# It gets the public keys once. New ones on GitHub only count after the owner turns this on again.
+set -euo pipefail
+settings=/etc/media-center
+keys="$settings/remote-keys"
+
+case "${1:-}" in
+  on)
+    name="${2:-}"
+    [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]] || { echo "This is no name of an account" >&2; exit 1; }
+    mkdir -p "$settings"
+    draft="$(mktemp "$settings/.keys.XXXXXX")"
+    trap 'rm -f "$draft"' EXIT
+    # Only tests get them from somewhere else.
+    curl -fsSL --max-time 12 --max-filesize 100000 --output "$draft" "${MEDIA_CENTER_KEYS:-https://github.com}/$name.keys"
+    # Fails for anything that isn't a key, and if there is none.
+    ssh-keygen -l -f "$draft"
+    chmod 0644 "$draft"
+    mv "$draft" "$keys"
+    printf '{"githubName": "%s"}\n' "$name" >"$settings/remote.json"
+    systemctl enable sshd.service
+    systemctl restart sshd.service
+    ;;
+  off)
+    rm -f "$keys" "$settings/remote.json"
+    systemctl disable --now sshd.service
+    # What is open doesn't close by itself.
+    pkill -x sshd-session || true
+    ;;
+  *)
+    echo "remote on <GitHub account> | remote off" >&2
+    exit 2
+    ;;
+esac
