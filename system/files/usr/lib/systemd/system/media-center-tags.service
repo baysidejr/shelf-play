@@ -1,0 +1,14 @@
+[Unit]
+Description=Reader for the tags on cases (Zaparoo)
+After=media-center-user.service
+StartLimitIntervalSec=0
+
+[Service]
+# The account of this Media Center.
+User=1000
+ExecStart=/usr/libexec/media-center/tags
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,24 @@
+config_schema = 1
+error_reporting = false
+
+[updates]
+check = false
+
+[audio]
+scan_feedback = false
+
+[service]
+api_listen = "127.0.0.1"
+
+[service.discovery]
+enabled = false
+
+[service.ble]
+enabled = false
+
+[readers]
+auto_detect = true
+
+# Discs belong to Media Center.
+[readers.drivers.opticaldrive]
+enabled = false

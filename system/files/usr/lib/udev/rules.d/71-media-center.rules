@@ -1,5 +1,9 @@
 # Whoever sits at the TV may use these.
 # The receiver of a Media Center remote, whose green button works in every program.
 SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="*eHome Infrared*", TAG+="uaccess"
-# Readers for tags, and the LED matrix on an Arduino.
+# Readers for tags that are smart card readers (ACR122U), or that Zaparoo talks to without a driver (CH34x, PL2303).
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:0b0000:*", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1a86", ATTR{idProduct}=="5523|7522|7523", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="067b", ATTR{idProduct}=="2303|23?3", TAG+="uaccess"
+# Other readers for tags, and the LED matrix on an Arduino.
 SUBSYSTEM=="tty", KERNEL=="ttyACM*|ttyUSB*", TAG+="uaccess"

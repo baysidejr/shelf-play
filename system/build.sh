@@ -37,6 +37,14 @@ for option in --platform --path --support --lang --with-dlcs; do
   grep -q -- "$option" <<<"$takes" || { echo "gogdl has no $option" >&2; exit 1; }
 done
 
+# Reads the tags on cases. It is a program of its own, under the GPL: https://github.com/ZaparooProject/zaparoo-core
+zaparoo=2.26.0
+curl -fsSL --retry 3 --output /tmp/zaparoo.tar.gz \
+  "https://github.com/ZaparooProject/zaparoo-core/releases/download/v$zaparoo/zaparoo-linux_amd64-$zaparoo.tar.gz"
+sha256sum --check --quiet <<<"6307cc9d9ef9e2561cb9da54c6e5cd186979f5b0c1aa96e65129681c1e3f47ae  /tmp/zaparoo.tar.gz"
+mkdir /usr/lib/media-center/zaparoo
+tar -xzf /tmp/zaparoo.tar.gz --no-same-owner -C /usr/lib/media-center/zaparoo
+
 # The remote of Windows Media Center.
 systemd-hwdb update --usr
 rm -f /etc/udev/hwdb.bin
@@ -58,7 +66,8 @@ systemctl mask plasma-setup.service bazzite-autologin.service
 # This one hands the power button to Steam.
 systemctl --global disable steamos-powerbuttond.service || true
 rm -f /usr/lib/systemd/user/gamescope-session-plus@ogui-steam.service.wants/steamos-powerbuttond.service
-systemctl enable media-center-user.service media-center-state.service media-center-update.timer media-center-proton.timer
+systemctl enable media-center-user.service media-center-state.service media-center-update.timer media-center-proton.timer \
+  media-center-tags.service
 
 # Nobody gets in from elsewhere until the owner allows it at the TV, and then only with a key.
 systemctl disable sshd.service sshd.socket || true

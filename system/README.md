@@ -8,6 +8,7 @@ A Linux system for the living-room PC that starts in Media Center. It is an imag
 | Start | SDDM signs the owner in, and [`session`](files/usr/libexec/media-center/session) opens Media Center in Gamescope. Where Gamescope can't run, such as in most virtual machines, Cage takes its place. |
 | Games | Whatever window opens last is in front. Media Center is behind it, and comes back when it closes. Nothing there knows one store from another. |
 | GOG | [gogdl](https://github.com/Heroic-Games-Launcher/heroic-gogdl) installs the games of an account, and umu starts them with [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom), which the computer gets by itself after its first start. GOG's own page takes the password. |
+| Tags | [Zaparoo](https://github.com/ZaparooProject/zaparoo-core) reads them. Only this computer can reach it, and it comes with the system, so it does not update itself. |
 | Films | VLC comes along and plays them on the whole screen. Discs open by themselves. It plays DVDs without copy protection. |
 | Updates | Once a day the computer gets the newest image in the background. It uses it from its next start on. Settings shows when one is ready. |
 | Going back | The image before stays on the disk. Settings offers it under **This computer**, and the computer then skips the image that was left. If the library is too new for it, the copy from before the upgrade comes back. |
