@@ -1,0 +1,29 @@
+#!/usr/bin/bash
+# Gets the newest GE-Proton, which runs games for Windows, so that it is there before the first game. Steam and
+# umu look in the same folder. Asks for the page of the newest one, because GitHub limits its API.
+set -euo pipefail
+page=https://github.com/GloriousEggroll/proton-ge-custom/releases
+folder="$HOME/.local/share/Steam/compatibilitytools.d"
+ours=.media-center
+
+latest="$(curl -fsSL --retry 3 --output /dev/null --write-out '%{url_effective}' "$page/latest")"
+name="${latest##*/}"
+[[ "$name" =~ ^GE-Proton[0-9]+-[0-9]+$ ]] || { echo "This is no version: $latest" >&2; exit 1; }
+[[ ! -e "$folder/$name/proton" ]] || exit 0
+mkdir -p "$folder"
+# On the same disk, so that the last step is all or nothing.
+draft="$(mktemp -d "$folder/.draft.XXXXXX")"
+trap 'rm -rf "$draft"' EXIT
+cd "$draft"
+curl -fsSL --retry 3 --remote-name-all "$page/download/$name/$name.tar.gz" "$page/download/$name/$name.sha512sum"
+sha512sum --check --strict "$name.sha512sum"
+tar -xzf "$name.tar.gz"
+touch "$name/$ours"
+mv "$name" "$folder/$name"
+echo "Got $name"
+
+# A game may still run with the one before. What somebody else put there stays.
+cd "$folder"
+for mark in GE-Proton*/"$ours"; do dirname "$mark"; done | sort -V | head -n -2 | while read -r old; do
+  rm -rf "${old:?}"
+done

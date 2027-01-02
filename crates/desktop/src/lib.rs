@@ -25,6 +25,8 @@ pub struct Program {
     pub arguments: Arguments,
     /// What it finds in its environment besides what this program has.
     pub environment: Vec<(&'static str, OsString)>,
+    /// A file for what it says. Nobody hears it otherwise.
+    pub says: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,7 +59,12 @@ pub fn start(program: &Program) -> io::Result<Child> {
             command.args(split(line));
         }
     }
-    quiet(&mut command).spawn()
+    quiet(&mut command);
+    if let Some(says) = &program.says {
+        let file = std::fs::File::create(says)?;
+        command.stdout(file.try_clone()?).stderr(file);
+    }
+    command.spawn()
 }
 
 /// Splits a line as most Windows programs do: quotes keep spaces together, and a backslash only means
@@ -337,6 +344,7 @@ mod tests {
             folder,
             arguments: Arguments::Line("--exact tests::is_started --ignored".into()),
             environment: Vec::new(),
+            says: None,
         };
         assert!(start(&program).unwrap().wait().unwrap().success());
         let list = ["--exact", "tests::is_started", "--ignored"];

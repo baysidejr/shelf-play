@@ -21,6 +21,8 @@ pub enum End {
     Over,
     /// It ended so soon that it may have opened another program, or crashed.
     Unclear,
+    /// It never got to what it should start. The code says why.
+    Failed(&'static str),
 }
 
 #[derive(Debug)]
@@ -87,12 +89,13 @@ impl<L: Launcher> Broker<L> {
 }
 
 async fn record_end(library: Arc<Mutex<Library>>, id: Id, end: oneshot::Receiver<End>) {
-    let state = match end.await {
-        Ok(End::Over) => LaunchState::Ended,
-        Ok(End::Unclear) | Err(_) => LaunchState::Unknown,
+    let (state, error) = match end.await {
+        Ok(End::Over) => (LaunchState::Ended, None),
+        Ok(End::Failed(code)) => (LaunchState::Failed, Some(code)),
+        Ok(End::Unclear) | Err(_) => (LaunchState::Unknown, None),
     };
     // It is unknown already when something else was started meanwhile. Only a certain end is news.
-    let result = library.lock().await.advance(&id, state, None).await;
+    let result = library.lock().await.advance(&id, state, error).await;
     if let Err(error) = result
         && !matches!(error, LibraryError::Transition(..))
     {

@@ -9,9 +9,9 @@ cp -R --no-preserve=ownership /from/programs/. /usr/lib/media-center/
 
 # What the window of the stores is made of.
 rpm -q webkit2gtk4.1 || dnf5 -y install --setopt=install_weak_deps=False webkit2gtk4.1
-# Plays films. Its parts for the usual kinds of video are packages of their own in some places.
-rpm -q vlc || dnf5 -y install --setopt=install_weak_deps=False vlc
-rpm -qa 'vlc*' 'ffmpeg*' 'libav*' | sort
+# Plays films. What plays discs is a package of its own.
+rpm -q vlc || dnf5 -y install --setopt=install_weak_deps=False vlc vlc-plugins-extra
+ls /usr/lib64/vlc/plugins/access/{libdvdnav,liblibbluray}_plugin.so
 for program in media-center media-core store-window media-center-setup; do
   missing="$(ldd "/usr/lib/media-center/$program" | grep "not found" || true)"
   [[ -z "$missing" ]] || { echo "$program needs: $missing" >&2; exit 1; }
@@ -46,7 +46,7 @@ systemctl mask plasma-setup.service bazzite-autologin.service
 # This one hands the power button to Steam.
 systemctl --global disable steamos-powerbuttond.service || true
 rm -f /usr/lib/systemd/user/gamescope-session-plus@ogui-steam.service.wants/steamos-powerbuttond.service
-systemctl enable media-center-user.service media-center-state.service media-center-update.timer
+systemctl enable media-center-user.service media-center-state.service media-center-update.timer media-center-proton.timer
 
 # The ID stays, because programs of the base system ask for it.
 sed -i \

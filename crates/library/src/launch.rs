@@ -357,7 +357,7 @@ fn may_follow(from: LaunchState, to: LaunchState) -> bool {
         Reserved => matches!(to, Dispatching | Failed),
         Dispatching => matches!(to, HandedOff | Running | Failed | Unknown),
         HandedOff => matches!(to, Running | Ended | Unknown),
-        Running => matches!(to, Ended | Unknown),
+        Running => matches!(to, Ended | Failed | Unknown),
         Unknown => matches!(to, Running | Ended),
         Ended | Failed => false,
     }

@@ -21,6 +21,7 @@ inside() {
 fail() {
   echo "FAILED: $1" >&2
   picture "failed-$SECONDS" || true
+  inside 'cat "/home/player/.local/share/Media Center/windows-games/last-start.txt"' || true
   inside 'tail -n 20 "/home/player/.local/share/Media Center/library/log/"*.log' || true
   inside 'systemctl --failed --no-pager; bootc status | grep -i "image\|version"
     journalctl -b --no-pager -p warning | grep -v "udev\|NameOwnerChanged" | tail -40
@@ -202,7 +203,10 @@ wait_for "Another one" 30 opened_again
 
 windows_game() {
   say "A game for Windows from GOG, started on the TV"
-  # The first time, this downloads Proton and what it runs in.
+  has_proton() { inside 'ls /home/player/.local/share/Steam/compatibilitytools.d/GE-Proton*/proton'; }
+  # A game without it would get it through umu, which GitHub sometimes refuses on a machine that many share.
+  wait_for "Proton is there" 600 has_proton
+  # The first time, umu downloads what Proton runs in.
   x86_64-w64-mingw32-gcc -O2 -static -mwindows -o "$room/game.exe" "$(dirname "$0")/test-game/game.c" -lgdi32
   games="/var/home/player/GOG Games"
   inside "runuser -u player -- mkdir -p '$games/Test Game/bin'"
@@ -369,7 +373,9 @@ sleeps() {
   inside 'pkill -u player steam' || true
   sleep 10
   picture before-sleep
+  # The graphics card of this virtual machine loses its picture in the deeper sleep, so this is the light one.
   # Nobody is there to press a button.
+  inside 'cat /sys/power/mem_sleep; echo s2idle >/sys/power/mem_sleep'
   inside 'rtcwake --mode no --seconds 40'
   ask_computer sleep
   sleep 60

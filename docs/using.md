@@ -204,7 +204,8 @@ nothing else. It shows a cover only when exactly one film fits, so name the fold
 
 GOG games start directly, and Steam games start through Steam. On Linux, GOG games for Windows need
 [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), which the Media Center system brings along. The
-first one takes a few minutes to start, because Proton is downloaded then. Each game saves in a Windows folder of its
+first one takes a few minutes to start, because Proton is downloaded then. If a game does not
+start, `windows-games/last-start.txt` next to the library folder holds what umu and Proton said. Each game saves in a Windows folder of its
 own, in `windows-games` next to the library folder.
 
 Films open in the program that this computer uses for

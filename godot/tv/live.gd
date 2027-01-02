@@ -325,6 +325,10 @@ func _follow_game() -> void:
 	if state in ["ended", "failed"]:
 		_playing = ""
 		_come_to_front()
+	if state == "failed":
+		var receipt: Dictionary = reply["body"]
+		var title: String = library.view.title_of(str(receipt["workId"]))
+		noticed.emit(_why_not(title, str(receipt.get("errorCode", ""))))
 
 
 ## Leaves the place on the screen as it is. A game that runs keeps running behind this.
@@ -651,6 +655,8 @@ static func _why_not(title: String, code: String) -> String:
 			return "Steam could not be opened."
 		"WRONG_SYSTEM":
 			return "%s is made for Windows." % title
+		"NO_PROTON":
+			return "%s did not start. The first time, it needs the internet to get Proton." % title
 		"CARTRIDGE_CHANGED":
 			return "The cartridge changed. Open Cartridges to look at it."
 		"COPY_MISSING":

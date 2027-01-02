@@ -545,6 +545,11 @@ func _save_the_disc() -> void:
 func _use_a_tag() -> void:
 	var title: String = "Beneath a Steel Sky"
 	_live.library.look_at("steel-sky")
+	# Its program starts again after a moment when it ends.
+	var reader: Dictionary = await _live.client.read("/tags")
+	while reader["status"] != 200 or not reader["body"]["connected"]:
+		await create_timer(0.1).timeout
+		reader = await _live.client.read("/tags")
 	await _choose_in_settings("Pair a tag with %s" % title)
 	await _sheet("Hold a tag to the reader")
 	await _picture("pair-a-tag")
@@ -878,7 +883,8 @@ func _choose_in_settings(label: String) -> void:
 		await _open_page(name_of)
 		if _row(label) != null:
 			break
-	_expect(_row(label) != null, "Settings has %s" % label)
+	var there: Array = _live.settings.list.rows.map(func(row: SettingsRow) -> String: return row.label)
+	_expect(_row(label) != null, "Settings has %s, and not only %s" % [label, there])
 	_live.press("right")
 	for step: int in _live.settings.list.rows.find(_row(label)):
 		_live.press("down")

@@ -1,6 +1,7 @@
 //! Games for Windows on Linux. Proton runs them, and umu gets Proton and starts it in the same way as Steam
 //! does: <https://github.com/Open-Wine-Components/umu-launcher>.
 
+use std::ffi::OsString;
 use std::io::Result;
 use std::path::{Path, PathBuf};
 
@@ -42,11 +43,31 @@ pub fn cartridge(approved: &Approved) -> String {
     }
 }
 
+/// What our own system got already, in the folder where Steam and umu look too. umu asks GitHub for the newest one
+/// each time, and GitHub refuses that to whoever asks often.
+fn newest() -> Option<OsString> {
+    let home = std::env::var_os("HOME")?;
+    newest_in(&Path::new(&home).join(".local/share/Steam/compatibilitytools.d"))
+}
+
+fn newest_in(folder: &Path) -> Option<OsString> {
+    let all = std::fs::read_dir(folder).ok()?.flatten();
+    let versions = all.filter_map(|one| {
+        let name = one.file_name().into_string().ok()?;
+        let (major, minor) = name.strip_prefix("GE-Proton")?.split_once('-')?;
+        let version: (u32, u32) = (major.parse().ok()?, minor.parse().ok()?);
+        let whole = one.path().join("proton").is_file();
+        whole.then(|| (version, one.path().into_os_string()))
+    });
+    versions.max().map(|(_, path)| path)
+}
+
 /// Each game gets a Windows of its own, next to the library, because games save there and a library is copied
 /// often. `name` is anything that stays the same for the game.
 pub fn wrap(umu: PathBuf, program: Program, data: &Path, name: &str) -> Result<Program> {
     let name = name.replace(|letter: char| !letter.is_ascii_alphanumeric(), "-");
-    let windows = data.with_file_name("windows-games").join(name);
+    let all = data.with_file_name("windows-games");
+    let windows = all.join(name);
     std::fs::create_dir_all(&windows)?;
     let mut arguments = vec![program.path.into_os_string()];
     match program.arguments {
@@ -65,10 +86,11 @@ pub fn wrap(umu: PathBuf, program: Program, data: &Path, name: &str) -> Result<P
         environment: vec![
             ("WINEPREFIX", windows.into()),
             // The newest one of the community. It plays more films and older games than Valve's own.
-            ("PROTONPATH", "GE-Proton".into()),
+            ("PROTONPATH", newest().unwrap_or("GE-Proton".into())),
             ("GAMEID", "umu-default".into()),
             ("STORE", "gog".into()),
         ],
+        says: Some(all.join("last-start.txt")),
     })
 }
 
@@ -78,6 +100,26 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;
+
+    #[test]
+    fn the_newest_proton_runs_games() {
+        let folder = std::env::temp_dir().join(format!("protons-{}", std::process::id()));
+        for name in [
+            "GE-Proton9-27",
+            "GE-Proton10-9",
+            "GE-Proton10-12",
+            "SLR-1-2",
+        ] {
+            fs::create_dir_all(folder.join(name)).unwrap();
+            fs::write(folder.join(name).join("proton"), "").unwrap();
+        }
+        // This one is not complete.
+        fs::create_dir_all(folder.join("GE-Proton11-1")).unwrap();
+        let expected = folder.join("GE-Proton10-12").into_os_string();
+        assert_eq!(newest_in(&folder), Some(expected));
+        assert_eq!(newest_in(&folder.join("nowhere")), None);
+        fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn a_game_for_windows_gets_a_windows_of_its_own() {
@@ -93,6 +135,7 @@ mod tests {
             folder: folder.join("game"),
             arguments: Arguments::Line(r#"-conf "..\a b.conf""#.into()),
             environment: Vec::new(),
+            says: None,
         };
         assert!(is_needed(&game.path));
         assert!(!is_needed(Path::new("steel.x86_64")));
@@ -112,7 +155,7 @@ mod tests {
         let expected = [
             folder.join("game").canonicalize().unwrap(),
             windows,
-            "GE-Proton".into(),
+            newest().unwrap_or("GE-Proton".into()).into(),
             folder.join("game/Steel.EXE"),
             "-conf".into(),
             r"..\a b.conf".into(),

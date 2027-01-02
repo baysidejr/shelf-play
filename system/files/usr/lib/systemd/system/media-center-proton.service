@@ -1,0 +1,17 @@
+[Unit]
+Description=Get the newest Proton for games from Windows
+Wants=network-online.target
+After=network-online.target media-center-user.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# The account of this Media Center.
+User=1000
+ExecStart=/usr/libexec/media-center/proton
+Restart=on-failure
+RestartSec=2min
+# A game comes first.
+Nice=19
+CPUWeight=idle
+IOSchedulingClass=idle
