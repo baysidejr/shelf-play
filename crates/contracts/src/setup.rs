@@ -34,6 +34,8 @@ pub enum KeyState {
 pub struct KeyView {
     pub name: KeyName,
     pub state: KeyState,
+    /// It is encrypted on the disk.
+    pub locked: bool,
 }
 
 /// An empty key takes away the one that is there.

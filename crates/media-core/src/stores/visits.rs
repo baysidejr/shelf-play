@@ -1,10 +1,12 @@
 //! Opens the window with a store's own pages, one at a time. Each store has a folder of its own that keeps its
-//! sign-in and cart, as a browser does. This service never looks inside.
+//! sign-in and cart, as a browser does. This service never looks inside. The vault has the cookies, which are
+//! the sign-in, and lends them to the window.
 
 use std::ffi::OsString;
 use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
 
@@ -13,6 +15,10 @@ use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, Notify};
 use tokio::time::timeout;
 
+use crate::vault::Vault;
+
+/// What WebKit for Linux calls them, in the folder of a store.
+const COOKIES: &str = "cookies";
 /// A window that can't open is gone by then.
 const OPENING: Duration = Duration::from_millis(1_500);
 
@@ -30,6 +36,7 @@ pub enum VisitError {
 
 pub struct Visits {
     folder: PathBuf,
+    vault: Arc<Vault>,
     window: Option<Vec<OsString>>,
     is_open: AtomicBool,
     /// Held by a window that shows nothing. A person never waits for one.
@@ -39,9 +46,10 @@ pub struct Visits {
 
 impl Visits {
     /// `window` is the program with its first arguments. The usual one is in the folder of this service.
-    pub fn new(data: &Path, window: Option<Vec<OsString>>) -> Self {
+    pub fn new(data: &Path, vault: Arc<Vault>, window: Option<Vec<OsString>>) -> Self {
         Self {
             folder: data.join("stores"),
+            vault,
             window: window.or_else(usual_window),
             is_open: AtomicBool::new(false),
             hidden: Mutex::default(),
@@ -152,6 +160,7 @@ impl Visits {
     fn command(&self, store: StoreName, cart: &str, more: &[&str]) -> Result<Command, VisitError> {
         let window = self.window.as_deref().unwrap_or_default();
         let (program, first) = window.split_first().ok_or(VisitError::NoProgram)?;
+        self.lend_cookies(store)?;
         let mut command = Command::new(program);
         command.args(first);
         command.args(["--store", name(store), "--cart", cart, "--profile"]);
@@ -172,12 +181,40 @@ impl Visits {
         }
         self.hush.notify_waiters();
         let _hidden = self.hidden.lock().await;
-        let done = std::fs::remove_dir_all(self.folder.join(name(store)));
+        let profile = self.folder.join(name(store));
+        let done = self
+            .vault
+            .forget(cookies(store), &profile.join(COOKIES))
+            .and_then(|()| std::fs::remove_dir_all(profile));
         self.closed();
         match done {
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
             done => Ok(done?),
         }
+    }
+
+    /// Cookies from before the vault, also of a store that nobody opens any more.
+    pub fn take_in_cookies(&self) -> Result<(), Error> {
+        for store in [StoreName::Gog, StoreName::Steam] {
+            let before = self.folder.join(name(store)).join(COOKIES);
+            self.vault.take_in(cookies(store), &before)?;
+        }
+        Ok(())
+    }
+
+    /// The window finds them where it always looks.
+    fn lend_cookies(&self, store: StoreName) -> Result<(), Error> {
+        if self.vault.is_on() {
+            let profile = self.folder.join(name(store));
+            std::fs::create_dir_all(&profile)?;
+            let here = profile.join(COOKIES);
+            let lent = self.vault.lend(cookies(store), &here)?;
+            if std::fs::read_link(&here).ok().as_ref() != Some(&lent) {
+                let _ = std::fs::remove_file(&here);
+                std::os::unix::fs::symlink(lent, here)?;
+            }
+        }
+        Ok(())
     }
 
     /// Whether somebody opened this store here before.
@@ -189,6 +226,13 @@ impl Visits {
 fn usual_window() -> Option<Vec<OsString>> {
     let program = std::env::current_exe().ok()?.with_file_name("store-window");
     program.is_file().then(|| vec![program.into()])
+}
+
+fn cookies(store: StoreName) -> &'static str {
+    match store {
+        StoreName::Gog => "gog-cookies",
+        StoreName::Steam => "steam-cookies",
+    }
 }
 
 fn name(store: StoreName) -> &'static str {

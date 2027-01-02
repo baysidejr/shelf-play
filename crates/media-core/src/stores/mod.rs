@@ -25,6 +25,7 @@ mod visits;
 pub use country::{Country, countries, country, usual_country};
 pub use visits::{VisitError, Visits};
 
+use crate::vault::Vault;
 use titles::{same_maker, same_title};
 
 const ANSWER: Duration = Duration::from_secs(10);
@@ -364,6 +365,7 @@ impl Stores {
     pub fn new(
         data: &Path,
         sites: StoreSites,
+        vault: Arc<Vault>,
         window: Option<Vec<OsString>>,
     ) -> reqwest::Result<Self> {
         // An answer that leads elsewhere is not from the store.
@@ -375,7 +377,7 @@ impl Stores {
                 memory: Quick::default(),
                 turns: Semaphore::new(AT_ONCE),
             }),
-            visits: Visits::new(data, window),
+            visits: Visits::new(data, vault, window),
         })
     }
 

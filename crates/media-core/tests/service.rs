@@ -643,9 +643,9 @@ async fn settings_changes_the_folders_and_keeps_keys_to_itself() {
     assert_eq!(
         known,
         json!([
-        {"name": "tmdb", "state": "kept"}, {"name": "anthropic", "state": "missing"},
-        {"name": "github", "state": "missing"}, {"name": "igdb", "state": "missing"},
-        {"name": "thegamesdb", "state": "missing"}])
+        {"name": "tmdb", "state": "kept", "locked": false}, {"name": "anthropic", "state": "missing", "locked": false},
+        {"name": "github", "state": "missing", "locked": false}, {"name": "igdb", "state": "missing", "locked": false},
+        {"name": "thegamesdb", "state": "missing", "locked": false}])
     );
     let body = json!({"key": 5});
     let refused = answer(tv.request(Method::PUT, "/keys/anthropic").json(&body)).await;

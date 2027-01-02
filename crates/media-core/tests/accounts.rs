@@ -10,7 +10,7 @@ use axum::http::HeaderMap;
 use axum::routing::get;
 use axum::{Json, Router};
 use media_core::{
-    Drives, FactSites, Failure, GogOptions, Options, PictureSites, SteamOptions, StoreSites,
+    Drives, FactSites, Failure, GogOptions, Lock, Options, PictureSites, SteamOptions, StoreSites,
     ThisComputer, endpoint_file, run,
 };
 use reqwest::{Method, StatusCode};
@@ -24,7 +24,7 @@ echo "$*" >> "$ROOM/asked"
 file="$2"
 case "$3" in
 auth)
-  [ "$5" = good-code ] && echo signed-in > "$file"
+  [ "$5" = good-code ] && echo gog-pass > "$file"
   [ -f "$file" ] && echo '{"access_token": "pass", "refresh_token": "x"}' || echo '{"error": true}' ;;
 download|repair)
   while [ "$1" != --path ]; do [ "$1" = download ] && id="$2"; [ "$1" = repair ] && id="$2"; shift; done
@@ -58,11 +58,40 @@ async fn owned(Query(asked): Query<Value>, headers: HeaderMap) -> Json<Value> {
 /// Says which games somebody has at Steam, or that somebody signed in to GOG.
 const WINDOW: &str = r#"#!/bin/sh
 echo "$*" >> "$ROOM/window"
+echo cookie-pass >> "$6/cookies"
 case "$*" in
 *--games*) cat "$ROOM/steam-says" ;;
 *) echo "https://embed.example/done?origin=client&code=good-code" ;;
 esac
 "#;
+
+/// Encrypts nothing, but nobody can read it at a glance.
+const LOCK: &str = r#"#!/bin/sh
+case "$1" in
+encrypt) base64 | rev ;;
+decrypt) rev | base64 -d ;;
+esac
+"#;
+
+/// Whether a file that stays when the computer is off has this text.
+fn is_readable(room: &Path, text: &str) -> bool {
+    let mut grep = std::process::Command::new("grep");
+    grep.args(["-rqF", "--exclude-dir=memory", "--exclude=*.sh", "-e", text]);
+    grep.arg(room).status().unwrap().success()
+}
+
+/// Waits until both sign-ins are encrypted.
+async fn until_locked(room: &Path, names: &[&str]) {
+    let locked = room.join("library/locked");
+    let is_there = |name: &&str| locked.join(format!("{name}.cred")).is_file();
+    for _ in 0..200 {
+        if names.iter().all(is_there) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("not all of {names:?} are locked");
+}
 
 fn manifest(steam: &Path, state: u32) {
     let text = format!(
@@ -190,6 +219,10 @@ async fn start(name: &str) -> (Tv, PathBuf) {
             steam_pictures: format!("{site}pictures/"),
             ..StoreSites::default()
         },
+        lock: Lock {
+            program: Some(program(room.join("lock.sh"), LOCK, &room)),
+            memory: Some(room.join("memory")),
+        },
         store_window: Some(program(room.join("window.sh"), WINDOW, &room)),
         steam: SteamOptions {
             folder: Some(room.join("Steam")),
@@ -260,6 +293,11 @@ async fn a_game_comes_from_gog_to_the_library() {
         "{asked}"
     );
 
+    until_locked(&room, &["gog-sign-in", "gog-cookies"]).await;
+    assert!(!is_readable(&room, "gog-pass") && !is_readable(&room, "cookie-pass"));
+    let profile = data.join("stores/gog/cookies");
+    assert_eq!(fs::read_to_string(profile).unwrap(), "cookie-pass\n");
+
     let all = [
         ("Another Tide", false, true),
         ("Beneath a Steel Sky", false, true),
@@ -321,6 +359,7 @@ async fn a_game_comes_from_gog_to_the_library() {
     let (status, _) = tv.ask(Method::DELETE, "accounts/gog", None).await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(!data.join("gog/sign-in.json").exists());
+    assert_eq!(fs::read_dir(data.join("locked")).unwrap().count(), 0);
     assert_eq!(tv.shelf().await, [], "nothing of the account is left");
     let body = json!({"store": "gog", "id": "21", "task": "install"});
     let (status, _) = tv.ask(Method::POST, "accounts", Some(body)).await;

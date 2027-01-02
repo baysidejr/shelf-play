@@ -11,6 +11,7 @@ A Linux system for the living-room PC that starts in Media Center. It is an imag
 | Films | VLC comes along and plays them on the whole screen. Discs open by themselves. It plays DVDs without copy protection. |
 | Updates | Once a day the computer gets the newest image in the background. It uses it from its next start on. Settings shows when one is ready. |
 | Going back | The image before stays on the disk. Settings offers it under **This computer**, and the computer then skips the image that was left. If the library is too new for it, the copy from before the upgrade comes back. |
+| Keys and sign-ins | `systemd-creds` encrypts them with the security chip, a key of the system and the account. They are bound to no version of the system, so updates and going back change nothing. |
 | Account | `player`, without a password. Only somebody at the computer can use it. |
 
 `../.github/workflows/system.yml` builds the image and runs [`check.sh`](check.sh), which starts it in a virtual machine,

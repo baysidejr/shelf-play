@@ -193,12 +193,31 @@ on this computer, from the stores themselves for other games, and from files nex
 
 For films without a cover, Media Center can ask [The Movie Database](https://www.themoviedb.org). Get a free key in
 [your account settings there](https://www.themoviedb.org/settings/api), and enter it in Settings, under **Online services**. You can type
-or paste it there, and Media Center says whether it works. The keys are in `keys.json` in the library folder, which you
-can also edit:
+or paste it there, and Media Center says whether it works. You can also put keys in `keys.json` in the library folder:
 
 ```json
 {"tmdb": "your key", "anthropic": "your key", "github": "your key"}
 ```
+
+On the Media Center system, it takes them out of that file and deletes it the next time it reads your keys.
+
+### Where your keys and sign-ins are
+
+The Media Center system encrypts your keys and your sign-ins to GOG and Steam in this app. Opening them takes this
+computer's security chip (TPM), a key that only the system can read, and your account. Without a chip, it takes the
+other two.
+
+- **This helps** when somebody gets the files or a copy of them. With a chip, it also helps when they get the whole drive.
+- **This does not help** when somebody has the whole computer, because it signs in by itself. A harmful program or game
+  that runs on it could also ask for them, as Media Center does.
+- While the computer is on, your sign-ins are also in its memory, because the programs that use them need to read them.
+- After a new mainboard, a cleared chip or some BIOS updates, the chip can't open them any more. Enter your keys and sign
+  in again then.
+- Steam's own program keeps its sign-in itself. The system keeps Wi-Fi passwords in files that only it can read, but it does
+  not encrypt them.
+
+On any other system, or if encrypting fails, they are in files that other accounts can't read. **Online services** says
+which of the two it is for each key.
 
 Both the short key and the long token work. Media Center then sends the title and year of each of those films, and
 nothing else. It shows a cover only when exactly one film fits, so name the folder with the year:

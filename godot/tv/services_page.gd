@@ -65,12 +65,14 @@ func _open(key: Dictionary) -> void:
 	var service: Dictionary = SERVICES[key["name"]]
 	var path: String = "/keys/" + str(key["name"])
 	if key["state"] == "missing":
-		var ways: String = "%s\n\nYou can also put it in this file, and choose Settings again:\n%s" % [
+		var ways: String = "%s\n\nYou can also put it in this file, and choose Settings again. Media Center takes it from there:\n%s" % [
 			service["where"], _host.client.data.path_join("keys.json")]
 		if await _host.ask("%s needs a key" % service["label"], ways, ["Enter your key", "Not now"]) == 0:
 			await _enter(service, path)
 		return
-	match await _host.ask(str(service["label"]), str(service["where"]),
+	var place: String = ("Your key is encrypted, and only this computer can open it." if key["locked"]
+		else "This computer can't encrypt your key. It is in a file that other accounts can't read.")
+	match await _host.ask(str(service["label"]), "%s\n\n%s" % [service["where"], place],
 		["Check the key", "Enter another key", "Take the key away"]):
 		0:
 			_say(service, await _host.client.write(path + "/check", {}))
