@@ -1,7 +1,7 @@
 //! The real window on a stand-in for a store, used with the buttons of a controller. Needs a display, so
 //! `tools/check.sh` runs it.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -51,12 +51,19 @@ const PUSHY: &str = r#"<!DOCTYPE html><title>Pushy</title>
 </script>"#;
 
 fn answer(mut stream: TcpStream, bank: u16, heard: &Sender<String>) -> std::io::Result<()> {
-    let mut lines = BufReader::new(stream.try_clone()?).lines();
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let mut lines = reader.by_ref().lines();
     let first = lines.next().unwrap_or(Ok(String::new()))?;
-    while lines
-        .next()
-        .is_some_and(|line| line.is_ok_and(|line| !line.is_empty()))
-    {}
+    let mut length = 0;
+    while let Some(Ok(line)) = lines.next()
+        && !line.is_empty()
+    {
+        if let Some(("content-length", value)) = line.to_lowercase().split_once(": ") {
+            length = value.parse().unwrap();
+        }
+    }
+    // Closing with a part of it unread can cut off the answer.
+    reader.read_exact(&mut vec![0; length])?;
     let path = first.split(' ').nth(1).unwrap_or("").to_owned();
     let page = match path.as_str() {
         "/game" => GAME.to_owned(),
