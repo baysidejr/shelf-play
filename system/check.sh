@@ -352,6 +352,8 @@ podman push --quiet --tls-verify=false "$here:newer" "$here:latest"
 inside "printf '[[registry]]\nlocation = \"10.0.2.2:5000\"\ninsecure = true\n' >/etc/containers/registries.conf.d/check.conf"
 state_has '"next":null,"before":null' || fail "It names other systems before there are any"
 ask_computer update
+# It may be over before anybody looks, because the update is small here.
+for _ in {1..10}; do state_has '"updatePercent":null' || break; sleep 1; done
 update_is_ready() { state_has '"next":"newer"'; }
 wait_for "The update is ready" 400 update_is_ready
 [[ "$(version)" == "$first" ]] || fail "The system changed while it ran"

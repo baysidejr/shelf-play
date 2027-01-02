@@ -2,6 +2,10 @@ class_name ComputerPage
 extends SettingsPage
 ## What works on this computer, and how it runs.
 
+const SOON: float = 2.0
+
+var _is_waiting: bool = false
+
 
 func rows() -> Array[SettingsRow]:
 	var result: Array[SettingsRow] = await _system_rows()
@@ -36,8 +40,10 @@ func _system_rows() -> Array[SettingsRow]:
 		result.append(SettingsRow.new("Restart to update", _restart_to_update.bind(system["next"]),
 			"Version %s is ready" % system["next"], system["version"]))
 	elif system["isUpdating"]:
+		var percent: Variant = system["updatePercent"]
 		result.append(SettingsRow.new("Getting the newest version", _tell_about_updating,
-			"You can go on playing meanwhile", system["version"]))
+			"You can go on playing meanwhile", "" if percent == null else "%d%%" % percent))
+		_look_again_soon()
 	else:
 		result.append(SettingsRow.new("Look for an update", _update, "The last try did not work"
 			if system["updateFailed"] else "This also happens by itself once a day", system["version"]))
@@ -45,6 +51,17 @@ func _system_rows() -> Array[SettingsRow]:
 		result.append(SettingsRow.new("Go back to the version before", _go_back.bind(system["before"]),
 			"If something stopped working after an update", system["before"]))
 	return result
+
+
+## The page follows an update while somebody looks at it.
+func _look_again_soon() -> void:
+	if _is_waiting:
+		return
+	_is_waiting = true
+	await _host.get_tree().create_timer(SOON).timeout
+	_is_waiting = false
+	if is_instance_valid(_host.settings):
+		_host.settings.news_for("This computer")
 
 
 func _make_room() -> void:

@@ -13,5 +13,14 @@ if [[ -s "$left" ]]; then
     exit 0
   fi
 fi
-bootc upgrade --quiet
+
+# The TV app shows how much is here.
+percent=/run/media-center/update-percent
+rm -f "$percent"
+bootc upgrade --quiet --progress-fd 3 3> >(
+  jq --unbuffered -r 'select(.type == "ProgressBytes" and .bytesTotal > 0) | 100 * .bytes / .bytesTotal | floor' |
+    while read -r now; do
+      echo "$now" >"$percent"
+    done
+)
 /usr/libexec/media-center/state
