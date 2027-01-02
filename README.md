@@ -55,7 +55,7 @@ tools/package.sh
 
 ## Design a theme
 
-Install [Rust](https://rustup.rs), then run this from the repository. On Windows, use Git Bash.
+Install [Rust](https://rustup.rs), then run this from the repository.
 
 ```sh
 tools/studio.sh
@@ -100,7 +100,7 @@ tools/check.sh
 ```
 
 It downloads the pinned Godot editor into `.tools/` the first time. CI runs the same script for each
-pull request, and checks Theme Studio on Windows too. The `package` label also builds the finished programs, installs them, and
+pull request. The `package` label also builds the finished programs, installs them, and
 runs all checks on release builds with `tools/check.sh --release`. `main` always does.
 
 ## Change a contract

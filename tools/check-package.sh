@@ -26,9 +26,7 @@ setup=("$room/unpacked/media-center-setup" --programs "$room/programs" --data "$
 "${setup[@]}"
 installed=("$room"/programs/versions/*/)
 installed="${installed[0]%/}"
-for name in media-center theme-studio; do
-  grep -qrx "Icon=$installed/icons/$name.png" "$XDG_DATA_HOME/applications" || fail "$name has no icon in the menu"
-done
+grep -qx "Icon=$installed/icons/media-center.png" "$XDG_DATA_HOME/applications/media-center.desktop" || fail "It has no icon in the menu"
 
 echo "The window of the stores is there, and finds everything that it is made of"
 result=0

@@ -89,8 +89,8 @@ pub fn gog_task(root: &Path, relative: &str, game: &str) -> Result<PlayTask, Can
         .filter(|task| task.r#type == "FileTask")
         .ok_or(CannotPlay::Unclear)?;
 
-    // The real paths only prove that nothing leads out of the game's folder. Older games cannot
-    // read the form that Windows gives those, so the plain ones are used.
+    // The real paths only prove that nothing leads out of the game's folder. The game gets
+    // the path that the owner approved.
     let below = |path: &str| {
         let path = path.replace('\\', "/");
         let path = path.trim_end_matches('/');

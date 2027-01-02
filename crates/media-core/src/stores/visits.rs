@@ -111,9 +111,7 @@ impl Visits {
         command.args(["--store", name(store), "--cart", cart, "--profile"]);
         command.arg(self.folder.join(name(store))).args(more);
         // Only there may a program move the pointer. A Wayland session has room for such programs.
-        if cfg!(target_os = "linux") {
-            command.env("GDK_BACKEND", "x11");
-        }
+        command.env("GDK_BACKEND", "x11");
         command
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -145,8 +143,7 @@ impl Visits {
 }
 
 fn usual_window() -> Option<Vec<OsString>> {
-    let name = format!("store-window{}", std::env::consts::EXE_SUFFIX);
-    let program = std::env::current_exe().ok()?.with_file_name(name);
+    let program = std::env::current_exe().ok()?.with_file_name("store-window");
     program.is_file().then(|| vec![program.into()])
 }
 

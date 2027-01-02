@@ -1,23 +1,10 @@
 #!/usr/bin/env bash
 # Runs every check that CI runs. With `--release` it tests the programs as they are built for a package.
-# On Windows, run this from Git Bash. It only checks Theme Studio there, because Media Center is for Linux.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 profile=dev
 if [[ "${1:-}" == --release ]]; then
   profile=release
-fi
-
-if [[ "$(uname -s)" != Linux ]]; then
-  studio=(-p studio-core -p theme-mcp -p theme-model -p history-model -p packaging -p loopback)
-  cargo clippy "${studio[@]}" --all-targets --locked -- --deny warnings
-  cargo test --profile "$profile" "${studio[@]}" --locked
-  godot="$(tools/install-godot.sh)"
-  "$godot" --headless --path godot --import
-  "$godot" --headless --path godot --script res://tests/run_studio.gd
-  "$godot" --headless --path godot --script res://tests/run_stories.gd
-  cargo test --profile "$profile" --locked -p theme-mcp --test preview -- --ignored
-  exit
 fi
 
 cargo fmt --all --check

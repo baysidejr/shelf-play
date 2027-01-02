@@ -10,15 +10,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-sysinfo = { version = "0.40.5", default-features = false, features = ["disk"] }
-
-[dev-dependencies]
-serde_json.workspace = true
-
-[target.'cfg(target_os = "linux")'.dependencies]
 gilrs = "0.11"
+sysinfo = { version = "0.40.5", default-features = false, features = ["disk"] }
 x11rb = "0.13"
-
-[target.'cfg(windows)'.dependencies]
-serde_json.workspace = true
-winapi-easy = { version = "=0.3.0", default-features = false, features = ["input", "process", "ui"] }

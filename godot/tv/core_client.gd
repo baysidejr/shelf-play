@@ -8,7 +8,7 @@ signal changed(topics: Array[String])
 
 const API_VERSION: int = 1
 const START_SECONDS: float = 20.0
-## A service that was cut off leaves its address behind. On Windows nothing says that nobody is there.
+## A service that was cut off leaves its address behind.
 const JOIN_SECONDS: float = 2.0
 const RETRY_SECONDS: float = 0.1
 const REPLY_SECONDS: float = 30.0

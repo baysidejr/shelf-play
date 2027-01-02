@@ -282,9 +282,9 @@
       "references": [
         "FR-30"
       ],
-      "given": "Windows, Linux and macOS test hosts with different players and readers",
+      "given": "Linux test hosts, with and without the Media Center system, and with different players and readers",
       "when": "a capability probe runs with one provider removed on each host",
-      "then": "each unsupported action has a reason and all supported local reads continue without a Windows-specific dependency."
+      "then": "each unsupported action has a reason and all supported local reads continue."
     },
     {
       "id": "AC-28",

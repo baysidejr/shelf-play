@@ -479,7 +479,7 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
             });
             // A disc in the drive, once the test puts it there.
             let inserted = data.join("inserted");
-            let drives = drives.with_discs(move |_| {
+            let drives = drives.with_discs(move || {
                 vec![DiscDrive {
                     device: "E:".into(),
                     disc: inserted.is_dir().then(|| Disc {

@@ -287,9 +287,7 @@ func _visit(store: String, id: Variant) -> void:
 	host.noticed.emit("Opening %s" % StorePart.NAMES[store])
 	var reply: Dictionary = await host.client.write("/store/visits", {"store": store, "id": id})
 	_is_opening = false
-	if reply["status"] == 202:
-		host.make_way()
-	else:
+	if reply["status"] != 202:
 		host.say_why(reply)
 
 

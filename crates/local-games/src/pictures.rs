@@ -17,27 +17,15 @@ const PICTURES: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
 pub struct Clients {
     /// The folders that hold `appcache`.
     pub steam: Vec<PathBuf>,
-    /// The `webcache` folder of GOG Galaxy.
-    pub galaxy: Option<PathBuf>,
 }
 
 impl Clients {
     /// The usual places on this computer. A library folder can be the client's folder too.
     pub fn usual() -> Self {
-        let below = |variable: &str, folder: &str| {
-            let base = std::env::var_os(variable).filter(|base| !base.is_empty())?;
-            Some(Path::new(&base).join(folder))
-        };
-        let steam = if cfg!(windows) {
-            vec![below("ProgramFiles(x86)", "Steam")]
-        } else if cfg!(target_os = "macos") {
-            vec![below("HOME", "Library/Application Support/Steam")]
-        } else {
-            vec![below("HOME", ".local/share/Steam")]
-        };
+        let home = std::env::var_os("HOME").filter(|home| !home.is_empty());
+        let steam = home.map(|home| Path::new(&home).join(".local/share/Steam"));
         Self {
-            steam: steam.into_iter().flatten().collect(),
-            galaxy: below("ProgramData", "GOG.com/Galaxy/webcache").filter(|_| cfg!(windows)),
+            steam: steam.into_iter().collect(),
         }
     }
 
@@ -66,11 +54,6 @@ impl Clients {
                     .find(|found| *found != Pictures::default())
                     .unwrap_or_default()
             }
-            _ if copy.provider == Provider::Gog => self
-                .galaxy
-                .as_ref()
-                .map(|galaxy| galaxy_pictures(galaxy, &copy.external_id))
-                .unwrap_or_default(),
             _ => Pictures::default(),
         }
     }
@@ -85,22 +68,6 @@ fn steam_pictures(steam: &Path, id: &str) -> Pictures {
     Pictures {
         cover: named("library_600x900.jpg").or_else(|| named("library_capsule.jpg")),
         backdrop: named("library_hero.jpg"),
-    }
-}
-
-/// Galaxy has a folder for each of its users. The other folders next to those hold web pages.
-fn galaxy_pictures(galaxy: &Path, id: &str) -> Pictures {
-    let files: Vec<PathBuf> = entries(galaxy)
-        .into_iter()
-        .flat_map(|user| entries(&user.join("gog").join(id)))
-        .collect();
-    let ending = |end: &str| {
-        let files = files.iter().filter(|file| name(file).ends_with(end));
-        newest(files.cloned())
-    };
-    Pictures {
-        cover: ending("_glx_vertical_cover.webp"),
-        backdrop: ending("_glx_bg_top_padding_7.webp"),
     }
 }
 

@@ -15,7 +15,7 @@ use local_games::{CannotPlay, Contents, Film, PlayTask, Seen, film, gog_task, sc
 use serde::Deserialize;
 
 use crate::cartridges::{Distrust, Drives, find};
-use crate::choices::{brings_vlc, film_player, power_dvd, vlc};
+use crate::choices::{brings_vlc, film_player, vlc};
 use crate::discs;
 use crate::proton;
 use crate::roots::{Root, read_roots};
@@ -175,7 +175,6 @@ const FILM: &str = "{film}";
 const DRIVE: &str = "{drive}";
 /// Stands for the address that VLC wants for a disc or its copy, and for a film just its file.
 const VLC_ADDRESS: &str = "{address}";
-#[cfg(not(target_os = "macos"))]
 const VLC: [&str; 4] = [
     "--fullscreen",
     "--play-and-exit",
@@ -183,10 +182,6 @@ const VLC: [&str; 4] = [
     "--no-one-instance",
     VLC_ADDRESS,
 ];
-/// VLC refuses to start with an option that it doesn't know, and it has none for this here.
-#[cfg(target_os = "macos")]
-const VLC: [&str; 3] = ["--fullscreen", "--play-and-exit", VLC_ADDRESS];
-
 fn just_the_film() -> Vec<String> {
     vec![FILM.into()]
 }
@@ -207,7 +202,6 @@ impl Player {
     }
 
     fn program(&self, arguments: &[String], film: &Path, drive: &str) -> Program {
-        let film = &with_own_slashes(film);
         let arguments = arguments.iter().map(|argument| match argument.as_str() {
             // Not every path is text.
             FILM => film.into(),
@@ -227,15 +221,6 @@ impl Player {
     }
 }
 
-/// The library writes `/` everywhere. VLC on Windows shows an empty window for a file with one in its path.
-fn with_own_slashes(path: &Path) -> PathBuf {
-    if cfg!(windows) {
-        path.components().collect()
-    } else {
-        path.into()
-    }
-}
-
 /// See <https://wiki.videolan.org/Media_resource_locator/>.
 fn vlc_address(film: &Path) -> OsString {
     let kind = if film.join("VIDEO_TS").is_dir() {
@@ -245,10 +230,6 @@ fn vlc_address(film: &Path) -> OsString {
     } else {
         return film.into();
     };
-    if cfg!(windows) {
-        let film = film.to_string_lossy().replace('\\', "/");
-        return format!("{kind}:///{film}").into();
-    }
     // The path starts with the third slash.
     let mut address = OsString::from(format!("{kind}://"));
     address.push(film);
@@ -259,13 +240,6 @@ fn vlc_address(film: &Path) -> OsString {
 pub fn player(data: &Path) -> std::io::Result<Option<Player>> {
     let player = match film_player(data)? {
         FilmPlayer::System => return Ok(None),
-        // An update of PowerDVD can move it, so it is looked up each time.
-        FilmPlayer::PowerDvd => Player {
-            program: power_dvd().ok_or(ErrorKind::NotFound)?,
-            arguments: just_the_film(),
-            disc_arguments: None,
-            stays: false,
-        },
         // It closes when the film is over, so that the TV app comes back.
         FilmPlayer::Vlc => Player {
             program: vlc().ok_or(ErrorKind::NotFound)?,
@@ -277,7 +251,7 @@ pub fn player(data: &Path) -> std::io::Result<Option<Player>> {
                 VLC.map(Into::into).into()
             },
             disc_arguments: None,
-            stays: cfg!(not(target_os = "macos")),
+            stays: true,
         },
         FilmPlayer::Own => serde_json::from_slice(&std::fs::read(data.join("player.json"))?)?,
     };
@@ -292,9 +266,6 @@ pub fn player(data: &Path) -> std::io::Result<Option<Player>> {
 fn run_for(program: &Program, shortest: Duration, trouble: Option<&'static str>) -> Started {
     let mut child = match desktop::start(program) {
         Ok(child) => child,
-        Err(error) if desktop::needs_administrator(&error) => {
-            return Started::No("NEEDS_ADMINISTRATOR");
-        }
         Err(error) if error.kind() == ErrorKind::NotFound => return Started::No("COPY_MISSING"),
         Err(_) => return Started::No("DID_NOT_START"),
     };
@@ -398,8 +369,7 @@ mod tests {
         while !root.path.join("Steel/bin/played").exists() {
             std::thread::sleep(Duration::from_millis(10));
         }
-        // Windows keeps the file of a running program.
-        let _ = fs::remove_dir_all(&root.path);
+        fs::remove_dir_all(&root.path).unwrap();
     }
 
     #[tokio::test]
@@ -447,21 +417,19 @@ mod tests {
         assert_eq!(end.await, Ok(End::Over));
 
         // umu that can't get Proton.
-        if cfg!(unix) {
-            let fails = Program {
-                path: "/bin/sh".into(),
-                folder: root.path.clone(),
-                arguments: Arguments::List(vec!["-c".into(), "echo no internet; exit 1".into()]),
-                environment: Vec::new(),
-                says: Some(data.join("said")),
-            };
-            let Started::Running(end) = run_for(&fails, TOO_SOON, Some(NO_PROTON)) else {
-                panic!("it did not start");
-            };
-            assert_eq!(end.await, Ok(End::Failed(NO_PROTON)));
-            let said = fs::read_to_string(data.join("said")).unwrap();
-            assert_eq!(said, "no internet\n");
-        }
+        let fails = Program {
+            path: "/bin/sh".into(),
+            folder: root.path.clone(),
+            arguments: Arguments::List(vec!["-c".into(), "echo no internet; exit 1".into()]),
+            environment: Vec::new(),
+            says: Some(data.join("said")),
+        };
+        let Started::Running(end) = run_for(&fails, TOO_SOON, Some(NO_PROTON)) else {
+            panic!("it did not start");
+        };
+        assert_eq!(end.await, Ok(End::Failed(NO_PROTON)));
+        let said = fs::read_to_string(data.join("said")).unwrap();
+        assert_eq!(said, "no internet\n");
 
         fs::remove_file(&program).unwrap();
         assert!(matches!(
@@ -479,16 +447,21 @@ mod tests {
     fn a_disc_can_need_other_arguments() {
         let list = |chosen: serde_json::Value| {
             let player: Player = serde_json::from_value(chosen).unwrap();
-            let Arguments::List(list) = player.disc(Path::new("E:/"), "E:").arguments else {
+            let Arguments::List(list) = player
+                .disc(Path::new("/run/media/HARBOR"), "/dev/sr0")
+                .arguments
+            else {
                 panic!("a list was given");
             };
             list
         };
-        let drive = if cfg!(windows) { "E:\\" } else { "E:/" };
-        assert_eq!(list(serde_json::json!({"program": "player"})), [drive]);
+        assert_eq!(
+            list(serde_json::json!({"program": "player"})),
+            ["/run/media/HARBOR"]
+        );
         let own = serde_json::json!({"program": "player", "arguments": ["{film}"],
-            "discArguments": ["dvd:///{drive}/", "{film}"]});
-        assert_eq!(list(own), ["dvd:///E:/", drive]);
+            "discArguments": ["dvd://{drive}", "{film}"]});
+        assert_eq!(list(own), ["dvd:///dev/sr0", "/run/media/HARBOR"]);
     }
 
     #[test]
@@ -499,30 +472,12 @@ mod tests {
         fs::create_dir_all(folder.join("bluray/BDMV")).unwrap();
         for kind in ["dvd", "bluray"] {
             let film = folder.join(kind);
-            let start = if cfg!(windows) { "///" } else { "//" };
-            let path = film.display().to_string().replace('\\', "/");
-            let expected = format!("{kind}:{start}{path}");
+            let expected = format!("{kind}://{}", film.display());
             assert_eq!(vlc_address(&film), OsString::from(expected));
         }
         let file = folder.join("film.mkv");
         assert_eq!(vlc_address(&file), file.as_os_str());
         fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn a_player_gets_no_mixed_slashes() {
-        let vlc = Player {
-            program: "vlc.exe".into(),
-            arguments: vec![VLC_ADDRESS.into(), FILM.into()],
-            disc_arguments: None,
-            stays: true,
-        };
-        let film = Path::new("C:/Films").join("Harbor (2001)/Harbor.mp4");
-        let Arguments::List(list) = vlc.film(&film).arguments else {
-            panic!("a list was given");
-        };
-        assert_eq!(list, [r"C:\Films\Harbor (2001)\Harbor.mp4"; 2]);
     }
 
     #[test]
