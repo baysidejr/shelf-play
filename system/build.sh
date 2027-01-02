@@ -54,7 +54,7 @@ systemctl disable sshd.service sshd.socket || true
 ssh-keygen -q -t ed25519 -N '' -f /tmp/host-key
 settings="$(sshd -T -h /tmp/host-key -C user=player,host=tv,addr=192.0.2.1)"
 for line in "passwordauthentication no" "kbdinteractiveauthentication no"; do
-  grep -qx "$line" <<<"$settings" || { echo "SSH lacks: $line" >&2; exit 1; }
+  grep -qix "$line" <<<"$settings" || { echo "SSH lacks: $line" >&2; exit 1; }
 done
 
 # The ID stays, because programs of the base system ask for it.
