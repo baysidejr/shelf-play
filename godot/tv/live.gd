@@ -673,6 +673,12 @@ static func _why_not(title: String, code: String) -> String:
 			return "No player opens %s. Settings says what works here, and why the rest doesn't." % title
 		"NO_DISC":
 			return "Put in the disc with %s first." % title
+		"PROTECTED_DVD":
+			return "%s has copy protection. Turn on Protected DVDs in Settings, under Film player." % title
+		"PROTECTED_BLURAY":
+			return "%s has copy protection. Turn on Protected Blu-rays in Settings, under Film player." % title
+		"FILM_UNREADABLE":
+			return "The player could not open %s. Is the disc clean? For a Blu-ray, MakeMKV may want a key, or the drive may not allow it." % title
 		"NO_STEAM":
 			return "Steam could not be opened."
 		"WRONG_SYSTEM":

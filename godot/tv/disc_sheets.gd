@@ -36,7 +36,9 @@ func follow() -> void:
 		if drive["film"] != null and not before.has(drive["id"]):
 			var film: Dictionary = drive["film"]
 			var kind: String = KINDS[film["kind"]]
-			if await _host.ask(film["title"], "The %s is ready." % kind, ["Play", "Not now"]) == 0:
+			var text: String = ("The %s is ready. Its menu works with the directions and Ok. Play pauses the film, and " +
+				"Menu brings the menu back.") % kind
+			if await _host.ask(film["title"], text, ["Play", "Not now"]) == 0:
 				await _play(drive)
 			return
 

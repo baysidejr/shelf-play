@@ -14,6 +14,8 @@
 //! | `GET`, `POST /v1/folders` | The folders with games and films, and add one |
 //! | `DELETE /v1/folders/{name}` | Take a folder off the list. Nothing in it changes |
 //! | `GET /v1/capabilities` | What works on this computer, and why the rest does not |
+//! | `GET`, `POST /v1/protected-discs` | Whether our own system plays discs with copy protection |
+//! | `PUT /v1/protected-discs/key` | Give MakeMKV the owner's key. It keeps that itself |
 //! | `GET`, `POST /v1/computer` | The version of our own system, and sleep, restart or update it |
 //! | `GET`, `POST /v1/wifi` | The networks around our own system. Connect to one, or forget it |
 //! | `GET`, `POST /v1/bluetooth` | The controllers and headphones around it. Pair one, or forget it |
@@ -79,15 +81,15 @@ use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
     API_VERSION, AccountsView, ActivatePackage, AddFolder, Appearance, AppearanceView,
-    AskBluetooth, AskForGame, AskRemoteAccess, AskSound, AskWifi, BackupPlan, Behind,
-    BluetoothView, CapabilityReport, Changes, CheckedCollection, ChoicesView, Choose, ComputerView,
-    CopiesView, CopyGame, DeviceState, DevicesView, Diagnostics, DiscFilm, DraftView, DriveGame,
-    FolderView, FoldersView, Hello, HistoryPage, HomeResult, JobView, KeepKey, KeepTimeline,
-    KeyName, KeyState, KeyView, LaunchRequest, LaunchState, Problem, RegisterCartridge,
-    RemoteAccessView, RunOnComputer, ShareTimelines, SharedTimelines, ShownTheme, SoundView,
-    StartBackup, StoreCountry, StoreName, StorePage, StoreSettings, StoreShelf, TagNews, TagTarget,
-    TagsView, TimelinesView, VisitStore, WaitingPackage, WifiView, WorkPage, WorkView,
-    WriteTimelines,
+    AskBluetooth, AskForGame, AskProtectedDiscs, AskRemoteAccess, AskSound, AskWifi, BackupPlan,
+    Behind, BluetoothView, CapabilityReport, Changes, CheckedCollection, ChoicesView, Choose,
+    ComputerView, CopiesView, CopyGame, DeviceState, DevicesView, Diagnostics, DiscFilm, DraftView,
+    DriveGame, FolderView, FoldersView, Hello, HistoryPage, HomeResult, JobView, KeepKey,
+    KeepTimeline, KeyName, KeyState, KeyView, LaunchRequest, LaunchState, Problem, ProtectedDiscs,
+    RegisterCartridge, RemoteAccessView, RunOnComputer, ShareTimelines, SharedTimelines,
+    ShownTheme, SoundView, StartBackup, StoreCountry, StoreName, StorePage, StoreSettings,
+    StoreShelf, TagNews, TagTarget, TagsView, TimelinesView, VisitStore, WaitingPackage, WifiView,
+    WorkPage, WorkView, WriteTimelines,
 };
 use domain::{Day, Id, Provider, WorkKind};
 use installer::InstallError;
@@ -114,6 +116,8 @@ use crate::gog_games::GogError;
 use crate::home::{self, Home, HomeError};
 use crate::keys::Keys;
 use crate::log::Log;
+use crate::makemkv::makemkv;
+use crate::protected::Protected;
 use crate::roots::{FolderError, add_folder, folders, read_roots, remove_folder};
 use crate::shared::SharedError;
 use crate::stores::{Look, Stores, VisitError, countries, country, usual_country};
@@ -127,7 +131,7 @@ const PAGE: usize = 50;
 const MOST_STORE_PAGES: u32 = 100;
 const RECENT: usize = 20;
 /// These wait for something else on purpose. The log says how long a launch took.
-const WAITS: [&str; 13] = [
+const WAITS: [&str; 14] = [
     "/v1/accounts",
     "/v1/accounts/{store}",
     "/v1/collection",
@@ -139,6 +143,7 @@ const WAITS: [&str; 13] = [
     "/v1/keys/{name}",
     "/v1/keys/{name}/check",
     "/v1/launches",
+    "/v1/protected-discs/key",
     "/v1/store",
     "/v1/store/visits",
 ];
@@ -154,6 +159,7 @@ pub struct Service<L> {
     pub cartridges: Arc<Cartridges>,
     pub copies: Arc<Copies>,
     pub discs: Arc<Discs>,
+    pub protected: Arc<Protected>,
     pub backups: Arc<Backups>,
     pub covers: Arc<Covers>,
     pub keys: Arc<Keys>,
@@ -187,6 +193,11 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/diagnostics", get(diagnostics))
         .route("/v1/choices", get(chosen).put(choose))
         .route("/v1/computer", get(computer).post(run_computer_task))
+        .route(
+            "/v1/protected-discs",
+            get(protected_discs).post(ask_protected_discs),
+        )
+        .route("/v1/protected-discs/key", put(keep_makemkv_key))
         .route(
             "/v1/remote-access",
             get(remote_access).post(ask_remote_access),
@@ -574,6 +585,62 @@ async fn run_computer_task<L: Launcher + 'static>(
     }
 }
 
+async fn protected_discs<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Reply<ProtectedDiscs> {
+    if !service.computer.is_ours() {
+        return Err(Refused::not_found());
+    }
+    Ok(Json(service.protected.view()))
+}
+
+/// Turning it on takes a while, and the answer doesn't wait for it.
+async fn ask_protected_discs<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<AskProtectedDiscs>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(AskProtectedDiscs { kind, on }) = body?;
+    if !service.computer.is_ours() {
+        return Err(Refused::not_found());
+    }
+    let protected = service.protected.clone();
+    if on {
+        tokio::task::spawn_blocking(move || protected.get(kind));
+        return Ok(StatusCode::ACCEPTED);
+    }
+    let done = tokio::task::spawn_blocking(move || protected.forget(kind)).await;
+    done.map_err(std::io::Error::other)
+        .flatten()
+        .map_err(|error| {
+            service.log.problem("what opens protected discs", &error);
+            let message = "That could not be turned off now. Try again in a while.";
+            Refused::new(StatusCode::CONFLICT, "REFUSED", message)
+        })?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn keep_makemkv_key<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<KeepKey>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    // The text of this error can quote the key.
+    let Json(KeepKey { key }) = body.map_err(|_| Refused::invalid("That is not a key."))?;
+    let is_plain = |letter: char| letter.is_ascii_graphic();
+    if key.is_empty() || key.starts_with('-') || !key.chars().all(is_plain) {
+        return Err(Refused::invalid("That is not a key."));
+    }
+    let tool = makemkv(&service.data).map_err(LibraryError::Io)?;
+    let tool = tool.ok_or_else(Refused::not_found)?;
+    if tool.register(&key).await.map_err(LibraryError::Io)? {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let message = "MakeMKV refuses this key. Look for a missing letter.";
+    Err(Refused::new(StatusCode::CONFLICT, "REFUSED", message))
+}
+
 async fn remote_access<L: Launcher + 'static>(
     State(service): Shared<L>,
     _: Caller,
@@ -908,6 +975,7 @@ async fn capabilities<L: Launcher + 'static>(
         covers: service.covers.status(),
         store_window: service.stores.visits.is_set_up(),
         gogdl: service.accounts.gog.is_set_up(),
+        is_ours: service.computer.is_ours(),
     };
     let report = tokio::task::spawn_blocking(move || report(&service.data, now)).await;
     Ok(Json(report.map_err(|error| {

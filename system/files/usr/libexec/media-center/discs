@@ -1,0 +1,78 @@
+#!/usr/bin/bash
+# Gets what opens discs with copy protection, or removes it: discs get|forget dvd|bluray <folder>
+# The system doesn't bring this along, because not every country allows it. The owner turns it on in Settings.
+# Nothing here needs more rights than the account of the TV has. The film player looks in <folder>/lib.
+set -euo pipefail
+what="${1:-}" kind="${2:-}" folder="${3:-}"
+[[ "$folder" == /* ]] || { echo "usage: discs get|forget dvd|bluray <folder>" >&2; exit 1; }
+# Programs of the system itself run here, not what this gets.
+unset LD_LIBRARY_PATH
+makemkv=com.makemkv.MakeMKV
+
+# Everything is ready before it takes its place.
+draft=""
+trap 'rm -rf "${draft:-}"' EXIT
+make_draft() {
+  mkdir -p "$(dirname "$folder")"
+  draft="$(mktemp -d "$folder.XXXXXX")"
+  chmod 0755 "$draft"
+  mkdir "$draft/lib"
+}
+put_in_place() {
+  rm -rf "$folder"
+  mv -T "$draft" "$folder"
+}
+
+# libdvdcss by VideoLAN, under the GPL: https://www.videolan.org/developers/libdvdcss.html
+# RPM Fusion builds it for Fedora and signs it.
+get_dvd() {
+  local page package work
+  page="https://download1.rpmfusion.org/free/fedora/tainted/$(rpm -E %fedora)/x86_64/l/"
+  package="$(curl -fsSL --retry 3 --max-time 60 "$page" |
+    grep -oE 'libdvdcss-[0-9][A-Za-z0-9._~-]*\.x86_64\.rpm' | sort -uV | tail -1)"
+  [[ -n "$package" ]] || { echo "RPM Fusion has no libdvdcss for this system" >&2; exit 1; }
+  make_draft
+  work="$draft/work"
+  mkdir "$work"
+  curl -fsSL --retry 3 --max-time 300 --max-filesize 5000000 --output "$work/package.rpm" "$page$package"
+  # Only this key counts, whatever else the system trusts.
+  rpmkeys --dbpath "$work/keys" --import /usr/share/media-center/rpmfusion-free.gpg
+  rpmkeys --dbpath "$work/keys" --define '_pkgverify_level all' --checksig "$work/package.rpm"
+  (cd "$work" && rpm2cpio package.rpm | cpio --extract --make-directories --quiet)
+  cp -L "$work/usr/lib64/libdvdcss.so.2" "$draft/lib/"
+  cp "$work/usr/share/licenses/libdvdcss/COPYING" "$draft/"
+  rm -rf "$work"
+  put_in_place
+  echo "Got $package"
+}
+
+# MakeMKV by GuinpinSoft, which is not open source: https://www.makemkv.com. Flathub signs what it has. In there
+# is also libmmbd, which makes MakeMKV unlock a disc while another program plays it: https://www.makemkv.com/libmmbd
+get_bluray() {
+  flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+  flatpak install --user --noninteractive --no-related --or-update flathub "$makemkv"
+  local library
+  library="$(flatpak info --user --show-location "$makemkv")/files/lib/libmmbd.so.0"
+  [[ -f "$library" ]] || { echo "MakeMKV came without libmmbd" >&2; exit 1; }
+  make_draft
+  # It has to be as old as MakeMKV, so this leads to the one that is installed.
+  ln -s "${library/"$(flatpak info --user --show-commit "$makemkv")"/active}" "$draft/lib/libmmbd.so.0"
+  [[ -f "$draft/lib/libmmbd.so.0" ]] || { echo "MakeMKV is not where it should be" >&2; exit 1; }
+  put_in_place
+  echo "Got MakeMKV"
+}
+
+case "$what $kind" in
+  "get dvd") get_dvd ;;
+  "get bluray") get_bluray ;;
+  "forget dvd") rm -rf "$folder" ;;
+  "forget bluray")
+    rm -rf "$folder"
+    if flatpak info --user "$makemkv" >/dev/null 2>&1; then
+      flatpak uninstall --user --noninteractive "$makemkv"
+      # What it ran on is large.
+      flatpak uninstall --user --noninteractive --unused
+    fi
+    ;;
+  *) echo "usage: discs get|forget dvd|bluray <folder>" >&2; exit 1 ;;
+esac

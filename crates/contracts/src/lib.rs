@@ -11,6 +11,7 @@ mod fixture;
 mod job;
 mod launch;
 mod projection;
+mod protected;
 mod remote_access;
 mod service;
 mod setup;
@@ -40,6 +41,7 @@ pub use projection::{
     EditionSummary, EventPicture, Highlight, HistoryView, Place, Projection, SourceSummary,
     WorkCard, WorkDetail,
 };
+pub use protected::{AskProtectedDiscs, ProtectedDiscs, ProtectedState};
 pub use remote_access::{AskRemoteAccess, RemoteAccessView};
 pub use service::{
     API_VERSION, Change, Changes, Hello, HistoryPage, HomeResult, Problem, Profile, Snapshot,

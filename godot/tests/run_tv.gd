@@ -933,6 +933,7 @@ func _look_after_the_computer() -> void:
 	await _no_sheet()
 	await _choose_in_settings("Look for an update")
 	await _notice("Media Center looks for an update. This page says when one is ready.")
+	await _turn_on_protected_discs()
 	await _choose_in_settings("Go back to the version before")
 	await _sheet("Go back?")
 	_live.press("down")
@@ -941,6 +942,22 @@ func _look_after_the_computer() -> void:
 	await _no_sheet()
 	await _let_another_computer_in()
 	await _connect_things()
+
+
+## What gets them from the internet is a stand-in that takes a second.
+func _turn_on_protected_discs() -> void:
+	await _choose_in_settings("Protected Blu-rays")
+	await _sheet("Turn on Protected Blu-rays?")
+	_live.press("down")
+	await _picture("protected-blu-rays")
+	_live.press("ok")
+	await _notice("Getting it from the internet. This page says when it is ready.")
+	await _notice("Protected Blu-rays play now.")
+	await _until("the page shows it", func() -> bool: return _row("Key for MakeMKV") != null)
+	_expect(_row("Protected Blu-rays").is_on and not _row("Protected DVDs").is_on, "only one is on")
+	await _picture("protected-discs")
+	await _choose_in_settings("Protected Blu-rays")
+	await _notice("Protected Blu-rays: off")
 
 
 func _let_another_computer_in() -> void:

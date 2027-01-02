@@ -170,6 +170,9 @@ echo "Game: $(difference media-center game), after it: $(difference media-center
 (($(difference media-center game) >= 10)) || fail "The game was not in front"
 (($(difference media-center after-game) <= 9)) || fail "Media Center did not come back"
 
+# Presses buttons on the controller that the next step plugs in.
+press() { inside "echo '$*' >/run/controller"; sleep 4; }
+
 home_button() {
   say "The Home button leaves a game, and goes back to it"
   inside 'cat >/root/controller' <"$(dirname "$0")/controller.py"
@@ -179,7 +182,6 @@ home_button() {
   # shellcheck disable=SC2016
   inside 'getfacl --omit-header --absolute-names $(ls /dev/input/event* | tail -1)
     tr "\0" "\n" </proc/$(pgrep -x media-core | head -1)/environ | grep "DISPLAY\|DESKTOP"' || true
-  press() { inside "echo '$*' >/run/controller"; sleep 4; }
   on_tv 'vkcube --wsi xcb --c 100000 --width 1920 --height 1080' >"$pictures/game.log" 2>&1 &
   sleep 8
   press home
@@ -328,13 +330,55 @@ film() {
 }
 goes_on_without film
 
-# It has no copy protection, so this says nothing about discs from a shop.
+# What opens protected discs comes from the internet, once the owner wants it.
+protected() {
+  say "Protected discs"
+  echo "Now: $(api protected-discs)"
+  [[ -z "$(inside 'ldconfig -p | grep dvdcss; rpm -q --quiet libdvdcss && echo libdvdcss')" ]] ||
+    fail "The system brings along what it should only get"
+  api protected-discs '{"kind": "dvd", "on": true}'
+  api protected-discs '{"kind": "bluray", "on": true}'
+  is_on() { api protected-discs | jq -e ".$1 == \"on\""; }
+  wait_for "DVDs can play" 60 is_on dvd
+  wait_for "Blu-rays can play" 500 is_on bluray
+  tools="/home/player/.local/share/Media Center/disc-tools"
+  # Every call into it starts MakeMKV, as the film player does with a protected Blu-ray.
+  inside 'cat >/tmp/unlock.py' <<'END'
+import ctypes, sys
+library = ctypes.CDLL(sys.argv[1])
+library.aacs_init.restype = ctypes.c_void_p
+made = library.aacs_init()
+print("MakeMKV answers" if made else "MakeMKV is silent", flush=True)
+library.aacs_close(ctypes.c_void_p(made))
+END
+  answer="$(on_tv "env HOME=/home/player MMBD_TRACE=1 MAKEMKVCON=/usr/libexec/media-center/makemkvcon \
+    timeout 60 python3 /tmp/unlock.py '$tools/bluray/lib/libmmbd.so.0' 2>&1")" || true
+  echo "$answer"
+  [[ "$answer" == *"MakeMKV answers"* ]] || fail "MakeMKV does not work with the film player"
+  echo "Its drives: $(on_tv "env HOME=/home/player flatpak run --user --command=makemkvcon \
+    com.makemkv.MakeMKV -r --cache=1 info disc:9999 2>&1" | grep -a "DRV:0\|MSG" || true)"
+}
+goes_on_without protected
+
+# It has a menu and no copy protection, so this says nothing about discs from a shop.
 disc() {
   say "A DVD"
-  ffmpeg -loglevel error -f lavfi -i color=blue:size=720x480:rate=30000/1001 -f lavfi -i sine -t 30 \
-    -target ntsc-dvd -aspect 16:9 "$room/disc.mpg"
-  VIDEO_FORMAT=NTSC dvdauthor -o "$room/disc" -t "$room/disc.mpg"
-  VIDEO_FORMAT=NTSC dvdauthor -o "$room/disc" -T
+  local part
+  for part in "green 4 menu" "blue 30 film"; do
+    read -r color length name <<<"$part"
+    ffmpeg -loglevel error -f lavfi -i "color=$color:size=720x480:rate=30000/1001" -f lavfi -i sine -t "$length" \
+      -target ntsc-dvd -aspect 16:9 "$room/$name.mpg"
+  done
+  convert -size 720x480 xc:transparent +antialias -fill none -stroke white -strokewidth 4 \
+    -draw "rectangle 100,100 300,200" "PNG8:$room/button.png"
+  spumux <(echo "<subpictures><stream><spu force='yes' start='0' highlight='$room/button.png'
+    select='$room/button.png'><button name='play' x0='100' y0='100' x1='302' y1='202'/></spu></stream></subpictures>") \
+    <"$room/menu.mpg" >"$room/with-button.mpg"
+  VIDEO_FORMAT=NTSC dvdauthor -x <(echo "<dvdauthor dest='$room/disc'><vmgm/><titleset>
+    <menus><video format='ntsc' aspect='16:9'/><pgc entry='root'><vob file='$room/with-button.mpg'/>
+      <button name='play'>jump title 1;</button><post>jump cell 1;</post></pgc></menus>
+    <titles><video format='ntsc' aspect='16:9'/><pgc><vob file='$room/film.mpg'/><post>exit;</post></pgc></titles>
+    </titleset></dvdauthor>")
   genisoimage -quiet -dvd-video -V TEST_DISC -o "$room/disc.iso" "$room/disc"
   echo "change ide2-cd0 $room/disc.iso" | socat - "UNIX-CONNECT:$room/monitor"
   disc_is_there() { api devices | jq -e '.discDrives[] | select(.film != null)'; }
@@ -344,11 +388,18 @@ disc() {
   local drive
   drive="$(api devices | jq -r '.discDrives[] | select(.film != null) | .id')"
   echo "The launch: $(api launches "$(api "devices/$drive/film" '{}' | jq -c '{workId, sourceId}')")"
-  sleep 20
-  picture disc
-  color="$(convert "$pictures/disc.jpg" -crop 1x1+960+540 -format '%[fx:b>0.7&&r<0.3&&g<0.3]' info:)"
-  [[ "$color" == 1 ]] || fail "The DVD does not play"
-  sleep 25
+  shows() {
+    picture "$1"
+    [[ "$(convert "$pictures/$1.jpg" -crop 1x1+960+540 -format "%[fx:$2]" info:)" == 1 ]]
+  }
+  wait_for "The menu of the disc is there" 40 shows disc-menu 'g>0.3&&r<0.3&&b<0.3'
+  inside 'grep -q libdvdcss /proc/$(pgrep -x vlc | head -1)/maps' || fail "VLC does not use libdvdcss"
+  press ok
+  wait_for "The controller started the film" 20 shows disc 'b>0.7&&r<0.3&&g<0.3'
+  press menu
+  wait_for "The controller brought the menu back" 20 shows disc-menu-again 'g>0.3&&r<0.3&&b<0.3'
+  press ok
+  sleep 45
   ! inside pgrep -x vlc || fail "VLC did not close after the DVD"
   echo "Letting go: $(api "devices/$drive/eject" '{}')"
   disc_is_gone() { ! disc_is_there; }

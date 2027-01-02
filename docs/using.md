@@ -234,23 +234,51 @@ saves stays on each computer, as far as the game itself saves it outside of its 
 
 ## Discs
 
-Disc plays, saves and ejects a DVD or Blu-ray. Playing needs VLC or a player in `player.json`. If that one opens a
-disc in another way than a file, add `discArguments`, where `{drive}` stands for the drive and `{film}` for its folder:
+Put in a DVD or a Blu-ray, and Media Center offers to play it. **Disc** plays, saves and ejects it at any time.
 
-```json
-{"program": "/usr/bin/mpv", "arguments": ["--fullscreen", "{film}"],
- "discArguments": ["--fullscreen", "dvd://", "--dvd-device={drive}"]}
-```
+| On a controller | In the menu of a disc | In the film |
+|---|---|---|
+| Directions | Move | In a film without a menu, left and right skip 10 seconds |
+| A | Choose | Pauses a film without a menu |
+| X | | Pause and go on |
+| LB and RB | | Skip 10 seconds |
+| Y | | The next subtitles |
+| B or Menu | | Back to the menu of the disc |
+| Hold Home | Back to Media Center | Back to Media Center |
 
-Saving a disc needs [MakeMKV](https://www.makemkv.com/) and a `movies` folder in `roots.json`. If MakeMKV is not in
-its usual place, name it in `backup.json`:
+### Discs with copy protection
+
+Nearly every disc from a shop has it. The Media Center system comes without what opens them, because not every country
+allows that, even for discs that you own. Turn it on in Settings, under **Film player**:
+
+- **Protected DVDs** gets [libdvdcss](https://www.videolan.org/developers/libdvdcss.html), which is small, free and open
+  source. Every DVD drive will do.
+- **Protected Blu-rays** gets [MakeMKV](https://www.makemkv.com/), which unlocks a disc while it plays. It is not open
+  source. It opens Blu-rays for 30 days, and then wants a key that you buy once. Enter it at **Key for MakeMKV**. Not
+  every drive can do this, and 4K discs need a special one. A Blu-ray can take a minute to open, and some menus don't work.
+
+Both stay when the system is updated, and get their own updates once a day.
+
+### Save a disc
+
+Saving needs MakeMKV and a folder with films. **Protected Blu-rays** brings MakeMKV along, also for saving DVDs. On
+another Linux system, install it yourself, and name it in `backup.json` if it is not in its usual place:
 
 ```json
 {"program": "/opt/makemkv/bin/makemkvcon"}
 ```
 
 MakeMKV takes the copy protection away, for the main film and for a whole disc, so that other players can open the copy.
-Media Center has no part in that. Not every country allows it, even for discs that you own.
+
+### Another player
+
+Discs open in VLC or in the player in `player.json`. If that one opens a disc in another way than a file, add
+`discArguments`, where `{drive}` stands for the drive and `{film}` for its folder:
+
+```json
+{"program": "/usr/bin/mpv", "arguments": ["--fullscreen", "{film}"],
+ "discArguments": ["--fullscreen", "dvd://", "--dvd-device={drive}"]}
+```
 
 ## Tags
 
