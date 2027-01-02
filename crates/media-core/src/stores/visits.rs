@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use contracts::StoreName;
 use tokio::process::{Child, Command};
+use tokio::sync::{Mutex, Notify};
 use tokio::time::timeout;
 
 /// A window that can't open is gone by then.
@@ -31,6 +32,9 @@ pub struct Visits {
     folder: PathBuf,
     window: Option<Vec<OsString>>,
     is_open: AtomicBool,
+    /// Held by a window that shows nothing. A person never waits for one.
+    hidden: Mutex<()>,
+    hush: Notify,
 }
 
 impl Visits {
@@ -40,6 +44,8 @@ impl Visits {
             folder: data.join("stores"),
             window: window.or_else(usual_window),
             is_open: AtomicBool::new(false),
+            hidden: Mutex::default(),
+            hush: Notify::new(),
         }
     }
 
@@ -81,6 +87,35 @@ impl Visits {
         self.start(store, page, &["--until", until]).await
     }
 
+    /// Opens Steam's own sign-in, until the window says which games the account has.
+    pub async fn sign_in_to_steam(&self, page: &str, renew: &str) -> Result<Child, VisitError> {
+        if self.is_open.swap(true, SeqCst) {
+            return Err(VisitError::Busy);
+        }
+        self.start(StoreName::Steam, page, &["--games", renew])
+            .await
+    }
+
+    /// The same without showing anything, for somebody who signed in before. `None` when a person has a store
+    /// open, or opens one meanwhile.
+    pub async fn ask_steam(&self, page: &str, renew: &str) -> Result<Option<String>, VisitError> {
+        let _hidden = self.hidden.lock().await;
+        let hush = self.hush.notified();
+        tokio::pin!(hush);
+        hush.as_mut().enable();
+        if self.is_open.load(SeqCst) {
+            return Ok(None);
+        }
+        let mut command = self.command(StoreName::Steam, page, &["--games", renew, "--hidden"])?;
+        let window = command.kill_on_drop(true).spawn()?;
+        tokio::select! {
+            output = window.wait_with_output() => {
+                Ok(Some(String::from_utf8_lossy(&output?.stdout).into_owned()))
+            }
+            () = hush => Ok(None),
+        }
+    }
+
     pub fn closed(&self) {
         self.is_open.store(false, SeqCst);
     }
@@ -104,6 +139,17 @@ impl Visits {
         cart: &str,
         more: &[&str],
     ) -> Result<Child, VisitError> {
+        // Two windows can't share one profile.
+        self.hush.notify_waiters();
+        let _hidden = self.hidden.lock().await;
+        let mut window = self.command(store, cart, more)?.spawn()?;
+        match timeout(OPENING, window.wait()).await {
+            Ok(Ok(end)) if !end.success() => Err(VisitError::DidNotOpen),
+            _ => Ok(window),
+        }
+    }
+
+    fn command(&self, store: StoreName, cart: &str, more: &[&str]) -> Result<Command, VisitError> {
         let window = self.window.as_deref().unwrap_or_default();
         let (program, first) = window.split_first().ok_or(VisitError::NoProgram)?;
         let mut command = Command::new(program);
@@ -118,18 +164,16 @@ impl Visits {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        let mut window = command.spawn()?;
-        match timeout(OPENING, window.wait()).await {
-            Ok(Ok(end)) if !end.success() => Err(VisitError::DidNotOpen),
-            _ => Ok(window),
-        }
+        Ok(command)
     }
 
     /// Forgets the sign-in and the cart that are kept here. The account at the store stays.
-    pub fn forget(&self, store: StoreName) -> Result<(), VisitError> {
+    pub async fn forget(&self, store: StoreName) -> Result<(), VisitError> {
         if self.is_open.swap(true, SeqCst) {
             return Err(VisitError::Busy);
         }
+        self.hush.notify_waiters();
+        let _hidden = self.hidden.lock().await;
         let done = std::fs::remove_dir_all(self.folder.join(name(store)));
         self.closed();
         match done {

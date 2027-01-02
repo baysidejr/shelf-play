@@ -7,6 +7,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod games;
 mod pad;
 mod visit;
 
@@ -15,6 +16,8 @@ use std::io::BufRead;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use enigo::{Axis, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
 use serde::Deserialize;
 use serde_json::json;
@@ -41,6 +44,8 @@ const AFTER_CLICK: Duration = Duration::from_millis(150);
 const AFTER_PRESS: Duration = Duration::from_secs(2);
 /// A person needs time to enter a date.
 const AGE_CHECK: Duration = Duration::from_mins(5);
+/// Steam says at once which games an account has, and the first page can take a while.
+const COUNTING: Duration = Duration::from_secs(50);
 /// The store's page never came, or never said anything.
 const GIVE_UP: Duration = Duration::from_secs(40);
 
@@ -91,6 +96,8 @@ enum FromPage {
     /// What a list offers, and which one is chosen.
     List(Vec<String>, i64),
     Cart(String),
+    /// How asking for the games of the account goes, what came of it, and the same word.
+    Games(String, String, String),
     /// A key of a remote, and the word that only our own script knows.
     Press(String, String),
 }
@@ -134,6 +141,8 @@ struct Store {
     /// How long its answer counts.
     listens: Option<Instant>,
     moved: Instant,
+    /// Then this closes, whether or not Steam said which games there are.
+    ends: Option<Instant>,
 }
 
 fn main() -> ExitCode {
@@ -158,7 +167,8 @@ fn open(visit: Visit) -> Result<(), Box<dyn std::error::Error>> {
     let window = WindowBuilder::new()
         .with_title(visit.store.name())
         .with_inner_size(LogicalSize::new(1280.0, 720.0))
-        .with_fullscreen(Some(Fullscreen::Borderless(None)))
+        .with_visible(!visit.is_hidden)
+        .with_fullscreen((!visit.is_hidden).then_some(Fullscreen::Borderless(None)))
         .build(&events)?;
     std::fs::create_dir_all(&visit.profile)?;
     let mut context = WebContext::new(Some(visit.profile.clone()));
@@ -232,6 +242,7 @@ fn open(visit: Visit) -> Result<(), Box<dyn std::error::Error>> {
     let size = window.inner_size();
     let mut store = Store {
         adding: visit.script().is_some().then(Instant::now),
+        ends: visit.is_hidden.then(|| Instant::now() + COUNTING),
         visit,
         window,
         page,
@@ -247,8 +258,10 @@ fn open(visit: Visit) -> Result<(), Box<dyn std::error::Error>> {
         moved: Instant::now(),
     };
     store.zoom();
-    store.page.focus()?;
-    store.window.set_focus();
+    if !store.visit.is_hidden {
+        store.page.focus()?;
+        store.window.set_focus();
+    }
     use tao::platform::run_return::EventLoopExtRunReturn;
     events.run_return(move |event, _, flow| {
         let result = match event {
@@ -269,6 +282,9 @@ fn open(visit: Visit) -> Result<(), Box<dyn std::error::Error>> {
         };
         if let Err(error) = result.and_then(|()| store.keep_time()) {
             eprintln!("store-window: {error}");
+        }
+        if store.ends.is_some_and(|end| end <= Instant::now()) {
+            *flow = ControlFlow::Exit;
         }
         if *flow != ControlFlow::Exit {
             *flow = store.next_look();
@@ -413,6 +429,11 @@ impl Store {
             }
             FromPage::Field => Ok(()),
             FromPage::Cart(result) => self.cart(&result),
+            FromPage::Games(.., word) if word != self.word => Ok(()),
+            FromPage::Games(news, answer, _) => {
+                self.games(&news, &answer, flow);
+                Ok(())
+            }
             FromPage::Press(_, word) if word != self.word => Ok(()),
             FromPage::Press(input, _) => match input.as_str() {
                 "ok" => self.press("ok", flow),
@@ -420,6 +441,23 @@ impl Store {
                 _ => Ok(()),
             },
         }
+    }
+
+    /// Says it on the standard output: `{"games": […]}`, or `{"games": null}` when nobody is signed in.
+    fn games(&mut self, news: &str, answer: &str, flow: &mut ControlFlow) {
+        if news == "begins" {
+            // The person is done here.
+            self.window.set_visible(false);
+            self.ends = Some(Instant::now() + COUNTING);
+            return;
+        }
+        let games = BASE64_STANDARD.decode(answer).ok();
+        match games.and_then(|games| games::read(&games)) {
+            _ if news == "nobody" => println!("{}", json!({"games": null})),
+            Some(games) if news == "owned" => println!("{}", json!({"games": games})),
+            _ => eprintln!("store-window: Steam did not say which games there are"),
+        }
+        *flow = ControlFlow::Exit;
     }
 
     /// Whether the person just pressed the button for what the page says now.
@@ -483,6 +521,9 @@ impl Store {
 
     fn loaded(&mut self, address: &str) -> wry::Result<()> {
         self.bar_does("where", host(address))?;
+        if let Some(script) = self.visit.games_script(address, &self.word) {
+            return self.page.evaluate_script(&script);
+        }
         if self.adding.is_none() {
             return Ok(());
         }
@@ -643,7 +684,8 @@ impl Store {
 
     fn next_look(&self) -> ControlFlow {
         let gives_up = self.adding.map(|since| since + GIVE_UP + AFTER_CLICK);
-        match self.asks.into_iter().chain(gives_up).min() {
+        let next = self.asks.into_iter().chain(gives_up).chain(self.ends);
+        match next.min() {
             Some(next) => ControlFlow::WaitUntil(next),
             None => ControlFlow::Wait,
         }

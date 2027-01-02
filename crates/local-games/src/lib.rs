@@ -80,6 +80,72 @@ pub fn steam_libraries(steam: &Path) -> std::io::Result<Vec<PathBuf>> {
         .collect())
 }
 
+/// A game that Steam is getting, or could not get yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Download {
+    pub external_id: String,
+    pub title: String,
+    /// `None` before Steam knows how much there is to get.
+    pub percent: Option<u8>,
+}
+
+/// What Steam gets into a library now. Empty for a library that can't be read.
+pub fn steam_downloads(root: &Path) -> Vec<Download> {
+    let Ok(entries) = fs::read_dir(root.join("steamapps")) else {
+        return Vec::new();
+    };
+    let names = entries.filter_map(|entry| entry.ok()?.file_name().into_string().ok());
+    let mut all: Vec<Download> = names
+        .filter(|name| name.starts_with("appmanifest_") && name.ends_with(".acf"))
+        .filter_map(|name| download(&read(&root.join("steamapps").join(name)).ok()?))
+        .collect();
+    all.sort_by(|one, other| one.external_id.cmp(&other.external_id));
+    all
+}
+
+fn download(text: &str) -> Option<Download> {
+    let file = vdf::parse(text)?;
+    let app = file.get("AppState")?;
+    let field = |name: &str| app.get(name)?.text();
+    let (id, name) = (field("appid")?, app_name(app)?);
+    let state: u32 = field("StateFlags")?.parse().ok()?;
+    if state & (INSTALLED | UNINSTALLED) != 0 || is_tool(id, name) {
+        return None;
+    }
+    let number = |name: &str| field(name)?.parse::<u64>().ok();
+    let all = number("BytesToDownload").filter(|all| *all > 0);
+    let percent = all
+        .zip(number("BytesDownloaded"))
+        .and_then(|(all, done)| u8::try_from(done.min(all).saturating_mul(100) / all).ok());
+    Some(Download {
+        external_id: id.to_owned(),
+        title: name.to_owned(),
+        percent,
+    })
+}
+
+/// Steam uses the folder while it has not looked up the real name yet.
+fn app_name(app: &vdf::Node) -> Option<&str> {
+    let name = app.get("name")?.text()?;
+    match name.starts_with("appid_") {
+        true => app.get("installdir")?.text(),
+        false => Some(name),
+    }
+}
+
+const UNINSTALLED: u32 = 1;
+const INSTALLED: u32 = 4;
+
+/// What games share, and no game itself.
+fn is_tool(id: &str, name: &str) -> bool {
+    const SHARED_FILES: &str = "228980";
+    const STEAM_VR: &str = "250820";
+    [SHARED_FILES, STEAM_VR].contains(&id)
+        || ["Proton ", "Steam Linux Runtime"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+}
+
 type Games = std::io::Result<(Vec<Found>, bool)>;
 
 fn steam(root: &Path) -> Games {
@@ -111,29 +177,16 @@ enum SteamEntry {
 }
 
 fn manifest(root: &Path, text: &str) -> Option<SteamEntry> {
-    const INSTALLED: u32 = 4;
     let file = vdf::parse(text)?;
     let app = file.get("AppState")?;
     let field = |name: &str| app.get(name)?.text();
-    let (id, name) = (field("appid")?, field("name")?);
+    let (id, name) = (field("appid")?, app_name(app)?);
     let folder = format!("steamapps/common/{}", field("installdir")?);
     let state: u32 = field("StateFlags")?.parse().ok()?;
     if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    const SHARED_FILES: &str = "228980";
-    const STEAM_VR: &str = "250820";
-    // Steam has not looked up the real name yet.
-    let name = if name.starts_with("appid_") {
-        field("installdir")?
-    } else {
-        name
-    };
-    let tool = [SHARED_FILES, STEAM_VR].contains(&id)
-        || ["Proton ", "Steam Linux Runtime"]
-            .iter()
-            .any(|prefix| name.starts_with(prefix));
-    if tool || state & INSTALLED == 0 || inside(root, &folder).is_none() {
+    if is_tool(id, name) || state & INSTALLED == 0 || inside(root, &folder).is_none() {
         return Some(SteamEntry::Other);
     }
     Some(SteamEntry::Game(game(Provider::Steam, id, name, folder)))

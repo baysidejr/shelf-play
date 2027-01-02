@@ -11,9 +11,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex as Quick, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use contracts::{AddFolder, FolderContents, GogGame, GogTask, GogTaskState, GogView};
+use contracts::{AccountGame, AddFolder, FolderContents, GameTask, StoreName, TaskState};
+use library::Owned;
 use local_games::{Contents, Seen, scan};
 use reqwest::Client;
 use reqwest::redirect::Policy;
@@ -27,8 +28,6 @@ use crate::log::Log;
 use crate::roots::{Root, add_folder, read_roots};
 
 const ANSWER: Duration = Duration::from_secs(15);
-/// A new purchase shows up within this time.
-const FRESH: Duration = Duration::from_secs(5 * 60);
 /// GOG gives 50 games on a page.
 const MOST_PAGES: u32 = 200;
 const DOWNLOADS: &str = ".media-center-downloads";
@@ -77,7 +76,7 @@ pub enum GogError {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-struct Owned {
+struct Game {
     id: String,
     title: String,
 }
@@ -86,7 +85,7 @@ struct Owned {
 struct Queued {
     id: String,
     title: String,
-    task: GogTask,
+    task: GameTask,
     #[serde(skip)]
     percent: Option<u8>,
     /// It failed, for this reason.
@@ -97,15 +96,15 @@ struct Queued {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Kept {
-    owned: Vec<Owned>,
+    owned: Vec<Game>,
     queue: Vec<Queued>,
 }
 
 #[derive(Default)]
 struct Now {
     kept: Kept,
-    /// When GOG said what the owner has.
-    asked: Option<Instant>,
+    /// GOG said since the start what the owner has.
+    is_current: bool,
     running: Option<String>,
 }
 
@@ -220,7 +219,6 @@ impl GogGames {
         let code = code.and_then(|code| code.split('#').next());
         let code = code.filter(|code| !code.is_empty() && code.chars().all(is_plain));
         self.token(code.ok_or(GogError::NoSignIn)?).await?;
-        self.now().asked = None;
         Ok(())
     }
 
@@ -249,19 +247,21 @@ impl GogGames {
 
     /// The games stay. Only the sign-in goes.
     pub fn sign_out(&self) -> Result<(), GogError> {
+        match fs::remove_file(self.sign_in_file()) {
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        }
         let mut now = self.now();
+        now.is_current = false;
         now.kept.owned.clear();
         now.kept.queue.clear();
         self.keep(&now.kept)?;
         drop(now);
         self.stop.notify_waiters();
-        match fs::remove_file(self.sign_in_file()) {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
-            _ => Ok(()),
-        }
+        Ok(())
     }
 
-    async fn ask_what_is_owned(&self) -> Result<Vec<Owned>, GogError> {
+    async fn ask_what_is_owned(&self) -> Result<Vec<Game>, GogError> {
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct Page {
@@ -280,7 +280,7 @@ impl GogGames {
             // 1 stands for games.
             let asked = asked.query(&[("mediaType", 1), ("page", page)]);
             let answer: Page = asked.send().await?.error_for_status()?.json().await?;
-            owned.extend(answer.products.into_iter().map(|product| Owned {
+            owned.extend(answer.products.into_iter().map(|product| Game {
                 id: product.id.to_string(),
                 title: product.title,
             }));
@@ -312,51 +312,74 @@ impl GogGames {
         all
     }
 
-    /// Without the IDs of the library, which the caller adds.
-    pub async fn view(self: &Arc<Self>) -> Result<GogView, GogError> {
-        if !self.is_set_up() {
-            return Err(GogError::NoProgram);
+    pub fn is_signed_in(&self) -> bool {
+        self.sign_in_file().is_file()
+    }
+
+    pub fn is_current(&self) -> bool {
+        self.now().is_current
+    }
+
+    /// Asks GOG what the account has now. `None` without an account, or when GOG does not say.
+    pub async fn refresh(&self) -> Option<Vec<Owned>> {
+        if !self.is_set_up() || !self.is_signed_in() {
+            return None;
         }
-        let mut signed_in = self.sign_in_file().is_file();
-        let is_fresh = |asked: Option<Instant>| asked.is_some_and(|asked| asked.elapsed() < FRESH);
-        if signed_in && !is_fresh(self.now().asked) {
-            match self.ask_what_is_owned().await {
-                Ok(owned) => {
-                    let mut now = self.now();
-                    now.kept.owned = owned;
-                    now.asked = Some(Instant::now());
-                    self.keep(&now.kept)?;
+        let asked = self.ask_what_is_owned().await;
+        // Somebody signed out meanwhile.
+        if !self.is_signed_in() {
+            return None;
+        }
+        let mut now = self.now();
+        now.is_current = asked.is_ok();
+        match asked {
+            Ok(owned) => {
+                now.kept.owned = owned;
+                if let Err(error) = self.keep(&now.kept) {
+                    self.log.problem("the list of GOG games", &error);
                 }
-                Err(GogError::NoSignIn) => signed_in = false,
-                Err(error) => self.log.problem("the games at GOG", &error),
+                let owned = now.kept.owned.iter().map(|game| Owned {
+                    external_id: game.id.clone(),
+                    title: game.title.clone(),
+                });
+                Some(owned.collect())
+            }
+            Err(error) => {
+                drop(now);
+                self.log.problem("the games at GOG", &error);
+                None
             }
         }
-        let this = self.clone();
-        let installed = tokio::task::spawn_blocking(move || this.installed()).await;
-        let installed = installed.map_err(Error::other)?;
+    }
+
+    /// Without the IDs of the library, which the caller adds. `busy` leaves out games that nothing happens to.
+    pub fn games(&self, busy: bool) -> Vec<AccountGame> {
+        let installed = self.installed();
         let now = self.now();
-        let mut games: Vec<GogGame> = now
+        let mut games: Vec<AccountGame> = now
             .kept
             .queue
             .iter()
-            .map(|queued| GogGame {
+            .map(|queued| AccountGame {
+                store: StoreName::Gog,
                 id: queued.id.clone(),
                 title: queued.title.clone(),
                 installed: installed.contains_key(&queued.id),
                 work_id: None,
                 task: Some(queued.task),
                 state: Some(match &queued.reason {
-                    Some(_) => GogTaskState::Failed,
-                    None if now.running.as_ref() == Some(&queued.id) => GogTaskState::Running,
-                    None => GogTaskState::Waiting,
+                    Some(_) => TaskState::Failed,
+                    None if now.running.as_ref() == Some(&queued.id) => TaskState::Running,
+                    None => TaskState::Waiting,
                 }),
                 percent: queued.percent,
                 reason: queued.reason.clone(),
             })
             .collect();
-        for game in &now.kept.owned {
+        for game in now.kept.owned.iter().filter(|_| !busy) {
             if !games.iter().any(|other| other.id == game.id) {
-                games.push(GogGame {
+                games.push(AccountGame {
+                    store: StoreName::Gog,
                     id: game.id.clone(),
                     title: game.title.clone(),
                     installed: installed.contains_key(&game.id),
@@ -368,15 +391,11 @@ impl GogGames {
                 });
             }
         }
-        Ok(GogView {
-            signed_in,
-            is_current: is_fresh(now.asked),
-            games,
-        })
+        games
     }
 
     /// Adds something to do, or takes it back. Returns false for a game that the account doesn't have.
-    pub fn ask(&self, id: &str, task: Option<GogTask>) -> Result<bool, GogError> {
+    pub fn ask(&self, id: &str, task: Option<GameTask>) -> Result<bool, GogError> {
         let mut now = self.now();
         let owned = now.kept.owned.iter().find(|game| game.id == id).cloned();
         let Some(game) = owned else {
@@ -426,9 +445,9 @@ impl GogGames {
                 continue;
             };
             let result = match next.task {
-                GogTask::Install => self.install(&next, stopped).await,
-                GogTask::Update => self.update(&next, stopped).await,
-                GogTask::Remove => self.remove(&next).await,
+                GameTask::Install => self.install(&next, stopped).await,
+                GameTask::Update => self.update(&next, stopped).await,
+                GameTask::Remove => self.remove(&next).await,
             };
             let mut now = self.now();
             now.running = None;

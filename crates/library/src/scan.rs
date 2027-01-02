@@ -202,7 +202,7 @@ pub(crate) async fn record(
 }
 
 /// A copy nobody has seen before is a title of its own. Only the owner decides that two are one.
-async fn add(db: &mut SqliteConnection, item: &Found) -> Result<String> {
+pub(crate) async fn add(db: &mut SqliteConnection, item: &Found) -> Result<String> {
     let identity = [item.provider.as_str(), &item.external_id];
     let work = new_id("w", &identity)?;
     let edition = new_id("e", &identity)?;

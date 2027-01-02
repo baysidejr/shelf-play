@@ -175,7 +175,7 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
         Discs { drive: false, .. } => (Unavailable, "No disc drive is connected."),
         _ if folders(found, &Contents::Movies, "movie", &is_there).0 != Available => (
             NeedsSetup,
-            "Discs are saved in a film folder. Add one in Settings, under Games and films.",
+            "Discs are saved in a folder for films. Plug in a drive with one called Films or Movies.",
         ),
         _ => (Available, ""),
     };
@@ -212,7 +212,12 @@ fn folders(
         .filter(|root| root.contents == *contents)
         .peekable();
     if mine.peek().is_none() {
-        let reason = format!("Add a {name} folder in Settings, under Games and films.");
+        let reason = match contents {
+            Contents::Movies => "Plug in a drive with a folder called Films or Movies.".to_owned(),
+            _ => {
+                format!("Sign in to {name} in Settings, under Games and films, and install a game.")
+            }
+        };
         return (Status::NeedsSetup, reason);
     }
     match mine.find(|root| !is_there(root)) {

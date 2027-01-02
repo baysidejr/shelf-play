@@ -7,12 +7,16 @@ var _cards: MediaCards
 ## Always ascending, unless `_ordered` is false.
 var _rows: PackedInt32Array
 var _ordered: bool
+var _progress: Dictionary[String, String]
 
 
-func _init(cards: MediaCards, rows: PackedInt32Array, ordered: bool = true) -> void:
+func _init(
+	cards: MediaCards, rows: PackedInt32Array, ordered: bool, progress: Dictionary[String, String]
+) -> void:
 	_cards = cards
 	_rows = rows
 	_ordered = ordered
+	_progress = progress
 
 
 func size() -> int:
@@ -24,10 +28,13 @@ func at(index: int) -> Dictionary:
 	var names: Array[String] = []
 	for provider: String in _cards.providers_at(row):
 		names.append(MediaLibraryView.PROVIDER_NAMES[provider])
+	var state: String = "" if _cards.is_available(row) else "Not installed"
+	if _progress.has(_cards.id_at(row)):
+		state = _progress[_cards.id_at(row)]
 	return {
 		"key": _cards.id_at(row),
 		"title": _cards.title_at(row),
-		"subtitle": "" if _cards.is_available(row) else "Not installed",
+		"subtitle": state,
 		"badges": names,
 		"art": _cards.art_at(row),
 	}

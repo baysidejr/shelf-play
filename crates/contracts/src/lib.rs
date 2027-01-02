@@ -1,5 +1,6 @@
 //! What the screens receive: display projections, and the fixtures that stand in for a library.
 
+mod accounts;
 mod appearance;
 mod capability;
 mod choice;
@@ -7,7 +8,6 @@ mod computer;
 mod connections;
 mod device;
 mod fixture;
-mod gog;
 mod job;
 mod launch;
 mod projection;
@@ -17,6 +17,7 @@ mod store;
 mod tag;
 mod timeline;
 
+pub use accounts::{Account, AccountGame, AccountsView, AskForGame, GameTask, TaskState};
 pub use appearance::{
     ActivatePackage, Appearance, AppearanceView, ShownTheme, ThemeChoice, ThemeMode, WaitingPackage,
 };
@@ -32,7 +33,6 @@ pub use device::{
     DiscFilm, DiscKind, Drive, DriveGame, InstalledGame, RegisterCartridge, TitleMatch,
 };
 pub use fixture::{ArtFallback, DeviceState, Devices, Fixture, FixtureError, LaunchAdapter};
-pub use gog::{AskGog, GogGame, GogTask, GogTaskState, GogView};
 pub use job::{BackupMode, BackupPlan, Destination, JobState, JobView, StartBackup};
 pub use launch::{Anchor, Choice, LaunchReceipt, LaunchRequest, LaunchState};
 pub use projection::{

@@ -67,8 +67,8 @@ pub struct FolderView {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FoldersView {
     pub folders: Vec<FolderView>,
-    /// Folders of Steam and GOG on this computer that the owner has not approved.
-    pub suggested: Vec<FolderView>,
+    /// What the owner took off the list. Nothing adds these again by itself.
+    pub left_out: Vec<FolderView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -30,6 +30,10 @@ const CART: &str = r#"<!DOCTYPE html><title>Cart</title>
 const BANK: &str = r#"<!DOCTYPE html><style>body { margin: 0 } input { font: 20px sans-serif; width: 380px; height: 50px }</style>
 <input id="card"><script>card.oninput = () => fetch('/heard?card=' + card.value)</script>"#;
 
+/// A page of Steam, for somebody whose sign-in has to be renewed, and after that.
+const SIGNED_IN: &str = r#"<!DOCTYPE html><title>Steam</title>
+<script>var g_AccountID = document.cookie.includes('pass=') ? 42 : 0;</script>"#;
+
 /// Says what a page can say to the window, without anybody pressing a button.
 const PUSHY: &str = r#"<!DOCTYPE html><title>Pushy</title>
 <button style="position: fixed; left: 100px; top: 100px; width: 300px; height: 200px"
@@ -56,8 +60,18 @@ fn answer(mut stream: TcpStream, bank: u16, heard: &Sender<String>) -> std::io::
     let path = first.split(' ').nth(1).unwrap_or("").to_owned();
     let page = match path.as_str() {
         "/game" => GAME.to_owned(),
+        "/steam-sign-in" => {
+            "<button onclick=\"location = '/let-in-as-42'\">Sign in</button>".to_owned()
+        }
         "/sign-in" => "<button onclick=\"location = '/let-in'\">Sign in</button>".to_owned(),
         "/done" | "/done?code=ab-1" => "<script>fetch('/heard?shown')</script>".to_owned(),
+        "/steam" | "/about" => SIGNED_IN.to_owned(),
+        "/renew" => format!(
+            r#"{{"success": true, "login_url": "http://{}/let-in-again", "auth": "a"}}"#,
+            stream.local_addr()?
+        ),
+        "/no-renewal" => r#"{"success": false}"#.to_owned(),
+        "/let-in-again" => r#"{"result": 1}"#.to_owned(),
         "/pushy" => PUSHY.to_owned(),
         "/cart" => CART.replace("BANK", &bank.to_string()),
         "/" => BANK.to_owned(),
@@ -66,13 +80,33 @@ fn answer(mut stream: TcpStream, bank: u16, heard: &Sender<String>) -> std::io::
     if let Some((_, what)) = path.split_once("/heard?") {
         let _ = heard.send(what.to_owned());
     }
+    // The account 42, with its titles and the free games.
+    if path == "/um/Player/GetOwnedGames/?input_protobuf_encoded=CKqAgICQgICIARABGAE%3D" {
+        let games = b"\x08\x01\x12\x08\x08\x0a\x12\x04Tide";
+        let first = "HTTP/1.1 200 OK\r\nX-eresult: 1\r\nContent-Length: ";
+        write!(
+            stream,
+            "{first}{}\r\nConnection: close\r\n\r\n",
+            games.len()
+        )?;
+        return stream.write_all(games);
+    }
+    if path == "/let-in-as-42" {
+        let back = "HTTP/1.1 302 Found\r\nLocation: /steam\r\nSet-Cookie: pass=1\r\nContent-Length: 0\r\n\r\n";
+        return stream.write_all(back.as_bytes());
+    }
     if path == "/let-in" {
         let back = "HTTP/1.1 302 Found\r\nLocation: /done?code=ab-1\r\nContent-Length: 0\r\n\r\n";
         return stream.write_all(back.as_bytes());
     }
     write!(
         stream,
-        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}",
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n{}Content-Length: {}\r\nConnection: close\r\n\r\n{page}",
+        if path == "/let-in-again" {
+            "Set-Cookie: pass=1\r\n"
+        } else {
+            ""
+        },
         page.len()
     )
 }
@@ -242,4 +276,50 @@ fn somebody_buys_a_game_with_a_controller() {
     };
     assert!(status.success());
     let _ = std::fs::remove_dir_all(profile);
+}
+
+/// What the window says about the games of an account at Steam.
+fn games(store: &str, page: &str, renew: &str, is_hidden: bool) -> String {
+    let name = format!("games-{}{}", std::process::id(), renew.replace('/', "-"));
+    let profile = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let mut window = Window(
+        Command::new(env!("CARGO_BIN_EXE_store-window"))
+            .args(["--store", "steam", "--read-input"])
+            .args(["--cart", &format!("{store}{page}")])
+            .args(["--games", &format!("{store}{renew}")])
+            .args(is_hidden.then_some("--hidden"))
+            .arg("--profile")
+            .arg(&profile)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    if !is_hidden {
+        std::thread::sleep(Duration::from_secs(3));
+        window.press("down ok");
+    }
+    let mut said = String::new();
+    let mut output = BufReader::new(window.0.stdout.take().unwrap());
+    output.read_line(&mut said).unwrap();
+    assert!(window.0.wait().unwrap().success());
+    drop(window);
+    let _ = std::fs::remove_dir_all(profile);
+    said.trim().to_owned()
+}
+
+#[test]
+#[ignore = "needs a display"]
+fn steam_says_which_games_somebody_has() {
+    let _screen = SCREEN.lock().unwrap_or_else(PoisonError::into_inner);
+    let (tell, _heard) = channel();
+    let store = format!("http://127.0.0.1:{}", serve(0, &tell));
+    let tide = r#"{"games":[{"id":"10","title":"Tide"}]}"#;
+    assert_eq!(games(&store, "/steam-sign-in", "/none", false), tide);
+    // A day later, and after the sign-in ended for good.
+    assert_eq!(games(&store, "/about", "/renew", true), tide);
+    assert_eq!(
+        games(&store, "/about", "/no-renewal", true),
+        r#"{"games":null}"#
+    );
 }

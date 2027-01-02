@@ -124,7 +124,8 @@ pub fn open_steam() -> io::Result<()> {
     tell_steam("steam://open/bigpicture")
 }
 
-fn tell_steam(address: &str) -> io::Result<()> {
+/// Gives Steam one of its own addresses, such as `steam://install/620`.
+pub fn tell_steam(address: &str) -> io::Result<()> {
     // Without a desktop, nothing may know which program takes such an address. Bazzite starts Steam with more
     // than its own program does.
     let folders = std::env::var_os("PATH").filter(|_| cfg!(target_os = "linux"));

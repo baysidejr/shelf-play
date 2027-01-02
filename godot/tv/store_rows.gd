@@ -14,7 +14,13 @@ func rows() -> Array[SettingsRow]:
 			country = one["name"]
 	result.append(SettingsRow.new("Country for store prices", _choose_country.bind(settings),
 		"Prices and money depend on it", country))
+	# Somebody with an account signs out under Games and films.
+	var accounts: Dictionary = await _read("/accounts?busy=true")
+	var signed_in: Array = (accounts.get("accounts", []) as Array).filter(
+		func(account: Dictionary) -> bool: return account["signedIn"])
 	for store: String in settings["kept"]:
+		if signed_in.any(func(account: Dictionary) -> bool: return account["store"] == store):
+			continue
 		result.append(SettingsRow.new("Sign out of %s in the Store" % StorePart.NAMES[store],
 			_forget.bind(store), "Also empties its cart on this TV"))
 	return result
