@@ -1,0 +1,6 @@
+[Unit]
+Description=Let nobody in from another computer
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/media-center/remote off

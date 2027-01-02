@@ -331,6 +331,47 @@ disc() {
 }
 goes_on_without disc
 
+remote_access() {
+  say "Another computer gets in only after the owner allows it"
+  # The way in of this check is on already, through the kernel's command line, and systemctl counts that as well. So
+  # this looks for what the system itself would start, and at who may get in.
+  ssh_stays_on() { inside 'find /etc/systemd/system -name "sshd.s*" | grep .'; }
+  inside 'systemctl is-enabled sshd.service sshd.socket' || true
+  ! ssh_stays_on || fail "SSH is on by itself"
+  as_owner() {
+    ssh -i "$room/owner" -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+      -o ConnectTimeout=5 -o BatchMode=yes player@127.0.0.1 "$@"
+  }
+  ssh-keygen -q -t ed25519 -N '' -f "$room/owner"
+  ! as_owner true || fail "Somebody got in whom nobody allowed"
+  [[ "$(api remote-access)" == *'"githubName":null'* ]] || fail "It says that somebody is allowed"
+  echo "No such account: $(api remote-access '{"task": "allow", "githubName": "-"}')"
+  # In the place of GitHub.
+  inside "mkdir -p /run/keys-check && cat >/run/keys-check/octo-cat.keys" <"$room/owner.pub"
+  inside "mkdir -p /run/systemd/system/media-center-remote@.service.d
+    printf '[Service]\nEnvironment=MEDIA_CENTER_KEYS=file:///run/keys-check\n' \
+      >/run/systemd/system/media-center-remote@.service.d/check.conf; systemctl daemon-reload"
+  local answer
+  answer="$(api remote-access '{"task": "allow", "githubName": "octo-cat"}')"
+  [[ -z "$answer" ]] || { inside journalctl -u 'media-center-remote@*' --no-pager; fail "It was refused: $answer"; }
+  [[ "$(api remote-access)" == *'"githubName":"octo-cat"'* ]] || fail "It doesn't say who is allowed"
+  as_owner true || { inside journalctl -u sshd --no-pager | tail -20; fail "The owner does not get in"; }
+  ssh_stays_on || fail "It would be off after a restart"
+  as_owner systemctl start media-center-report || fail "The owner gets no report"
+  as_owner cat /run/media-center/report.txt
+  ! as_owner systemctl start media-center-remote@somebody || fail "Somebody from elsewhere can let others in"
+  ! as_owner systemctl stop sddm || fail "Somebody from elsewhere can stop anything"
+  # Turning it off would also shut this check out, so the check opens its own way again after it.
+  inside 'systemd-run --quiet --on-active=25 systemctl start sshd.service'
+  api remote-access '{"task": "stop"}' || true
+  sleep 5
+  ! inside true || fail "It is still open"
+  wait_for "The way in of this check is back" 90 inside true
+  ! as_owner true || fail "The key still works"
+  ! ssh_stays_on || fail "It would be on after a restart"
+}
+goes_on_without remote_access
+
 say "An update, asked for on the TV"
 printf 'FROM %s\nRUN echo newer >/usr/lib/media-center/system-version\nLABEL org.opencontainers.image.version=newer\n' \
   "$here:latest" >"$room/Containerfile"

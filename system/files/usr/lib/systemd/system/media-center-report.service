@@ -1,0 +1,6 @@
+[Unit]
+Description=Write down how this Media Center system is
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/media-center/report

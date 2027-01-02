@@ -29,6 +29,7 @@ func _system_rows() -> Array[SettingsRow]:
 	result.append(_guest("Internet", WifiPage.new(_host), "Wi-Fi networks, and the cable"))
 	result.append(_guest("Controllers and headphones", BluetoothPage.new(_host), "Without a cable, over Bluetooth"))
 	result.append(_guest("Sound", SoundPage.new(_host), "Where it comes from, and how loud"))
+	result.append(_guest("Remote access", RemotePage.new(_host), "From another computer at home"))
 	if system["freeBytes"] != null:
 		result.append(SettingsRow.new("Free space", _make_room, "Where your games and films are",
 			"%.0f GB" % (system["freeBytes"] / 1e9)))

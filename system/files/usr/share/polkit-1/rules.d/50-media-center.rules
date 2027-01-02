@@ -7,3 +7,23 @@ polkit.addRule(function(action, subject) {
         return polkit.Result.YES;
     }
 });
+
+// The same for letting somebody else in. Whoever got in that way can't do this, only what follows below.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" && action.lookup("verb") == "start" &&
+        /^media-center-remote(@[A-Za-z0-9-]{1,39}|-off)\.service$/.test(action.lookup("unit")) &&
+        subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+
+// The owner at another computer, who can only get in after somebody at the TV allowed it.
+polkit.addRule(function(action, subject) {
+    var units = ["media-center-update.service", "media-center-go-back.service", "media-center-report.service"];
+    var restarts = ["org.freedesktop.login1.reboot", "org.freedesktop.login1.reboot-multiple-sessions"];
+    if (subject.isInGroup("wheel") && (restarts.indexOf(action.id) >= 0 ||
+        action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("verb") == "start" && units.indexOf(action.lookup("unit")) >= 0)) {
+        return polkit.Result.YES;
+    }
+});

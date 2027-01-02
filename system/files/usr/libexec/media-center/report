@@ -1,0 +1,26 @@
+#!/usr/bin/bash
+# Writes down what somebody needs who looks for a mistake in this system. Only the owner can read it.
+set -u
+mkdir -p /run/media-center
+draft="$(mktemp /run/media-center/report.XXXXXX)"
+part() {
+  echo
+  echo "== $*"
+  "$@" 2>&1
+}
+{
+  date
+  part bootc status
+  part systemctl --failed --no-pager --plain
+  part cat /boot/grub2/grubenv
+  part grep -rH . /boot/loader/entries
+  part efibootmgr
+  part journalctl --list-boots --no-pager
+  part journalctl --no-pager -n 60 -u 'greenboot*'
+  part journalctl -b --no-pager -n 40 -u 'media-center-*'
+  part journalctl -b --no-pager -p warning -n 150
+  part cat /boot/grub2/grub.cfg
+} >"$draft"
+chgrp wheel "$draft"
+chmod 0640 "$draft"
+mv "$draft" /run/media-center/report.txt
