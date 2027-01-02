@@ -163,7 +163,6 @@ fn a_registered_game_is_there_or_not() {
     assert_eq!(scan(&folder.0, &Contents::Steam), Seen::Gone);
 }
 
-#[cfg(unix)]
 #[test]
 fn a_link_does_not_lead_out_of_the_folder() {
     let folder = Folder::new("links");

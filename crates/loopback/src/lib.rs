@@ -109,7 +109,6 @@ pub fn write_private(file: &Path, content: &[u8]) -> std::io::Result<()> {
     }
     let mut options = std::fs::File::options();
     options.write(true).create_new(true);
-    #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     options.open(&draft)?.write_all(content)?;
     std::fs::rename(draft, file)
