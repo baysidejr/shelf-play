@@ -290,13 +290,10 @@ fn copy_files(
         }
         // Somebody may pull the drive out as soon as it says that it is done.
         to.sync_all()?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            // A program for Linux needs its right to run. Not every drive knows such rights.
-            let mode = from.metadata()?.permissions().mode();
-            let _ = fs::set_permissions(&place, fs::Permissions::from_mode(mode | 0o600));
-        }
+        use std::os::unix::fs::PermissionsExt;
+        // A program for Linux needs its right to run. Not every drive knows such rights.
+        let mode = from.metadata()?.permissions().mode();
+        let _ = fs::set_permissions(&place, fs::Permissions::from_mode(mode | 0o600));
     }
     Ok(())
 }

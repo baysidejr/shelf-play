@@ -42,20 +42,32 @@ static func ask_about_conflict(parent: Node, project: StudioProject, paths: Arra
 	dialog.popup_centered()
 
 
-## Calls `apply` with an ID, or `complain` with what is wrong.
+## Calls `apply` with an ID, or `complain` with what is wrong. With `starts` it also asks what to start
+## from, and `apply` gets the index of that too.
 static func ask_for_name(
-	parent: Node, heading: String, start_with: String, apply: Callable, complain: Callable
+	parent: Node, heading: String, start_with: String, apply: Callable, complain: Callable,
+	starts: Array[String] = []
 ) -> void:
 	var dialog: ConfirmationDialog = ConfirmationDialog.new()
 	var edit_name: LineEdit = LineEdit.new()
 	edit_name.text = start_with
 	dialog.title = heading
-	dialog.add_child(edit_name)
+	var rows: VBoxContainer = VBoxContainer.new()
+	rows.add_child(edit_name)
+	var start: OptionButton = OptionButton.new()
+	for choice: String in starts:
+		start.add_item(choice)
+	if not starts.is_empty():
+		rows.add_child(title("Start with"))
+		rows.add_child(start)
+	dialog.add_child(rows)
 	dialog.register_text_enter(edit_name)
 	dialog.confirmed.connect(func() -> void:
 		var id: String = edit_name.text.strip_edges().to_lower().replace(" ", "-")
 		dialog.queue_free()
-		if StudioKit.is_id(id):
+		if StudioKit.is_id(id) and not starts.is_empty():
+			apply.call(id, start.selected)
+		elif StudioKit.is_id(id):
 			apply.call(id)
 		else:
 			complain.call("Start the name with a letter, and use only letters, digits and hyphens."))
@@ -71,7 +83,10 @@ static func ask_for_file(parent: Node, filter: String, apply: Callable) -> void:
 	var dialog: FileDialog = FileDialog.new()
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	dialog.use_native_dialog = true
+	# Our own system has no other program that could ask.
+	dialog.use_native_dialog = OS.get_environment("XDG_CURRENT_DESKTOP") != "media-center"
+	var pictures: String = OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
+	dialog.current_dir = pictures if DirAccess.dir_exists_absolute(pictures) else OS.get_environment("HOME")
 	dialog.filters = [filter]
 	dialog.file_selected.connect(func(path: String) -> void:
 		dialog.queue_free()

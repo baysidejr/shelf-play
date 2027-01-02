@@ -114,9 +114,10 @@ podman push --quiet --tls-verify=false localhost:5000/media-center:newer localho
 
 say "Start from the disk"
 # The installed system is as people get it, without a way in. So the virtual machine gives it one more unit, as
-# https://systemd.io/CREDENTIALS describes, and that one says how it is. The first start may end early, because the system makes its
-# changes for this computer then and starts again. That counts as one. The second gets the update, and the third is the new system. That one then gets a check that always fails: the
-# computer starts again by itself a few times, and the start after that must still be the new system.
+# https://systemd.io/CREDENTIALS describes, and that one says how it is. The system changes itself for this
+# computer and starts again, all within the first start here. The second gets the update, and the third is the
+# new system. That one then gets a check that always fails: the computer starts again by itself a few times, and
+# the start after that must still be the new system.
 cat >"$room/inside" <<'END'
 notes=/var/lib/check
 mkdir -p "$notes"

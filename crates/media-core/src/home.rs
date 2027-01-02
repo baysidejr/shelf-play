@@ -146,8 +146,7 @@ impl Home {
     }
 }
 
-/// Windows gives this right to the program that got the key press, so the Home command and the
-/// service both try.
+/// The window of a TV app that was just started takes a moment to be there.
 pub async fn put_in_front() {
     let deadline = Instant::now() + OPENING;
     while Instant::now() < deadline {

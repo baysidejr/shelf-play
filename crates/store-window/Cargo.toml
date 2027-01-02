@@ -13,13 +13,8 @@ workspace = true
 enigo = "0.6.1"
 getrandom = "0.4"
 gilrs = "0.11.2"
+gtk = "0.19"
 serde.workspace = true
 serde_json.workspace = true
 tao = "0.38"
 wry = "0.58"
-
-[target.'cfg(target_os = "linux")'.dependencies]
-gtk = "0.19"
-
-[target.'cfg(windows)'.dependencies]
-winsafe = { version = "0.0", features = ["user"] }

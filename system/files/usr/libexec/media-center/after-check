@@ -8,7 +8,7 @@ set -euo pipefail
 count="$(grub2-editenv - list | sed -n 's/^boot_counter=//p')"
 [[ "$count" == 0 || "$count" == -1 ]] || exit 0
 echo "The checks failed until the end. The start menu keeps this system."
-if findmnt --noheadings --output OPTIONS /boot | grep -qw ro; then
+if [[ ",$(findmnt --noheadings --output OPTIONS /boot)," == *,ro,* ]]; then
   mount -o remount,rw /boot
   trap 'mount -o remount,ro /boot' EXIT
 fi

@@ -672,7 +672,6 @@ mod tests {
             self.zaparoo.task.abort();
             let folder = self.folder.clone();
             drop(self);
-            // Windows may still have the closed library open.
             let _ = std::fs::remove_dir_all(folder);
         }
     }

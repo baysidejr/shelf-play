@@ -1,5 +1,5 @@
 //! What only the operating system can do: start programs, notice the remote's Home button and put a
-//! window in front. Works on Windows. Elsewhere the button and the window are left to the owner.
+//! window in front.
 
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -10,12 +10,10 @@ use std::time::{Duration, Instant};
 
 mod discs;
 mod drives;
-#[cfg(target_os = "linux")]
 mod remote;
-#[cfg_attr(not(target_os = "linux"), path = "no_screen.rs")]
 mod screen;
 
-pub use discs::{Disc, DiscDrive, DiscWatch};
+pub use discs::{Disc, DiscDrive, disc_drives};
 pub use drives::{Volume, eject, free_space, volumes};
 pub use screen::{behind, close_behind, show_again, show_behind};
 
@@ -52,11 +50,6 @@ pub fn start(program: &Program) -> io::Result<Child> {
         Arguments::List(list) => {
             command.args(list);
         }
-        #[cfg(windows)]
-        Arguments::Line(line) => {
-            std::os::windows::process::CommandExt::raw_arg(&mut command, line);
-        }
-        #[cfg(not(windows))]
         Arguments::Line(line) => {
             command.args(split(line));
         }
@@ -71,7 +64,6 @@ pub fn start(program: &Program) -> io::Result<Child> {
 
 /// Splits a line as most Windows programs do: quotes keep spaces together, and a backslash only means
 /// something in front of a quote.
-#[cfg(not(windows))]
 pub fn split(line: &str) -> Vec<String> {
     let mut all = Vec::new();
     let mut current: Option<String> = None;
@@ -110,12 +102,6 @@ pub fn split(line: &str) -> Vec<String> {
     all
 }
 
-/// Whether Windows refused to start a program because it wants to run as administrator.
-pub fn needs_administrator(error: &io::Error) -> bool {
-    const ELEVATION_REQUIRED: i32 = 740;
-    cfg!(windows) && error.raw_os_error() == Some(ELEVATION_REQUIRED)
-}
-
 /// Asks the Steam client to start a game. The client starts too if it has to.
 pub fn start_with_steam(app: u32) -> io::Result<()> {
     tell_steam(&steam_address(app))
@@ -129,7 +115,7 @@ pub fn open_steam() -> io::Result<()> {
 fn tell_steam(address: &str) -> io::Result<()> {
     // Without a desktop, nothing may know which program takes such an address. Bazzite starts Steam with more
     // than its own program does.
-    let folders = std::env::var_os("PATH").filter(|_| cfg!(target_os = "linux"));
+    let folders = std::env::var_os("PATH");
     let found = ["bazzite-steam", "steam"].into_iter().find_map(|name| {
         let mut folders = std::env::split_paths(folders.as_ref()?);
         folders.find_map(|folder| Some(folder.join(name)).filter(|program| program.is_file()))
@@ -149,16 +135,7 @@ pub fn open_file(file: &Path) -> io::Result<()> {
 }
 
 fn open(target: &OsStr) -> io::Result<()> {
-    let mut command = if cfg!(windows) {
-        let mut command = Command::new("rundll32.exe");
-        command.arg("url.dll,FileProtocolHandler");
-        command
-    } else if cfg!(target_os = "macos") {
-        Command::new("open")
-    } else {
-        Command::new("xdg-open")
-    };
-    spawn(command.arg(target))
+    spawn(Command::new("xdg-open").arg(target))
 }
 
 fn spawn(command: &mut Command) -> io::Result<()> {
@@ -172,7 +149,7 @@ fn steam_address(app: u32) -> String {
     format!("steam://rungameid/{app}")
 }
 
-/// Like `Command::output`, for a program that may hang. PowerShell does when the virus scanner is stuck.
+/// Like `Command::output`, for a program that may hang.
 pub fn output_within(command: &mut Command, limit: Duration) -> io::Result<Output> {
     let end = Instant::now() + limit;
     let mut child = command
@@ -224,36 +201,8 @@ fn quiet(command: &mut Command) -> &mut Command {
         .stderr(Stdio::null())
 }
 
-/// Calls `pressed` for each press of the green button on a Media Center remote. Windows sees that
-/// as Win+Alt+Enter. Fails when another program has those keys.
-#[cfg(windows)]
-pub fn on_home_button(pressed: impl Fn() + Send + 'static) -> io::Result<()> {
-    use winapi_easy::input::VirtualKey;
-    use winapi_easy::input::hotkey::{GlobalHotkeySet, Modifier};
-
-    let (answer, registered) = mpsc::channel();
-    // Windows tells only the thread that asked.
-    std::thread::spawn(move || {
-        let mut keys = GlobalHotkeySet::new();
-        let result = keys.add_hotkey(0, Modifier::Win + Modifier::Alt + VirtualKey::Return);
-        let failed = result.is_err();
-        if answer.send(result).is_err() || failed {
-            return;
-        }
-        let result = keys.listen_for_hotkeys(|_| {
-            pressed();
-            io::Result::Ok(())
-        });
-        if let Err(error) = result {
-            eprintln!("The Home button stopped working: {error}");
-        }
-    });
-    registered.recv().map_err(io::Error::other)?
-}
-
 /// Calls `pressed` when somebody holds the button in the middle of a controller, or presses the green button of a
 /// Media Center remote. A short press on a controller belongs to the game, or to Steam.
-#[cfg(target_os = "linux")]
 pub fn on_home_button(pressed: impl Fn() + Send + Sync + 'static) -> io::Result<()> {
     use gilrs::{Button, EventType, Gilrs};
 
@@ -293,41 +242,10 @@ pub fn on_home_button(pressed: impl Fn() + Send + Sync + 'static) -> io::Result<
     ready.map_err(io::Error::other)
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn on_home_button(_: impl Fn() + Send + 'static) -> io::Result<()> {
-    Err(io::ErrorKind::Unsupported.into())
-}
-
-/// Puts a window of the TV app in front, and says whether there was one. Windows only allows this
-/// for a while after this program got a key press, or was started by the program in front.
-#[cfg(windows)]
-pub fn bring_to_front(title: &str) -> io::Result<bool> {
-    use winapi_easy::ui::window::{WindowHandle, WindowShowState};
-
-    const GODOT: &str = "Engine";
-    let ours = WindowHandle::get_toplevel_windows()?
-        .into_iter()
-        .find(|window| {
-            window.is_visible()
-                && window.get_caption_text() == title
-                && window.get_class_name().is_ok_and(|class| class == GODOT)
-        });
-    let Some(window) = ours else {
-        return Ok(false);
-    };
-    if window.get_placement()?.get_show_state() == Some(WindowShowState::ShowMinimized) {
-        window.set_show_state(WindowShowState::Restore)?;
-    }
-    window.set_as_foreground()?;
-    Ok(true)
-}
-
 /// The TV app does this itself where the system lets it. On our own system nobody else would.
-#[cfg(not(windows))]
-pub fn bring_to_front(_title: &str) -> io::Result<bool> {
-    #[cfg(target_os = "linux")]
+pub fn bring_to_front(title: &str) -> io::Result<bool> {
     if std::env::var_os("XDG_CURRENT_DESKTOP").is_some_and(|name| name == "media-center") {
-        return show_again(_title);
+        return show_again(title);
     }
     Ok(true)
 }
@@ -365,7 +283,6 @@ mod tests {
         assert!(start(&gone).is_err());
     }
 
-    #[cfg(not(windows))]
     #[test]
     fn a_line_is_split_as_on_windows() {
         for (line, expected) in [
@@ -424,14 +341,5 @@ mod tests {
             std::env::current_dir().unwrap().canonicalize().unwrap(),
             folder
         );
-    }
-
-    /// Only one program can have the keys, so the second one is told.
-    #[cfg(windows)]
-    #[test]
-    fn the_green_button_belongs_to_one_program() {
-        let first = on_home_button(|| {});
-        let second = on_home_button(|| {});
-        assert!(second.is_err(), "{first:?}");
     }
 }

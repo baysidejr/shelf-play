@@ -387,8 +387,7 @@ impl Tv {
             }),
         };
         let options = Options {
-            drives: Drives::new(move || vec![drive.clone()])
-                .with_discs(move |_| vec![disc.clone()]),
+            drives: Drives::new(move || vec![drive.clone()]).with_discs(move || vec![disc.clone()]),
             // No test asks the real one.
             shared_site: SharedSite {
                 files: "http://127.0.0.1:9".into(),
@@ -433,9 +432,7 @@ impl Tv {
             .header("Idempotency-Key", loopback::random_token().unwrap())
             .json(body);
         let reply = request.send().await.unwrap();
-        // Windows can't delete what another program still writes.
-        let may_wait = method == Method::DELETE;
-        assert!(may_wait || !reply.status().is_server_error(), "{path}");
+        assert!(!reply.status().is_server_error(), "{path}");
         let text = reply.bytes().await.unwrap();
         serde_json::from_slice(&text).unwrap_or_default()
     }
@@ -655,8 +652,7 @@ fn build(room: &Path, name: &str) -> (PathBuf, Version) {
     fs::create_dir_all(folder.join("themes")).unwrap();
     fs::write(folder.join("themes/stadia.theme.json"), name).unwrap();
     for part in ["media-center", "media-core", "media-center-setup"] {
-        let file = format!("{part}{}", std::env::consts::EXE_SUFFIX);
-        fs::write(folder.join(file), name).unwrap();
+        fs::write(folder.join(part), name).unwrap();
     }
     let version = Version {
         name: name.into(),

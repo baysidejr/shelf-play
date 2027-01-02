@@ -14,7 +14,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use broker::{Launcher, Started};
 use desktop::{Disc, DiscDrive, Volume};
-use futures_util::SinkExt;
+use futures_util::{SinkExt, StreamExt};
 use library::{Installed, Library};
 use media_core::{
     ClaudeSite, Computer, Connections, Drives, FactSites, FilmSite, GogOptions, Options,
@@ -399,7 +399,11 @@ async fn plays_zaparoo(listener: TcpListener, taps: PathBuf) {
     loop {
         let file = taps.join(format!("{number}.tap"));
         while !file.exists() {
-            tokio::time::sleep(Duration::from_millis(10)).await;
+            // The service hangs up on a reader that doesn't answer when nothing happened for a while.
+            let heard = tokio::time::timeout(Duration::from_millis(10), socket.next()).await;
+            if matches!(heard, Ok(Some(Ok(Message::Text(text)))) if text.as_str() == "ping") {
+                socket.send(Message::text("pong")).await.unwrap();
+            }
         }
         let method = fs::read_to_string(file).unwrap();
         let token = json!({"type": "ntag", "uid": "04a1b2c3", "text": "", "readerId": "r1",
@@ -475,7 +479,7 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
             });
             // A disc in the drive, once the test puts it there.
             let inserted = data.join("inserted");
-            let drives = drives.with_discs(move |_| {
+            let drives = drives.with_discs(move || {
                 vec![DiscDrive {
                     device: "E:".into(),
                     disc: inserted.is_dir().then(|| Disc {

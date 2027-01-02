@@ -81,7 +81,7 @@ static func sample(name_of: String) -> Dictionary:
 
 
 ## Puts a draft into a sample library and selects its game. `history` has the draft's `id`, its
-## `workId`, and `view`, which is what the TV gets.
+## `workId`, and `view`, which is what the TV gets. A game that the samples lack gets its `title`.
 static func with_history(
 	projection: Dictionary, name_of: String, history: Dictionary
 ) -> Dictionary:
@@ -98,7 +98,7 @@ static func with_history(
 		known = known or card["id"] == work
 	if not known:
 		result["cards"].append({
-			"id": work, "kind": "game", "title": work.capitalize(), "providers": [],
+			"id": work, "kind": "game", "title": history.get("title", work.capitalize()), "providers": [],
 			"available": false, "artId": null, "historyId": history["id"],
 		})
 	result["recent"].erase(work)

@@ -572,7 +572,7 @@ mod tests {
             let inside = Arc::new(Shared::new(folder.join("harbor")));
             let drives = Drives::new(Vec::new).with_discs({
                 let inside = inside.clone();
-                move |_| {
+                move || {
                     let path = inside.lock().unwrap().clone();
                     vec![DiscDrive {
                         device: "E:".into(),

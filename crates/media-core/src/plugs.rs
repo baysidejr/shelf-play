@@ -116,7 +116,7 @@ fn what_is_there() -> (Option<String>, Vec<Option<SystemTime>>) {
     (partitions, discs)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use std::ffi::OsString;
 
