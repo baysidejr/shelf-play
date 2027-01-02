@@ -11,6 +11,7 @@ mod gog;
 mod job;
 mod launch;
 mod projection;
+mod protected;
 mod service;
 mod setup;
 mod store;
@@ -39,6 +40,7 @@ pub use projection::{
     EditionSummary, EventPicture, Highlight, HistoryView, Place, Projection, SourceSummary,
     WorkCard, WorkDetail,
 };
+pub use protected::{AskProtectedDiscs, ProtectedDiscs, ProtectedState};
 pub use service::{
     API_VERSION, Change, Changes, Hello, HistoryPage, HomeResult, Problem, Profile, Snapshot,
     WorkPage, WorkView,

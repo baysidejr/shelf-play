@@ -15,6 +15,7 @@
 //! | `DELETE /v1/folders/{name}` | Take a folder off the list. Nothing in it changes |
 //! | `POST /v1/folders/look` | Look for new games and films now |
 //! | `GET /v1/capabilities` | What works on this computer, and why the rest does not |
+//! | `GET`, `POST /v1/protected-discs` | Whether our own system plays discs with copy protection |
 //! | `GET`, `POST /v1/computer` | The version of our own system, and sleep, restart or update it |
 //! | `GET`, `POST /v1/wifi` | The networks around our own system. Connect to one, or forget it |
 //! | `GET`, `POST /v1/bluetooth` | The controllers and headphones around it. Pair one, or forget it |
@@ -80,13 +81,13 @@ use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use broker::{Broker, Launcher};
 use contracts::{
     API_VERSION, ActivatePackage, AddFolder, Appearance, AppearanceView, AskBluetooth, AskGog,
-    AskSound, AskWifi, BackupPlan, Behind, BluetoothView, CapabilityReport, Changes,
-    CheckedCollection, ChoicesView, Choose, ComputerView, CopiesView, CopyGame, DeviceState,
-    DevicesView, Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView, GogView,
-    Hello, HistoryPage, HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState, KeyView,
-    LaunchRequest, LaunchState, Problem, RegisterCartridge, RunOnComputer, ShareTimelines,
-    SharedTimelines, ShownTheme, SoundView, StartBackup, StoreCountry, StoreName, StorePage,
-    StoreSettings, StoreShelf, TagNews, TagTarget, TagsView, TimelinesView, VisitStore,
+    AskProtectedDiscs, AskSound, AskWifi, BackupPlan, Behind, BluetoothView, CapabilityReport,
+    Changes, CheckedCollection, ChoicesView, Choose, ComputerView, CopiesView, CopyGame,
+    DeviceState, DevicesView, Diagnostics, DiscFilm, DraftView, DriveGame, FolderView, FoldersView,
+    GogView, Hello, HistoryPage, HomeResult, JobView, KeepKey, KeepTimeline, KeyName, KeyState,
+    KeyView, LaunchRequest, LaunchState, Problem, ProtectedDiscs, RegisterCartridge, RunOnComputer,
+    ShareTimelines, SharedTimelines, ShownTheme, SoundView, StartBackup, StoreCountry, StoreName,
+    StorePage, StoreSettings, StoreShelf, TagNews, TagTarget, TagsView, TimelinesView, VisitStore,
     WaitingPackage, WifiView, WorkPage, WorkView, WriteTimelines,
 };
 use domain::{Day, Id, Provider, WorkKind};
@@ -113,6 +114,7 @@ use crate::gog_games::{GogError, GogGames};
 use crate::home::{self, Home, HomeError};
 use crate::keys::Keys;
 use crate::log::Log;
+use crate::protected::Protected;
 use crate::roots::{FolderError, add_folder, folders, read_roots, remove_folder};
 use crate::shared::SharedError;
 use crate::stores::{Look, Stores, VisitError, countries, country, usual_country};
@@ -153,6 +155,7 @@ pub struct Service<L> {
     pub cartridges: Arc<Cartridges>,
     pub copies: Arc<Copies>,
     pub discs: Arc<Discs>,
+    pub protected: Arc<Protected>,
     pub backups: Arc<Backups>,
     pub covers: Arc<Covers>,
     pub keys: Arc<Keys>,
@@ -186,6 +189,10 @@ pub fn router<L: Launcher + 'static>(service: Service<L>) -> Router {
         .route("/v1/diagnostics", get(diagnostics))
         .route("/v1/choices", get(chosen).put(choose))
         .route("/v1/computer", get(computer).post(run_computer_task))
+        .route(
+            "/v1/protected-discs",
+            get(protected_discs).post(ask_protected_discs),
+        )
         .route("/v1/wifi", get(wifi).post(ask_wifi))
         .route("/v1/bluetooth", get(bluetooth).post(ask_bluetooth))
         .route("/v1/sound", get(sound).post(ask_sound))
@@ -560,6 +567,42 @@ async fn run_computer_task<L: Launcher + 'static>(
     }
 }
 
+async fn protected_discs<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+) -> Reply<ProtectedDiscs> {
+    if !service.computer.is_ours() {
+        return Err(Refused::not_found());
+    }
+    Ok(Json(service.protected.view()))
+}
+
+/// Turning it on takes a while, and the answer doesn't wait for it.
+async fn ask_protected_discs<L: Launcher + 'static>(
+    State(service): Shared<L>,
+    _: Caller,
+    body: Result<Json<AskProtectedDiscs>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(AskProtectedDiscs { kind, on }) = body?;
+    if !service.computer.is_ours() {
+        return Err(Refused::not_found());
+    }
+    let protected = service.protected.clone();
+    if on {
+        tokio::task::spawn_blocking(move || protected.get(kind));
+        return Ok(StatusCode::ACCEPTED);
+    }
+    let done = tokio::task::spawn_blocking(move || protected.forget(kind)).await;
+    done.map_err(std::io::Error::other)
+        .flatten()
+        .map_err(|error| {
+            service.log.problem("what opens protected discs", &error);
+            let message = "That could not be turned off now. Try again in a while.";
+            Refused::new(StatusCode::CONFLICT, "REFUSED", message)
+        })?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Does something with the connections of our own system. A person reads `what` if it doesn't work.
 async fn with_connections<L: Launcher + 'static, T: Send + 'static>(
     service: Arc<Service<L>>,
@@ -867,6 +910,7 @@ async fn capabilities<L: Launcher + 'static>(
         covers: service.covers.status(),
         store_window: service.stores.visits.is_set_up(),
         gogdl: service.gog.is_set_up(),
+        is_ours: service.computer.is_ours(),
     };
     let report = tokio::task::spawn_blocking(move || report(&service.data, now)).await;
     Ok(Json(report.map_err(|error| {

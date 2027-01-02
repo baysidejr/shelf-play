@@ -8,14 +8,18 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
+mod controller;
 mod discs;
 mod drives;
 #[cfg_attr(not(target_os = "linux"), path = "no_screen.rs")]
 mod screen;
 
+#[cfg(target_os = "linux")]
+pub use controller::{Press, follow_controllers};
 pub use discs::{Disc, DiscDrive, DiscWatch};
 pub use drives::{Volume, eject, free_space, volumes};
-pub use screen::{behind, close_behind, show_again, show_behind};
+pub use screen::{behind, close_behind, is_in_front, show_again, show_behind};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Program {

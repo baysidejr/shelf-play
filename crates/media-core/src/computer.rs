@@ -21,6 +21,8 @@ pub struct Computer {
     /// The program that takes the tasks, with its first arguments.
     pub control: Vec<OsString>,
     pub connections: Connections,
+    /// Gets what opens protected discs, with its first arguments.
+    pub disc_tool: Vec<OsString>,
 }
 
 impl Default for Computer {
@@ -29,6 +31,7 @@ impl Default for Computer {
             state: "/run/media-center/system.json".into(),
             control: vec!["systemctl".into()],
             connections: Connections::default(),
+            disc_tool: vec!["/usr/libexec/media-center/discs".into()],
         }
     }
 }
@@ -109,7 +112,7 @@ mod tests {
             control: ["sh", "-c", script, notes.to_str().unwrap()]
                 .map(OsString::from)
                 .into(),
-            connections: Connections::default(),
+            ..Computer::default()
         };
         assert!(computer.view(&folder).unwrap().is_none());
         let refused = computer.run_task(ComputerTask::Restart).unwrap_err();

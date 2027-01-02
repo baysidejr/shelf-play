@@ -17,3 +17,7 @@ pub fn show_behind(_: &str) -> io::Result<bool> {
 pub fn close_behind(_: &str) -> io::Result<bool> {
     Err(ErrorKind::Unsupported.into())
 }
+
+pub fn is_in_front(_: &str) -> io::Result<bool> {
+    Err(ErrorKind::Unsupported.into())
+}

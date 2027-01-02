@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use broker::{End, Launcher, Started};
-use contracts::FilmPlayer;
+use contracts::{DiscKind, FilmPlayer};
 use desktop::{Arguments, Program};
 use domain::Provider;
 use library::{Approved, Installed};
@@ -17,6 +17,9 @@ use serde::Deserialize;
 use crate::cartridges::{Distrust, Drives, find};
 use crate::choices::{brings_vlc, film_player, power_dvd, vlc};
 use crate::discs;
+#[cfg(target_os = "linux")]
+use crate::film_remote::FilmRemote;
+use crate::protected;
 use crate::proton;
 use crate::roots::{Root, read_roots};
 
@@ -151,6 +154,13 @@ fn disc(data: &Path, drives: &Drives, copy: &Installed) -> Started {
         return Started::No("NO_DISC");
     };
     match player(data) {
+        // Another player may have its own ways to open it.
+        Ok(Some(player)) if player.is_ours && protected::is_locked(data, film.kind, &film.path) => {
+            Started::No(match film.kind {
+                DiscKind::Dvd => "PROTECTED_DVD",
+                DiscKind::Bluray => "PROTECTED_BLURAY",
+            })
+        }
         Ok(Some(player)) => player.run(&player.disc(&film.path, &film.device)),
         Ok(None) | Err(_) => Started::No("NO_PLAYER"),
     }
@@ -169,6 +179,15 @@ pub struct Player {
     /// It never hands the film to a window that is open already, so its end is the end of the film.
     #[serde(skip)]
     stays: bool,
+    /// VLC as it comes with our own system.
+    #[serde(skip)]
+    is_ours: bool,
+    /// What it finds in its environment.
+    #[serde(skip)]
+    environment: Vec<(&'static str, OsString)>,
+    /// A file for what it says.
+    #[serde(skip)]
+    says: Option<PathBuf>,
 }
 
 const FILM: &str = "{film}";
@@ -194,6 +213,28 @@ fn just_the_film() -> Vec<String> {
 impl Player {
     fn run(&self, program: &Program) -> Started {
         let shortest = if self.stays { Duration::ZERO } else { TOO_SOON };
+        #[cfg(target_os = "linux")]
+        if self.is_ours
+            && let Some(remote) = FilmRemote::new()
+            && let Arguments::List(list) = &program.arguments
+        {
+            // What has no address of its own is a single file.
+            let has_menu = list.last().is_some_and(|film| !Path::new(film).is_file());
+            let all = remote.arguments().into_iter().map(Into::into);
+            let program = Program {
+                arguments: Arguments::List(all.chain(list.iter().cloned()).collect()),
+                ..program.clone()
+            };
+            let (end, says) = (remote.end(), program.says.clone());
+            let started = run_until(&program, shortest, None, move || {
+                end();
+                could_not_open(&says?).then_some("FILM_UNREADABLE")
+            });
+            if matches!(started, Started::Running(_)) {
+                remote.follow(has_menu);
+            }
+            return started;
+        }
         run_for(program, shortest, None)
     }
 
@@ -221,8 +262,8 @@ impl Player {
             folder: self.program.parent().unwrap_or(Path::new("")).into(),
             path: self.program.clone(),
             arguments: Arguments::List(arguments.collect()),
-            environment: Vec::new(),
-            says: None,
+            environment: self.environment.clone(),
+            says: self.says.clone(),
         }
     }
 }
@@ -255,6 +296,20 @@ fn vlc_address(film: &Path) -> OsString {
     address
 }
 
+fn player_environment(data: &Path) -> Vec<(&'static str, OsString)> {
+    let mut all = protected::environment(data);
+    // `could_not_open` reads what it says.
+    all.push(("LC_MESSAGES", "C.UTF-8".into()));
+    all
+}
+
+/// VLC ends well even if it showed nothing. Later lines can be about anything else in the film.
+#[cfg(target_os = "linux")]
+fn could_not_open(says: &Path) -> bool {
+    std::fs::read(says)
+        .is_ok_and(|text| String::from_utf8_lossy(&text).contains("VLC is unable to open the MRL"))
+}
+
 /// `None` when a file opens in the program that this computer uses for its kind.
 pub fn player(data: &Path) -> std::io::Result<Option<Player>> {
     let player = match film_player(data)? {
@@ -265,19 +320,33 @@ pub fn player(data: &Path) -> std::io::Result<Option<Player>> {
             arguments: just_the_film(),
             disc_arguments: None,
             stays: false,
+            is_ours: false,
+            environment: Vec::new(),
+            says: None,
         },
         // It closes when the film is over, so that the TV app comes back.
         FilmPlayer::Vlc => Player {
             program: vlc().ok_or(ErrorKind::NotFound)?,
             arguments: if brings_vlc() {
                 // Its first question is for a mouse, and the title is on the TV already.
-                let quiet = ["--no-qt-privacy-ask", "--no-video-title-show"];
-                quiet.into_iter().chain(VLC).map(Into::into).collect()
+                let ours = [
+                    "--no-qt-privacy-ask",
+                    "--no-video-title-show",
+                    // Nobody has a mouse for its error messages. Media Center says that something is wrong.
+                    "--no-interact",
+                    // Back on a remote is Escape, which would only shrink the film.
+                    "--key-leave-fullscreen=",
+                    "--key-disc-menu=Esc\tMenu",
+                ];
+                ours.into_iter().chain(VLC).map(Into::into).collect()
             } else {
                 VLC.map(Into::into).into()
             },
             disc_arguments: None,
             stays: cfg!(not(target_os = "macos")),
+            is_ours: brings_vlc(),
+            environment: player_environment(data),
+            says: brings_vlc().then(|| data.with_file_name("last-film.txt")),
         },
         FilmPlayer::Own => serde_json::from_slice(&std::fs::read(data.join("player.json"))?)?,
     };
@@ -290,6 +359,16 @@ pub fn player(data: &Path) -> std::io::Result<Option<Player>> {
 /// A program that ends before `shortest` may have handed over to another one. With `trouble`, it never does
 /// that, and that is what to call it when it fails right away.
 fn run_for(program: &Program, shortest: Duration, trouble: Option<&'static str>) -> Started {
+    run_until(program, shortest, trouble, || None)
+}
+
+/// Also calls `over` once it has ended, which can know that it failed, and why.
+fn run_until(
+    program: &Program,
+    shortest: Duration,
+    trouble: Option<&'static str>,
+    over: impl FnOnce() -> Option<&'static str> + Send + 'static,
+) -> Started {
     let mut child = match desktop::start(program) {
         Ok(child) => child,
         Err(error) if desktop::needs_administrator(&error) => {
@@ -303,11 +382,13 @@ fn run_for(program: &Program, shortest: Duration, trouble: Option<&'static str>)
     // A thread of its own, because a game can run for days.
     std::thread::spawn(move || {
         let status = child.wait();
+        let known = over();
         let (time, failed) = (
             began.elapsed(),
             status.as_ref().is_ok_and(|how| !how.success()),
         );
         let end = match trouble {
+            _ if let Some(code) = known => End::Failed(code),
             Some(code) if failed && time < RIGHT_AWAY => End::Failed(code),
             _ if status.is_ok() && time >= shortest => End::Over,
             _ => End::Unclear,
@@ -517,6 +598,9 @@ mod tests {
             arguments: vec![VLC_ADDRESS.into(), FILM.into()],
             disc_arguments: None,
             stays: true,
+            is_ours: false,
+            environment: Vec::new(),
+            says: None,
         };
         let film = Path::new("C:/Films").join("Harbor (2001)/Harbor.mp4");
         let Arguments::List(list) = vlc.film(&film).arguments else {

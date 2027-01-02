@@ -137,6 +137,12 @@ pub fn behind(ours: &str) -> io::Result<Option<String>> {
     Ok(Screen::open()?.behind(ours)?.map(|(_, title)| title))
 }
 
+/// Whether the window with this title is what somebody looks at.
+pub fn is_in_front(title: &str) -> io::Result<bool> {
+    let windows = Screen::open()?.windows()?;
+    Ok(windows.first().is_some_and(|(_, first)| first == title))
+}
+
 /// Puts that in front.
 pub fn show_behind(ours: &str) -> io::Result<bool> {
     let screen = Screen::open()?;

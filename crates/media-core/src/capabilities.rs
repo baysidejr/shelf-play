@@ -34,6 +34,8 @@ pub struct Now {
     pub store_window: bool,
     /// Whether the program that gets GOG games is there.
     pub gogdl: bool,
+    /// Whether this is our own system.
+    pub is_ours: bool,
 }
 
 /// What was found on this computer.
@@ -52,6 +54,8 @@ struct Found<'a> {
     gogdl: bool,
     /// Whether games for Windows start here.
     windows_games: bool,
+    /// Whether this is our own system.
+    is_ours: bool,
 }
 
 pub fn report(data: &Path, now: Now) -> CapabilityReport {
@@ -71,6 +75,7 @@ pub fn report(data: &Path, now: Now) -> CapabilityReport {
         store_window: now.store_window,
         gogdl: now.gogdl,
         windows_games: cfg!(windows) || umu().is_some(),
+        is_ours: now.is_ours,
     };
     describe(&found, |root| root.path.is_dir())
 }
@@ -171,6 +176,10 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
             Unsupported,
             "Disc drives can't be found on this system yet.",
         ),
+        Discs { makemkv: false, .. } if found.is_ours => (
+            NeedsSetup,
+            "Turn on Protected Blu-rays in Settings, under Film player. That brings MakeMKV, which saves discs.",
+        ),
         Discs { makemkv: false, .. } => (NeedsSetup, "Install MakeMKV."),
         Discs { drive: false, .. } => (Unavailable, "No disc drive is connected."),
         _ if folders(found, &Contents::Movies, "movie", &is_there).0 != Available => (
@@ -262,6 +271,7 @@ mod tests {
                     store_window: true,
                     gogdl: system == "linux",
                     windows_games: system == "windows",
+                    is_ours: false,
                 };
                 let report = describe(&found, |_| true);
                 assert_eq!(report.system, system);
@@ -292,6 +302,7 @@ mod tests {
             store_window: false,
             gogdl: false,
             windows_games: true,
+            is_ours: true,
         };
         let report = describe(&found, |_| false);
         assert_eq!(status(&report, "play.gog"), Status::Unavailable);

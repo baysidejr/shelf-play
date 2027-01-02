@@ -1,0 +1,9 @@
+#!/usr/bin/bash
+# What the film player starts when a Blu-ray has copy protection. Ends with the player, even when that crashes.
+# The settings and the key of MakeMKV are in ~/.MakeMKV.
+unset LD_LIBRARY_PATH
+owner=$PPID
+flatpak run --user --die-with-parent --filesystem=/run/media:ro --command=makemkvcon com.makemkv.MakeMKV "$@" <&0 &
+# The pipes belong to those two alone. Otherwise neither would notice that the other one is gone.
+exec </dev/null >/dev/null
+while kill -0 "$owner" 2>/dev/null && kill -0 $! 2>/dev/null; do sleep 1; done

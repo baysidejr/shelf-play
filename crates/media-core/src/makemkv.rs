@@ -11,11 +11,22 @@ use serde::Deserialize;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 
+use crate::protected;
+
 /// The number for a disc that does not exist, which only lists the drives.
 const NO_DISC: &str = "disc:9999";
 const DURATION: u32 = 9;
 /// Shorter titles are trailers and menus.
 const SHORTEST_SECONDS: &str = "--minlength=600";
+
+const FLATPAK: [&str; 6] = [
+    "run",
+    "--user",
+    "--die-with-parent",
+    "--filesystem=host",
+    "--command=makemkvcon",
+    "com.makemkv.MakeMKV",
+];
 
 /// In `backup.json`, for a MakeMKV that is not in the usual place.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -30,6 +41,13 @@ pub struct MakeMkv {
 /// `None` when MakeMKV is not on this computer.
 pub fn makemkv(data: &Path) -> std::io::Result<Option<MakeMkv>> {
     let tool: MakeMkv = match std::fs::read(data.join("backup.json")) {
+        // The one that our own system got, which lives in Flatpak. It writes to any folder with films.
+        Err(error) if error.kind() == ErrorKind::NotFound && protected::has_makemkv(data) => {
+            MakeMkv {
+                program: "/usr/bin/flatpak".into(),
+                arguments: FLATPAK.map(Into::into).into(),
+            }
+        }
         Err(error) if error.kind() == ErrorKind::NotFound => {
             let usual = if cfg!(windows) {
                 let folder = std::env::var_os("ProgramFiles(x86)").unwrap_or_default();

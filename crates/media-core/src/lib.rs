@@ -24,6 +24,7 @@ use library::{Library, LibraryError};
 use local_games::Clients;
 use log::Log;
 use loopback::{Endpoint, Sessions};
+use protected::Protected;
 use server::Service;
 use shared::Shared;
 use stores::Stores;
@@ -46,6 +47,8 @@ mod covers;
 mod discs;
 mod event_pictures;
 mod facts;
+#[cfg(target_os = "linux")]
+mod film_remote;
 mod github;
 mod gog_games;
 mod home;
@@ -56,6 +59,7 @@ mod login_agent;
 mod makemkv;
 mod pictures;
 mod plugs;
+mod protected;
 mod proton;
 mod roots;
 mod server;
@@ -232,6 +236,8 @@ pub async fn run(
     let gog = Arc::new(gog);
     let is_ours = options.computer.is_ours();
     let tools = options.computer.connections.clone();
+    let disc_tool = options.computer.disc_tool.clone();
+    let protected = Arc::new(Protected::new(data, disc_tool, log.clone()));
     let quit = Arc::new(Notify::new());
     let told = Arc::new(Notify::new());
     let router = server::router(Service {
@@ -248,6 +254,7 @@ pub async fn run(
             log.clone(),
         )),
         discs: discs.clone(),
+        protected: protected.clone(),
         backups,
         covers: covers.clone(),
         keys,
@@ -292,6 +299,7 @@ pub async fn run(
         () = timelines.look_for_shared() => {}
         () = event_pictures.work(&library, &log) => {}
         () = show => {}
+        () = protected.keep_fresh(), if is_ours => {}
         () = wait_for_steam(data, &look_now, &log), if is_ours => {}
         () = plugs::Plugs::default().watch(tools, &log), if is_ours && cfg!(target_os = "linux") => {}
     }

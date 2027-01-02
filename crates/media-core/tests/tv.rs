@@ -464,6 +464,14 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
         state: data.join("system.json"),
         control,
         connections: Connections::new(tools),
+        // Turning it on takes a moment here, too.
+        disc_tool: [
+            "sh",
+            "-c",
+            "sleep 1; [ $0 = get ] && mkdir -p \"$2/lib\" || rm -r \"$2\"",
+        ]
+        .map(Into::into)
+        .into(),
     };
     let service = tokio::spawn({
         let (data, started) = (data.clone(), started.clone());
