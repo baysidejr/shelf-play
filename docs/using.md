@@ -2,23 +2,21 @@
 
 ## Install, upgrade and go back
 
-Get the newest version from [the releases](https://github.com/baysidejr/shelf-play/releases/latest). The programs have
-no paid signature, so Windows and macOS warn about them the first time.
+Media Center is a Linux system for the living-room PC. Put the
+[USB installer](https://github.com/baysidejr/shelf-play/releases/tag/system-installer) on a stick, start the PC from it
+and choose a disk. That page has the steps. **Everything on the disk you choose is erased.**
 
-| System | How to install it |
-|---|---|
-| Windows 10 or 11 | Open `media-center-windows.exe`. If Windows says that it protected your PC, choose **More info**, then **Run anyway**. |
-| macOS 11 or newer | Open `media-center-macos.dmg` and drag both apps to Applications. Open each once, then choose **Open Anyway** in **System Settings** under **Privacy & Security**. |
-| Linux, such as Ubuntu 24.04 or newer | Unpack `media-center-linux.tar.gz` and run `media-center-setup` in it. The store window needs WebKitGTK 4.1. |
+The PC then starts in Media Center, and gets new versions by itself. Settings shows under **This computer** when one is
+ready, and can go back to the one before.
 
-Then open Media Center from the start menu, or from Applications on a Mac. Theme Studio is there too, with the blue
-icon. On a Mac, drag both apps to Applications, because Theme Studio needs Media Center.
+### On a Linux that is already there
 
-To upgrade, do the same with a newer file. On Windows and Linux the version before stays on the computer, together
-with a copy of the library from before the upgrade. To remove Media Center from Windows, use the list of installed apps
-in the settings of Windows. On a Mac, turn off **Open when this computer starts** and move the app to the Trash.
+The programs also run on Ubuntu 24.04 or newer, and the like. Unpack `media-center-linux.tar.gz` from
+[the releases](https://github.com/baysidejr/shelf-play/releases/latest) and run `media-center-setup` in it. The store
+window needs WebKitGTK 4.1. Media Center is then in the menu of programs.
 
-On Windows and Linux, you can also run these from the installed folder in `versions`:
+To upgrade, do the same with a newer file. The version before stays on the computer, together with a copy of the library
+from before the upgrade. You can also run these from the installed folder in `versions`:
 
 ```sh
 media-center-setup --back            # go back to the version before
@@ -29,24 +27,16 @@ media-center-setup --remove          # remove the programs, and keep the library
 ```
 
 The background service answers the green button of a Media Center remote and the tags on your cases, also while
-the TV app is closed. It opens no window by itself. On the living-room PC, turn on **Open when this computer
-starts** in Settings, under **This computer**. That also starts the service. Windows has to sign in by itself for this, and an
-upgrade keeps the choice.
+the TV app is closed. It opens no window by itself.
 
-Your library is in this folder:
-
-| System | Library folder |
-|---|---|
-| Windows | `%APPDATA%\Media Center\library` |
-| macOS | `~/Library/Application Support/Media Center/library` |
-| Linux | `~/.local/share/Media Center/library` |
+Your library is in `~/.local/share/Media Center/library`.
 
 ## Remote and keyboard
 
 Arrows, OK and Back work as on any remote. On a keyboard, use the arrow keys, Enter and Escape. M opens Settings, and
 P plays the selected title. A controller works too, with its left stick or its direction pad.
 
-On Linux, hold the button in the middle of a controller to get back to Media Center from a game. On the Media Center
+Hold the button in the middle of a controller to get back to Media Center from a game. On the Media Center
 system, you can then return to the game or close it.
 
 ## Settings
@@ -57,7 +47,7 @@ closes Settings.
 | Page | What is there |
 |---|---|
 | Look | The theme, how often it changes, larger text, less motion and sounds |
-| Games and films | Your folders, a search for new titles, and hidden titles |
+| Games and films | Your accounts at GOG and Steam, installed games, folders with films, and hidden titles |
 | This title | Get, write or share its timeline, read about it, hide it, or pair a tag with it |
 | Game information | Where descriptions, years, genres and ratings come from, and one more source if you want it |
 | Timelines | The history of a game: shared by others, written by Claude or from a file |
@@ -88,7 +78,7 @@ buy with a card that you saved at the store, so don't save one there if you don'
 country for the prices. Once you are signed in, the store uses the country of your account.
 
 If a store refuses a sign-in with Google or another company in this window, use your email address there, or the QR code
-that Steam shows. On Linux, the window needs WebKitGTK: `sudo apt install libwebkit2gtk-4.1-0`.
+that Steam shows. Outside the Media Center system, the window needs WebKitGTK: `sudo apt install libwebkit2gtk-4.1-0`.
 
 ## Timelines
 
@@ -166,28 +156,40 @@ else about you. When a title fits more than one game there, Media Center leaves 
 
 ## Games and films
 
-Choose **Add a folder** in Settings, under **Games and films**, and go to the folder. Media Center sees by itself
-whether it has Steam games, GOG games or films. The folders of Steam and GOG on this computer are offered already.
-Their titles show up within a moment.
+Sign in to GOG and to Steam in Settings, under **Games and films**. Each sign-in happens on the store's own page, so
+Media Center never sees your password. Steam shows a code there that you can scan with its app on your phone. Leave
+**Remember me** on, or Steam forgets you.
 
-**Open Steam** there opens its Big Picture, where you sign in and install games. They show up here within ten minutes.
+All games that you have in both stores then show up in the library. Under the ones that are not on this computer, it
+says **Not installed**, and their Play button says **Install**. You can go on with something else meanwhile, and the
+library shows how far each one is. A game that you buy shows up when you leave the store, or within three hours if you
+bought it elsewhere.
 
-On Linux, the Media Center system also gets the games of your GOG account. Choose **Your GOG games** there, sign in on
-GOG's own page, and choose a game to install, update or delete it. One game comes after the other, and goes on after a
-restart. What a game saved stays when it is deleted.
+- **GOG**: Media Center gets the game itself. One game comes after the other, and goes on after a restart.
+- **Steam**: Steam's own program gets it. It asks you to confirm each game, and to sign in there too the first time.
+  **Open Steam** in Settings does that at any time.
 
-The list is also in `roots.json` in the library folder. Changes there count within ten minutes:
+**Installed games** in Settings shows what is on this computer and what is on its way. You can update, repair or delete
+a game there. Steam looks after its updates itself. What a game saved stays when it is deleted.
+
+Films need no set-up either. The Media Center system has a folder **Films** for them, where saved discs go too. On a
+drive, put them in a folder called **Films**, **Movies** or **Videos** and connect it. You can take such a folder off the
+list, and put it back, in Settings.
+
+The folders are in `roots.json` in the library folder. You can add others there, such as games from GOG's own
+installers, and they count within ten minutes:
 
 ```json
 [
-  {"name": "gog", "path": "D:/GOG Games", "contents": "gog"},
-  {"name": "steam", "path": "D:/SteamLibrary", "contents": "steam"},
-  {"name": "films", "path": "E:/Movies", "contents": "movies"}
+  {"name": "gog", "path": "/mnt/games/GOG Games", "contents": "gog"},
+  {"name": "steam", "path": "/mnt/games/SteamLibrary", "contents": "steam"},
+  {"name": "films", "path": "/mnt/films", "contents": "movies"}
 ]
 ```
 
-Media Center only reads these folders. Covers and wide pictures come from the copies that Steam and GOG Galaxy keep
-on this computer, and from files next to a film such as `poster.jpg` and `fanart.jpg`.
+Media Center only reads these folders. Covers and wide pictures come from the copies that Steam keeps
+on this computer, from the stores themselves for other games, and from files next to a film such as `poster.jpg` and
+`fanart.jpg`.
 
 For films without a cover, Media Center can ask [The Movie Database](https://www.themoviedb.org). Get a free key in
 [your account settings there](https://www.themoviedb.org/settings/api), and enter it in Settings, under **Online services**. You can type
@@ -202,24 +204,20 @@ Both the short key and the long token work. Media Center then sends the title an
 nothing else. It shows a cover only when exactly one film fits, so name the folder with the year:
 `Heat (1995)`. It asks again after a month when it found nothing. Take the key away to stop.
 
-GOG games start directly, and Steam games start through Steam. On Linux, GOG games for Windows need
+GOG games start directly, and Steam games start through Steam. GOG games are made for Windows and need
 [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), which the Media Center system brings along. The
 first one takes a few minutes to start, because Proton is downloaded then. If a game does not
 start, `windows-games/last-start.txt` next to the library folder holds what umu and Proton said. Each game saves in a Windows folder of its
 own, in `windows-games` next to the library folder.
 
-Films open in the program that this computer uses for
-them. If PowerDVD or [VLC](https://www.videolan.org) is installed, Settings offers it too, also for discs and for
-folders with a copy of a whole disc. VLC is free and closes by itself after a film, so Media Center comes back.
-The Media Center system comes with VLC and uses it from the start.
-
-If Windows has no player for a kind of film yet, it asks which one to use. That question can hide behind other windows.
-Double-click a film once, choose a player and then **Always**.
+Films open in the program that this computer uses for them. If [VLC](https://www.videolan.org) is installed, Settings
+offers it too, also for discs and for folders with a copy of a whole disc. VLC is free and closes by itself after a
+film, so Media Center comes back. The Media Center system comes with VLC and uses it from the start.
 
 To use another player for all of that, name it in `player.json`. Settings then offers that one as well:
 
 ```json
-{"program": "C:/Program Files/VideoLAN/VLC/vlc.exe", "arguments": ["--fullscreen", "{film}"]}
+{"program": "/usr/bin/vlc", "arguments": ["--fullscreen", "{film}"]}
 ```
 
 Settings hides the selected title under **This title**, and **Games and films** brings hidden ones back.
@@ -231,28 +229,56 @@ Cartridges. From then on it offers that game whenever it is connected, and needs
 program changes.
 
 Cartridges also copies a game to a drive: choose **Copy a game to** the drive, and then one of the GOG games on this
-computer. Use a drive that is formatted as exFAT if it should work on Windows and on the Media Center system. What a game
+computer. Use a drive that is formatted as exFAT if it should also work on a PC with Windows. What a game
 saves stays on each computer, as far as the game itself saves it outside of its folder.
 
 ## Discs
 
-Disc plays, saves and ejects a DVD or Blu-ray. Playing needs PowerDVD, VLC, or a player in `player.json`. If that one opens a
-disc in another way than a file, add `discArguments`, where `{drive}` stands for the drive and `{film}` for its folder:
+Put in a DVD or a Blu-ray, and Media Center offers to play it. **Disc** plays, saves and ejects it at any time.
+
+| On a controller | In the menu of a disc | In the film |
+|---|---|---|
+| Directions | Move | In a film without a menu, left and right skip 10 seconds |
+| A | Choose | Pauses a film without a menu |
+| X | | Pause and go on |
+| LB and RB | | Skip 10 seconds |
+| Y | | The next subtitles |
+| B or Menu | | Back to the menu of the disc |
+| Hold Home | Back to Media Center | Back to Media Center |
+
+### Discs with copy protection
+
+Nearly every disc from a shop has it. The Media Center system comes without what opens them, because not every country
+allows that, even for discs that you own. Turn it on in Settings, under **Film player**:
+
+- **Protected DVDs** gets [libdvdcss](https://www.videolan.org/developers/libdvdcss.html), which is small, free and open
+  source. Every DVD drive will do.
+- **Protected Blu-rays** gets [MakeMKV](https://www.makemkv.com/), which unlocks a disc while it plays. It is not open
+  source. It opens Blu-rays for 30 days, and then wants a key that you buy once. Enter it at **Key for MakeMKV**. Not
+  every drive can do this, and 4K discs need a special one. A Blu-ray can take a minute to open, and some menus don't work.
+
+Both stay when the system is updated, and get their own updates once a day.
+
+### Save a disc
+
+Saving needs MakeMKV and a folder with films. **Protected Blu-rays** brings MakeMKV along, also for saving DVDs. On
+another Linux system, install it yourself, and name it in `backup.json` if it is not in its usual place:
 
 ```json
-{"program": "C:/Program Files/VideoLAN/VLC/vlc.exe", "arguments": ["--fullscreen", "{film}"],
- "discArguments": ["--fullscreen", "dvd:///{drive}/"]}
-```
-
-Saving a disc needs [MakeMKV](https://www.makemkv.com/) and a `movies` folder in `roots.json`. If MakeMKV is not in
-its usual place, name it in `backup.json`:
-
-```json
-{"program": "D:/Tools/MakeMKV/makemkvcon64.exe"}
+{"program": "/opt/makemkv/bin/makemkvcon"}
 ```
 
 MakeMKV takes the copy protection away, for the main film and for a whole disc, so that other players can open the copy.
-Media Center has no part in that. Not every country allows it, even for discs that you own.
+
+### Another player
+
+Discs open in VLC or in the player in `player.json`. If that one opens a disc in another way than a file, add
+`discArguments`, where `{drive}` stands for the drive and `{film}` for its folder:
+
+```json
+{"program": "/usr/bin/mpv", "arguments": ["--fullscreen", "{film}"],
+ "discArguments": ["--fullscreen", "dvd://", "--dvd-device={drive}"]}
+```
 
 ## Tags
 
@@ -293,8 +319,8 @@ works there like OK, and the right button like Back.
 
 ## The green button
 
-On Windows the green button of a Media Center remote brings the TV app to the front, or opens it, as long as the
-service runs. For another button, let the remote's software run this program from the installed folder:
+Hold the button in the middle of a controller, or press the green button of a Media Center remote, to bring the TV app to
+the front. For another button, let the remote's software run this program from the installed folder:
 
 ```sh
 media-core --home

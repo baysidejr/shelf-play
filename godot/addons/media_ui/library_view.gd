@@ -17,6 +17,12 @@ const RATED_BY: Dictionary[String, String] = {
 ## What the clock says on a sample, so that two pictures of it are the same.
 var sample_time: String = ""
 
+## Stores that install a game on this computer.
+const INSTALLERS: Array[String] = ["gog", "steam"]
+
+## How far the installation of a title is, such as "Installing, 41%".
+var progress: Dictionary[String, String] = {}
+
 const RECENT: int = 3
 const PLAYED: int = 12
 
@@ -74,6 +80,13 @@ func add_details(work: String, detail: Dictionary, history: Dictionary) -> void:
 
 func is_game(work: String) -> bool:
 	return _cards.has(work) and _cards.is_game_at(_cards.row_of(work))
+
+
+## A game that the viewer has in a store, and not on this computer.
+func can_install(work: String) -> bool:
+	var row: int = _cards.row_of(work)
+	return row >= 0 and _cards.is_game_at(row) and not _cards.is_available(row) \
+		and _cards.providers_at(row).any(func(name_of: String) -> bool: return name_of in INSTALLERS)
 
 
 ## Every game: ID to title.
@@ -192,9 +205,9 @@ func items(bind: String, work: String, event_id: String, filter: String = "all")
 			var rows: PackedInt32Array = []
 			for id: String in _recent.slice(0, RECENT if bind == "library.recent" else PLAYED):
 				rows.append(_cards.row_of(id))
-			return MediaShelf.new(_cards, rows, false)
+			return MediaShelf.new(_cards, rows, false, progress)
 		"library.games", "library.movies":
-			return MediaShelf.new(_cards, _cards.shelf(bind == "library.movies", filter))
+			return MediaShelf.new(_cards, _cards.shelf(bind == "library.movies", filter), true, progress)
 		"history.highlights":
 			var history: Dictionary = _histories.get(history_of(work), {})
 			for highlight: Dictionary in history.get("highlights", []):

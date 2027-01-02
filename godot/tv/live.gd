@@ -11,7 +11,6 @@ signal failed(reason: String)
 ## The built-in theme until somebody chooses another.
 const FIRST_THEME: String = "stadia"
 ## Long enough to read what is starting.
-const NOTICE_SECONDS: float = 1.5
 ## Somebody who stays this long at an event of a timeline has read it.
 const READING_SECONDS: float = 2.0
 const DESTINATIONS: Dictionary[String, String] = {
@@ -37,6 +36,7 @@ var cartridges: CartridgeSheets = CartridgeSheets.new(self)
 var discs: DiscSheets = DiscSheets.new(self)
 var tags: TagSheets = TagSheets.new(self)
 var packages: PackageRows = PackageRows.new(self)
+var installs: Installs = Installs.new(self)
 var timelines: TimelinesPage = TimelinesPage.new(self)
 var store: StoreScreen
 var settings: SettingsScreen
@@ -173,6 +173,7 @@ func open(data: String) -> void:
 	_on_moved()
 	if not library.is_complete:
 		library.reload()
+	installs.follow()
 	await tags.follow(true)
 
 
@@ -300,23 +301,16 @@ func _on_changed(topics: Array[String]) -> void:
 			settings.news_for("Timelines")
 	if topics.is_empty() or topics.any(func(topic: String) -> bool: return topic in RELOADS):
 		await library.reload()
+		installs.follow()
+		if settings != null and settings.list.has_focus():
+			settings.news_for("Games and films")
 		await cartridges.follow()
 		await discs.follow()
 
 
-## Leaves the screen to a launch, and comes back when it is over. Windows keeps a new window behind the
-## one in front, unless that one leaves.
-func make_way_for(launch_id: String) -> void:
+## Notes which launch has the screen now, and comes back when it is over.
+func follow_launch(launch_id: String) -> void:
 	_playing = launch_id
-	await get_tree().create_timer(NOTICE_SECONDS).timeout
-	if not _playing.is_empty():
-		make_way()
-
-
-## Lets another window come to the front.
-func make_way() -> void:
-	if OS.get_name() == "Windows":
-		get_window().mode = Window.MODE_MINIMIZED
 
 
 ## Comes back when the game is over. A store client rarely says so, and then the remote's Home
@@ -603,7 +597,7 @@ func launch(body: Dictionary) -> void:
 				noticed.emit("%s may have started. Look for its window." % title)
 			_:
 				noticed.emit("Starting %s" % title)
-				await make_way_for(answer["id"])
+				follow_launch(answer["id"])
 		return
 	match answer.get("code", ""):
 		"SOURCE_CHOICE":
@@ -641,13 +635,15 @@ func _offer(body: Dictionary, choices: Array, other_release: bool) -> void:
 	var title: String = library.view.title_of(str(body["workId"]))
 	var ready: Array = choices.filter(func(copy: Dictionary) -> bool: return copy["available"])
 	if ready.is_empty():
+		if await installs.offer(str(body["workId"]), title):
+			return
 		var stores: Array[String] = []
 		for copy: Dictionary in choices:
 			var store: String = MediaLibraryView.PROVIDER_NAMES[copy["provider"]]
 			if not stores.has(store):
 				stores.append(store)
-		await ask("%s is not installed" % title, "You have it from: %s. Install it there, or "
-			% ", ".join(stores) + "connect the drive that holds it.", ["Close"])
+		await ask("%s is not installed" % title, ("You have it from: %s. Sign in to the store "
+			+ "in Settings, or connect the drive that holds it.") % ", ".join(stores), ["Close"])
 		return
 	var rows: Array[String] = []
 	for copy: Dictionary in ready:
@@ -671,8 +667,6 @@ func _offer(body: Dictionary, choices: Array, other_release: bool) -> void:
 
 static func _why_not(title: String, code: String) -> String:
 	match code:
-		"NEEDS_ADMINISTRATOR":
-			return "%s wants to run as administrator. Turn that off for it in Windows." % title
 		"NOT_SUPPORTED":
 			return "%s does not say how it starts. Start it from its store." % title
 		"NO_PLAYER":
@@ -684,7 +678,7 @@ static func _why_not(title: String, code: String) -> String:
 		"PROTECTED_BLURAY":
 			return "%s has copy protection. Turn on Protected Blu-rays in Settings, under Film player." % title
 		"FILM_UNREADABLE":
-			return "The player could not open %s. Is the disc clean? For a Blu-ray, the drive may not allow it." % title
+			return "The player could not open %s. Is the disc clean? For a Blu-ray, MakeMKV may want a key, or the drive may not allow it." % title
 		"NO_STEAM":
 			return "Steam could not be opened."
 		"WRONG_SYSTEM":

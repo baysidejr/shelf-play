@@ -17,8 +17,8 @@ use desktop::{Disc, DiscDrive, Volume};
 use futures_util::{SinkExt, StreamExt};
 use library::{Installed, Library};
 use media_core::{
-    ClaudeSite, Computer, Connections, Drives, FactSites, FilmSite, GogOptions, Options,
-    PictureSites, StoreSites, endpoint_file, run,
+    ClaudeSite, Computer, Connections, Drives, FactSites, FilmFolder, FilmSite, GogOptions,
+    Options, PictureSites, SteamOptions, StoreSites, endpoint_file, run,
 };
 use packaging::Kind;
 use serde_json::{Value, json};
@@ -178,6 +178,27 @@ fn plays_gogdl() {
     fs::write(folder.join(name), info.to_string()).unwrap();
 }
 
+/// Gets a game from Steam, once the person said yes there.
+#[test]
+#[ignore = "a test below starts it"]
+fn plays_steam() {
+    let arguments: Vec<String> = std::env::args().skip_while(|text| text != "--").collect();
+    let [_, folder, address] = arguments.as_slice() else {
+        return;
+    };
+    assert_eq!(address, "steam://install/41");
+    let games = Path::new(folder).join("steamapps");
+    fs::create_dir_all(games.join("common/Quiet")).unwrap();
+    for state in [1026, 4] {
+        std::thread::sleep(Duration::from_secs(3));
+        let text = format!(
+            r#""AppState" {{ "appid" "41" "name" "Quiet Signals" "StateFlags" "{state}"
+                "installdir" "Quiet" "BytesToDownload" "200" "BytesDownloaded" "70" }}"#
+        );
+        fs::write(games.join("appmanifest_41.acf"), text).unwrap();
+    }
+}
+
 /// Answers as the programs for Wi-Fi, Bluetooth and sound do.
 #[test]
 #[ignore = "a test below starts it"]
@@ -249,6 +270,11 @@ fn plays_a_store() {
     };
     if let Some(until) = after("--until") {
         println!("\n{until}?origin=client&code=good-code");
+        return;
+    }
+    if after("--games").is_some() {
+        let games = json!({"games": [{"id": "41", "title": "Quiet Signals"}, {"id": "12", "title": "Steel"}]});
+        println!("\n{games}");
         return;
     }
     fs::create_dir_all(&profile).unwrap();
@@ -323,7 +349,7 @@ async fn plays_the_stores() -> StoreSites {
 }
 
 /// The Movie Database and Claude on one address. Each takes one key.
-async fn plays_the_services() -> String {
+async fn plays_the_services(pictures: &str) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let films = async |Query(query): Query<HashMap<String, String>>| {
@@ -348,9 +374,17 @@ async fn plays_the_services() -> String {
         }
     };
     // GOG and Steam know Steel Sky, and IGDB knows no game at all.
-    let game = async |UrlPath(id): UrlPath<String>| {
-        if id != "21" {
-            return Err(StatusCode::NOT_FOUND);
+    let pictures = pictures.to_owned();
+    let game = async move |UrlPath(id): UrlPath<String>| {
+        let art = match &*id {
+            "21" => None,
+            "24" => Some("harbor-art"),
+            "25" => Some("orbit-art"),
+            _ => return Err(StatusCode::NOT_FOUND),
+        };
+        if let Some(art) = art {
+            let picture = json!({"href": format!("{pictures}{art}.png")});
+            return Ok(Json(json!({"_links": {"boxArtImage": picture}})));
         }
         Ok(Json(json!({
             "description": "Robert Foster is an innocent outsider in a vast city where people live and work in tall
@@ -426,7 +460,7 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
     let zaparoo = tokio::spawn(plays_zaparoo(listener, data.join("taps")));
     let started = Recorder::default();
     let store_sites = plays_the_stores().await;
-    let services = plays_the_services().await;
+    let services = plays_the_services(&store_sites.gog_pictures).await;
     let mut repository = collection::Repository {
         is_ours: true,
         ..Default::default()
@@ -460,6 +494,10 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
     let mut gogdl = vec![std::env::current_exe().unwrap().into_os_string()];
     gogdl.extend(arguments.map(Into::into));
     let owned = format!("{services}/owned");
+    let arguments = ["--exact", "plays_steam", "--ignored", "--nocapture", "--"];
+    let mut steam = vec![std::env::current_exe().unwrap().into_os_string()];
+    steam.extend(arguments.map(Into::into));
+    steam.push(data.join("steam").into());
     let computer = Computer {
         state: data.join("system.json"),
         control,
@@ -487,7 +525,7 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
             });
             // A disc in the drive, once the test puts it there.
             let inserted = data.join("inserted");
-            let drives = drives.with_discs(move |_| {
+            let drives = drives.with_discs(move || {
                 vec![DiscDrive {
                     device: "E:".into(),
                     disc: inserted.is_dir().then(|| Disc {
@@ -523,6 +561,12 @@ async fn use_tv_app(part: &str) -> (PathBuf, Vec<String>) {
                     signed_in: "https://embed.example/done".into(),
                     owned,
                     folder: None,
+                },
+                films: FilmFolder(None),
+                steam: SteamOptions {
+                    folder: Some(data.join("steam")),
+                    program: Some(steam),
+                    ..SteamOptions::default()
                 },
                 ..Options::default()
             };

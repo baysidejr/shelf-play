@@ -21,6 +21,9 @@ var devices: Dictionary = {"disc": "empty", "cartridge": "empty", "drives": [], 
 ## Whether all titles are here, and not only the ones for the first screen.
 var is_complete: bool = false
 
+## How far the installations are, for each title.
+var progress: Dictionary[String, String] = {}
+
 var _client: CoreClient
 ## Titles whose details were read, or are being read, since the shelves were.
 var _asked: Dictionary[String, bool] = {}
@@ -141,11 +144,13 @@ func _fill(cards: MediaCards, played: Array) -> void:
 	for card: Dictionary in played:
 		if card["kind"] == "game" and cards.has(str(card["id"])):
 			recent.append(card["id"])
-	for row: int in cards.shelf(false, "all"):
-		if recent.size() >= RECENT:
-			break
-		if not recent.has(cards.id_at(row)):
-			recent.append(cards.id_at(row))
+	# What can be played right now goes before the rest of an account.
+	for filter: String in ["installed", "all"]:
+		for row: int in cards.shelf(false, filter):
+			if recent.size() >= RECENT:
+				break
+			if not recent.has(cards.id_at(row)):
+				recent.append(cards.id_at(row))
 	recent = recent.slice(0, RECENT)
 	var selection: Variant = null
 	if not recent.is_empty():
@@ -162,3 +167,4 @@ func _fill(cards: MediaCards, played: Array) -> void:
 		"devices": {"disc": devices["disc"], "cartridge": devices["cartridge"]},
 	}
 	view = MediaLibraryView.new(projection)
+	view.progress = progress

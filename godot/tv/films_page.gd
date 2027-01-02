@@ -4,7 +4,6 @@ extends SettingsPage
 
 const PLAYERS: Dictionary[String, String] = {
 	"system": "This computer's own player",
-	"powerDvd": "PowerDVD",
 	"vlc": "VLC",
 	"own": "The player from player.json",
 }
@@ -18,7 +17,7 @@ const PROTECTED: Dictionary[String, Dictionary] = {
 	"bluray": {
 		"label": "Protected Blu-rays",
 		"hint": "Nearly all Blu-rays from a shop have copy protection",
-		"text": "This gets MakeMKV from Flathub, several hundred megabytes. It is not open source, and by turning this on you accept its license, which is at flathub.org/apps/com.makemkv.MakeMKV. It is free for 30 days. After that it wants a key. Not every drive can do this, and 4K discs need a special one.",
+		"text": "This gets MakeMKV from Flathub, several hundred megabytes. It is not open source, and by turning this on you accept its license, which is at flathub.org/apps/com.makemkv.MakeMKV. It is free for 30 days, and after that it wants a key that you buy once. Not every drive can do this, and 4K discs need a special one.",
 	},
 }
 const LOOK_AGAIN_SECONDS: float = 2.0
@@ -40,7 +39,7 @@ func _choose_player(now: Dictionary) -> void:
 	var names: Array[String] = []
 	for player: String in players:
 		names.append(PLAYERS[player])
-	var text: String = "PowerDVD and VLC show up here once they are installed. For another player, "
+	var text: String = "VLC shows up here once it is installed. For another player, "
 	text += "name its program in player.json in the library folder."
 	var choice: int = await _pick("Open films in", text, names, players.find(now["player"]))
 	if choice >= 0:
@@ -62,7 +61,26 @@ func _protected_rows() -> Array[SettingsRow]:
 			elif state == "failed":
 				row.value = "Did not work"
 			result.append(row)
+	if now.get("bluray") == "on":
+		result.append(SettingsRow.new("Key for MakeMKV", _enter_key, "For Blu-rays after its trial of 30 days"))
 	return result
+
+
+## MakeMKV keeps it itself, and nobody can read it back here.
+func _enter_key() -> void:
+	var text: String = ("You buy a key once at makemkv.com, and it works for every version. Without one, MakeMKV opens " +
+		"Blu-rays for 30 days. DVDs need no key.")
+	if await _host.ask("Key for MakeMKV", text, ["Enter your key", "Not now"]) != 0:
+		return
+	var key: String = await _host.settings.ask_for_key("Your key for MakeMKV")
+	if key.is_empty():
+		return
+	var reply: Dictionary = await _host.client.write("/protected-discs/key", {"key": key.strip_edges()}, "",
+		HTTPClient.METHOD_PUT)
+	if reply["status"] == 204:
+		_host.noticed.emit("MakeMKV takes your key.")
+	else:
+		_host.say_why(reply)
 
 
 func _switch_protected(kind: String, state: String) -> void:

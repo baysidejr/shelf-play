@@ -21,6 +21,10 @@ static func paint(canvas: CanvasItem, glyph: String, center: Vector2, reach: flo
 			_fill(canvas, center, reach, [-0.7, -1.0, 1.1, 0.0, -0.7, 1.0], color)
 			if glyph == "next":
 				_box(canvas, center, reach, Rect2(1.1, -1.0, 0.25, 2.0), color)
+		"download":
+			_box(canvas, center, reach, Rect2(-0.16, -1.0, 0.32, 0.9), color)
+			_fill(canvas, center, reach, [-0.6, -0.2, 0.6, -0.2, 0.0, 0.5], color)
+			_box(canvas, center, reach, Rect2(-0.85, 0.72, 1.7, 0.22), color)
 		"disc":
 			canvas.draw_circle(center, reach * 0.9, color, false, pen, true)
 			canvas.draw_circle(center, reach * 0.22, color, true, -1.0, true)

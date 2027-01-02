@@ -214,8 +214,7 @@ async fn older_clients_can_negotiate() {
 async fn a_stopped_service_starts_again() {
     let directory = workspace("restart");
     let endpoint = directory.join("studio.endpoint.json");
-    let service = Path::new(env!("CARGO_BIN_EXE_theme-mcp"))
-        .with_file_name(format!("studio-core{}", std::env::consts::EXE_SUFFIX));
+    let service = Path::new(env!("CARGO_BIN_EXE_theme-mcp")).with_file_name("studio-core");
     let mut service = Command::new(service)
         .arg("--workspace")
         .arg(&directory)

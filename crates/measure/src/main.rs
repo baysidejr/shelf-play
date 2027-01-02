@@ -250,8 +250,7 @@ async fn run(room: &Room, plan: &Plan) -> Result<Report> {
 
 impl Room {
     fn program(&self, name: &str) -> Command {
-        let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-        let mut command = Command::new(self.programs.join(file));
+        let mut command = Command::new(self.programs.join(name));
         command.stdin(Stdio::null()).stdout(Stdio::null());
         command.stderr(Stdio::null()).kill_on_drop(true);
         command

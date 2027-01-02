@@ -4,7 +4,7 @@ This is the hands-on test for milestone M1: build the Stadia Home screen in Them
 blank page. Please don't copy the finished theme file. If something can't be done in Studio, or takes a
 trick, that is a finding worth reporting.
 
-1. Open **Theme editor** in Settings on the TV, or Theme Studio from the start menu, or run `tools/studio.sh` in the repository.
+1. Open **Theme editor** in Settings on the TV, under **Look**, or run `tools/studio.sh` in the repository.
    Choose **New**, name the theme `stadia` and start with a blank page.
 2. Add the controls below in order. Click one under **Add a control**, or drag it onto the page. Then set
    its name, position and properties on the right. You can also drag a control or its corners. Dragging

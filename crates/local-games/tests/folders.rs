@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use domain::{Found, Provider, WorkKind};
 use local_games::{
-    CannotPlay, Clients, Contents, Film, Seen, film, gog_task, scan, steam_libraries,
+    CannotPlay, Clients, Contents, Film, Seen, film, gog_task, scan, steam_downloads,
+    steam_libraries,
 };
 
 struct Folder(PathBuf);
@@ -207,7 +208,7 @@ fn a_gog_game_says_how_it_starts() {
     assert_eq!(found.folder, folder.0.join("Steel Sky"));
     assert!(found.is_launcher);
 
-    // Windows leaves the path as it was asked for, and finds it all the same.
+    // Windows finds it all the same, so the game has to start here, too.
     let found = task(r#""path":"dosbox\\DOSBox.exe""#).unwrap();
     assert!(found.program.is_file());
 
@@ -298,16 +299,11 @@ fn stores_keep_pictures_in_their_own_folders() {
         "steam/appcache/librarycache/11/aa/library_capsule.jpg",
         "steam/appcache/librarycache/11/bb/library_hero.jpg",
         "steam/appcache/librarycache/11/bb/library_hero_blur.jpg",
-        "galaxy/123/gog/77/ab_glx_vertical_cover.webp",
-        "galaxy/123/gog/77/cd_glx_bg_top_padding_7.webp",
-        "galaxy/123/gog/77/ef_glx_square_icon_v2.webp",
-        "galaxy/common/Cookies",
     ] {
         folder.write(file, "");
     }
     let clients = Clients {
         steam: vec![real.join("steam")],
-        galaxy: Some(real.join("galaxy")),
     };
     let copy = |provider, id: &str| Found {
         kind: WorkKind::Game,
@@ -334,17 +330,6 @@ fn stores_keep_pictures_in_their_own_folders() {
         ["aa/library_capsule", "bb/library_hero"].map(|name| format!("{cache}/11/{name}.jpg"))
     );
     assert_eq!(steam("12"), ["", ""]);
-    let gog = names(
-        &folder,
-        &copy(Provider::Gog, "77"),
-        &Contents::Gog,
-        &clients,
-    );
-    assert_eq!(
-        gog,
-        ["ab_glx_vertical_cover", "cd_glx_bg_top_padding_7"]
-            .map(|name| format!("galaxy/123/gog/77/{name}.webp"))
-    );
 }
 
 #[test]
@@ -390,5 +375,32 @@ fn films_have_pictures_next_to_them() {
     assert_eq!(
         pictures,
         expected.map(|(title, files)| (title.to_owned(), files.map(str::to_owned)))
+    );
+}
+
+#[test]
+fn steam_says_how_far_a_download_is() {
+    let folder = Folder::new("downloads");
+    folder.steam("10", "Here", "Here", 4);
+    folder.steam("20", "Begins", "Begins", 1026);
+    folder.steam(
+        "228980",
+        "Steamworks Common Redistributables",
+        "Shared",
+        1026,
+    );
+    let text = r#""AppState" { "appid" "30" "name" "appid_30" "StateFlags" "1026"
+        "installdir" "Half Way" "BytesToDownload" "400" "BytesDownloaded" "200" }"#;
+    folder.write("steamapps/appmanifest_30.acf", text);
+    let all = steam_downloads(&folder.0).into_iter();
+    let all: Vec<_> = all
+        .map(|one| (one.external_id, one.title, one.percent))
+        .collect();
+    assert_eq!(
+        all,
+        [
+            ("20".into(), "Begins".into(), None),
+            ("30".into(), "Half Way".into(), Some(50))
+        ]
     );
 }

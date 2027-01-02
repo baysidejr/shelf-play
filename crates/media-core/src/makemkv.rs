@@ -48,20 +48,10 @@ pub fn makemkv(data: &Path) -> std::io::Result<Option<MakeMkv>> {
                 arguments: FLATPAK.map(Into::into).into(),
             }
         }
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            let usual = if cfg!(windows) {
-                let folder = std::env::var_os("ProgramFiles(x86)").unwrap_or_default();
-                Path::new(&folder).join("MakeMKV/makemkvcon64.exe")
-            } else if cfg!(target_os = "macos") {
-                "/Applications/MakeMKV.app/Contents/MacOS/makemkvcon".into()
-            } else {
-                "/usr/bin/makemkvcon".into()
-            };
-            MakeMkv {
-                program: usual,
-                arguments: Vec::new(),
-            }
-        }
+        Err(error) if error.kind() == ErrorKind::NotFound => MakeMkv {
+            program: "/usr/bin/makemkvcon".into(),
+            arguments: Vec::new(),
+        },
         text => serde_json::from_slice(&text?)?,
     };
     Ok(tool.program.is_file().then_some(tool))
@@ -189,6 +179,11 @@ impl MakeMkv {
         Ok(if done { Ok(()) } else { Err(last) })
     }
 
+    /// Gives MakeMKV the key that the owner bought, and says whether it takes it. MakeMKV keeps it itself.
+    pub async fn register(&self, key: &str) -> std::io::Result<bool> {
+        self.run(&["reg", key], None, |_| {}).await
+    }
+
     /// Runs MakeMKV and says whether it ended well. It stops when the caller stops waiting.
     async fn run(
         &self,
@@ -207,8 +202,6 @@ impl MakeMkv {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .kill_on_drop(true);
-        #[cfg(windows)]
-        command.creation_flags(0x0800_0000);
         let mut child = command.spawn()?;
         let output = child.stdout.take().ok_or(ErrorKind::BrokenPipe)?;
         let mut lines = BufReader::new(output).split(b'\n');

@@ -1,7 +1,7 @@
 name: Package
 
-# Builds what people download, installs it and uses it. Each change on main becomes a release, once this has
-# worked on all three systems. A pull request runs this only when it carries the "package" label.
+# Builds the programs of the Media Center system, installs them and uses them. Each change on main
+# becomes a release, once this has worked. A pull request runs this only when it carries the "package" label.
 on:
   pull_request:
     types: [opened, reopened, synchronize, labeled]
@@ -19,21 +19,11 @@ concurrency:
 
 jobs:
   package:
-    name: package-${{ matrix.os }}
     if: >-
       github.event_name != 'pull_request'
       || contains(github.event.pull_request.labels.*.name, 'package')
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
-    defaults:
-      run:
-        shell: bash
-    env:
-      MEDIA_CENTER_RELEASE: 0.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,9 +32,8 @@ jobs:
         with:
           cache-directories: .tools
           cache-on-failure: true
-      # What the window of the stores is made of. The other systems bring it along.
+      # What the window of the stores is made of.
       - name: Get WebKit
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update --quiet
           sudo apt-get install --quiet --yes --no-install-recommends \
@@ -52,29 +41,11 @@ jobs:
       - name: Build
         run: tools/package.sh
       - name: Install and use
-        env:
-          PICTURE: ${{ github.workspace }}/dist/screen.png
-        run: |
-          if command -v xvfb-run >/dev/null; then
-            EXPECT_PICTURES=1 xvfb-run --auto-servernum tools/check-package.sh
-          else
-            tools/check-package.sh
-          fi
-      # Some places can read the log, and not the files of a run.
-      - name: Show the screen of the Mac
-        if: runner.os == 'macOS' && github.event_name == 'pull_request' && hashFiles('dist/screen.png') != ''
-        run: |
-          sips -Z 960 -s format jpeg -s formatOptions 60 dist/screen.png --out screen.jpg >/dev/null
-          base64 -i screen.jpg | fold -w 1000
-          rm screen.jpg
+        run: EXPECT_PICTURES=1 xvfb-run --auto-servernum tools/check-package.sh
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: ${{ runner.os }}
-          path: |
-            dist/media-center-windows.exe
-            dist/media-center-linux.tar.gz
-            dist/media-center-macos.dmg
-            dist/screen.png
+          name: programs
+          path: dist/media-center-linux.tar.gz
           if-no-files-found: error
           compression-level: 0
           retention-days: 5
@@ -92,8 +63,8 @@ jobs:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           path: files
-          merge-multiple: true
-      # Websites link to the names of these files, so they never change.
+          name: programs
+      # Websites link to the name of this file, so it never changes.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -101,12 +72,15 @@ jobs:
           VERSION: 0.1.${{ github.run_number }}
         run: |
           cat >notes.md <<'NOTES'
-          | System | File | How to install it |
-          |---|---|---|
-          | Windows 10 or 11 | `media-center-windows.exe` | Open it. Windows may say that it protected your PC, because the app has no paid signature: choose **More info**, then **Run anyway**. |
-          | macOS 11 or newer | `media-center-macos.dmg` | Open it and drag both apps to Applications. macOS blocks the first start of each: open **System Settings**, then **Privacy & Security**, and choose **Open Anyway**. |
-          | Linux, such as Ubuntu 24.04 or newer | `media-center-linux.tar.gz` | Unpack it and run `media-center-setup`. The store window needs WebKitGTK 4.1. |
+          Media Center is a Linux system for a living-room PC. To install it, use the
+          [USB installer](https://github.com/baysidejr/shelf-play/releases/tag/system-installer). A PC that has it gets
+          this version by itself.
+
+          `media-center-linux.tar.gz` holds the programs alone, for a Linux that is already there, such as Ubuntu
+          24.04 or newer. Unpack it and run `media-center-setup`. The store window needs WebKitGTK 4.1.
+
+          Version 0.1.98 was the last one for Windows and macOS.
           NOTES
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Media Center $VERSION" \
             --notes-file notes.md --generate-notes --latest \
-            files/media-center-windows.exe files/media-center-linux.tar.gz files/media-center-macos.dmg
+            files/media-center-linux.tar.gz

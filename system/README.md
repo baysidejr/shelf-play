@@ -8,14 +8,14 @@ A Linux system for the living-room PC that starts in Media Center. It is an imag
 | Start | SDDM signs the owner in, and [`session`](files/usr/libexec/media-center/session) opens Media Center in Gamescope. Where Gamescope can't run, such as in most virtual machines, Cage takes its place. |
 | Games | Whatever window opens last is in front. Media Center is behind it, and comes back when it closes. Nothing there knows one store from another. |
 | GOG | [gogdl](https://github.com/Heroic-Games-Launcher/heroic-gogdl) installs the games of an account, and umu starts them with [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom), which the computer gets by itself after its first start. GOG's own page takes the password. |
-| Films | VLC comes along and plays them on the whole screen. Discs open by themselves. It plays DVDs without copy protection. |
+| Films | VLC comes along and plays them on the whole screen. Discs open by themselves, and a controller works in their menus. Discs with copy protection play after the owner turns that on in Settings, which gets [libdvdcss](https://www.videolan.org/developers/libdvdcss.html) from RPM Fusion and [MakeMKV](https://www.makemkv.com/libmmbd) from Flathub. The image has neither, because not every country allows them. [`discs`](files/usr/libexec/media-center/discs) does this without special rights, and an update of the system leaves it alone. |
 | Updates | Once a day the computer gets the newest image in the background. It uses it from its next start on. Settings shows when one is ready. |
 | Going back | The image before stays on the disk. Settings offers it under **This computer**, and the computer then skips the image that was left. If the library is too new for it, the copy from before the upgrade comes back. |
 | Account | `player`, without a password. Only somebody at the computer can use it. |
 
 `../.github/workflows/system.yml` builds the image and runs [`check.sh`](check.sh), which starts it in a virtual machine,
 opens something in front of Media Center, leaves it with the Home button, starts a small game for Windows,
-copies that game to a drive and plays it there, plays a film and a DVD, updates the system, goes back, sleeps and turns off. Only an image that got through is published, as
+copies that game to a drive and plays it there, plays a film and a DVD, gets what opens protected discs, updates the system, goes back, sleeps and turns off. Only an image that got through is published, as
 `ghcr.io/baysidejr/media-center-system`. That happens after each release, and once a week for what is new in Bazzite.
 In a pull request, the `system` label runs the same without publishing.
 

@@ -79,7 +79,6 @@ impl Home {
 
     async fn close(self) {
         drop(self.library);
-        // Windows can hold the database a little longer. A new run uses another directory.
         let _ = fs::remove_dir_all(&self.root);
     }
 }

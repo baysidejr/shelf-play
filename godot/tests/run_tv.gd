@@ -376,7 +376,7 @@ func _choose_for_this_computer() -> void:
 	await _choose_in_settings("Open films in")
 	await _sheet("Open films in")
 	await _picture("film-player")
-	# PowerDVD and VLC stand between the two where they are installed.
+	# VLC stands between the two where it is installed.
 	var players: Array[String] = _live.sheet.rows
 	_expect(players[0] == "This computer's own player" and players[-1] == "The player from player.json",
 		"the players that are here: %s" % [players])
@@ -394,7 +394,7 @@ func _choose_for_this_computer() -> void:
 	await _no_sheet()
 	await _enter_a_key()
 	await _ask_others_about_games()
-	await _add_a_folder()
+	await _look_at_the_folders()
 
 
 ## The services are stand-ins that take one key each.
@@ -476,30 +476,20 @@ func _type(letter: String) -> void:
 	root.push_input(key)
 
 
-func _add_a_folder() -> void:
+## Folders with films come and go by themselves, so there is nothing to look for.
+func _look_at_the_folders() -> void:
 	await _open_page("Games and films")
 	await _until("the folders are listed", func() -> bool: return _row("films") != null)
+	_expect(_row("gog") == null and _row("steam") == null, "games come from the accounts")
 	await _picture("folders")
-	await _choose_in_settings("Add a folder")
-	await _sheet("Where are your games or films?")
-	_live.press("back")
-	await _no_sheet()
-	var page: FoldersPage = FoldersPage.new(_live)
-	var data: String = _live.client.data
-	DirAccess.make_dir_recursive_absolute(data.path_join("more films"))
-	page._add(data.path_join("more films"))
-	await _sheet("Use this folder for films?")
+	await _choose_in_settings("films")
+	await _sheet("films")
 	_live.press("down")
 	_live.press("ok")
-	await _notice("more films is added: Films")
+	await _notice("films is off the list. Its files are still there.")
 	await _until("the settings are ready", func() -> bool: return not _live.settings.is_busy)
-	await _choose_in_settings("more films")
-	await _sheet("more films")
-	_live.press("down")
-	_live.press("ok")
-	await _notice("more films is off the list. Its files are still there.")
-	await _choose_in_settings("Look for new games and films")
-	await _notice("Looking for new games and films")
+	await _choose_in_settings("Show films again")
+	await _notice("films is back.")
 
 
 func _hide_a_title() -> void:
@@ -535,11 +525,7 @@ func _replace_the_history() -> void:
 ## The stand-in for Claude names one event that no page is behind.
 func _let_claude_write() -> void:
 	var before: Dictionary = _view.navigator.anchor()
-	var works: MediaItems = _live.library.view.items("library.games", "", "")
-	var orbit: String = ""
-	for index: int in works.size():
-		if _live.library.view.title_of(works.key(index)) == "Orbit":
-			orbit = works.key(index)
+	var orbit: String = _work_called("Orbit")
 	_view.return_to({"route": "details", "role": "play", "workId": orbit})
 	await _choose_in_settings("Write the timeline of Orbit")
 	await _sheet("Claude needs a key")
@@ -838,30 +824,69 @@ func _shop() -> void:
 	await _notice("The Store shows prices for Argentina.")
 	await _choose_in_settings("Sign out of Steam in the Store")
 	await _notice("Steam asks you to sign in next time.")
-	await _get_a_gog_game()
+	await _get_games_from_the_accounts()
 	await _make_a_cartridge()
 	await _look_after_the_computer()
 
 
-## The games of a GOG account come without GOG Galaxy.
-func _get_a_gog_game() -> void:
-	await _choose_in_settings("Your GOG games")
-	await _until("the sign-in is offered", func() -> bool: return _row("Sign in to GOG") != null)
-	_live.press("ok")
-	await _notice("Opening GOG")
-	await _notice("Welcome back")
+## Everything that the accounts have is on the shelves, and comes to this computer from there.
+func _get_games_from_the_accounts() -> void:
+	await _open_page("Games and films")
+	await _until("the sign-ins are offered", func() -> bool:
+		return _row("Sign in to GOG") != null and _row("Sign in to Steam") != null)
+	await _picture("sign-in")
+	for store: String in ["GOG", "Steam"]:
+		await _choose_in_settings("Sign in to " + store)
+		await _notice("Opening " + store)
+		await _notice("Welcome back")
+		await _until("the page shows it", func() -> bool: return _row("Your %s account" % store) != null)
+	await _picture("signed-in")
+	await _leave_settings()
+	await _install("Night Market", "GOG", "Night Market is on its way. You can go on meanwhile.", "Installing, 64%")
+	await _choose_in_settings("Installed games")
 	await _until("the games are there", func() -> bool: return _row("Night Market") != null)
-	_expect(_row("Steel Sky").value == "Installed", "it knows what is here")
-	_live.settings.list.place = _live.settings.list.rows.find(_row("Night Market"))
-	_live.press("ok")
-	await _sheet("Night Market")
-	_live.press("down")
-	_live.press("ok")
-	await _no_sheet()
-	await _until("it is on its way", func() -> bool: return _row("Night Market").value == "Installing, 64%")
-	await _picture("gog-games")
-	await _until("it is installed", func() -> bool: return _row("Night Market").value == "Installed")
+	_expect(_row("Night Market").value == "Installed", _row("Night Market").value)
+	_expect(_row("Rooftops") == null, "the others are in the library")
+	await _picture("installed-games")
 	_live.press("back")
+	await _leave_settings()
+	await _install("Quiet Signals", "Steam", "Opening Steam", "Installing, 35%")
+
+
+func _install(title: String, store: String, notice: String, state: String) -> void:
+	await _until("%s is on the shelf" % title, func() -> bool: return not _work_called(title).is_empty())
+	var work: String = _work_called(title)
+	_view.return_to({"route": "details", "role": "play", "workId": work})
+	_expect(_view._views["play"].spoken_name() == "Install, " + title, _view._views["play"].spoken_name())
+	_live.library.look_at(work)
+	await _until("its details are there", func() -> bool: return _live.library.view.has_details(work))
+	await _picture("not-installed-" + store)
+	_live.press("ok")
+	await _sheet("Install %s?" % title)
+	_expect(_live.sheet.rows == (["Install from " + store, "Not now"] as Array[String]), str(_live.sheet.rows))
+	await _picture("install-from-" + store)
+	_live.press("ok")
+	await _notice(notice)
+	if store == "Steam":
+		await _until("Steam waits", func() -> bool: return _live.library.progress.get(work, "") == "Waiting")
+	await _until("it is on its way", func() -> bool: return _live.library.progress.get(work, "") == state)
+	_live.press("ok")
+	await _sheet(title)
+	_live.press("back")
+	await _no_sheet()
+	await _picture("installing-from-" + store)
+	_view.return_to({"route": "games", "role": "library", "workId": work})
+	await _picture("library-" + store)
+	await _notice("%s is ready to play." % title)
+	await _until("it can start", func() -> bool: return not _live.library.view.can_install(_work_called(title)))
+
+
+func _work_called(title: String) -> String:
+	var works: MediaItems = _live.library.view.items("library.games", "", "")
+	for index: int in works.size():
+		if _live.library.view.title_of(works.key(index)) == title:
+			return works.key(index)
+	return ""
 
 
 func _make_a_cartridge() -> void:
@@ -906,6 +931,7 @@ func _look_after_the_computer() -> void:
 	await _no_sheet()
 	await _choose_in_settings("Look for an update")
 	await _notice("Media Center looks for an update. This page says when one is ready.")
+	await _turn_on_protected_discs()
 	await _choose_in_settings("Go back to the version before")
 	await _sheet("Go back?")
 	_live.press("down")
@@ -913,6 +939,22 @@ func _look_after_the_computer() -> void:
 	_live.press("ok")
 	await _no_sheet()
 	await _connect_things()
+
+
+## What gets them from the internet is a stand-in that takes a second.
+func _turn_on_protected_discs() -> void:
+	await _choose_in_settings("Protected Blu-rays")
+	await _sheet("Turn on Protected Blu-rays?")
+	_live.press("down")
+	await _picture("protected-blu-rays")
+	_live.press("ok")
+	await _notice("Getting it from the internet. This page says when it is ready.")
+	await _notice("Protected Blu-rays play now.")
+	await _until("the page shows it", func() -> bool: return _row("Key for MakeMKV") != null)
+	_expect(_row("Protected Blu-rays").is_on and not _row("Protected DVDs").is_on, "only one is on")
+	await _picture("protected-discs")
+	await _choose_in_settings("Protected Blu-rays")
+	await _notice("Protected Blu-rays: off")
 
 
 ## The programs of the system are stand-ins that know two networks, two devices and two outputs.
