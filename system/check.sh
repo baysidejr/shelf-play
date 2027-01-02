@@ -176,29 +176,38 @@ echo "Game: $(difference media-center game), after it: $(difference media-center
 (($(difference media-center game) >= 10)) || fail "The game was not in front"
 (($(difference media-center after-game) <= 9)) || fail "Media Center did not come back"
 
-say "A key is encrypted, and the security chip is part of it"
 library="/home/player/.local/share/Media Center/library"
-secret="sample-$RANDOM$RANDOM$RANDOM"
-# Where it was before Media Center encrypted keys.
-inside "runuser -u player -- tee '$library/keys.json' >/dev/null" <<<"{\"tmdb\": \"$secret\"}"
 key_is_locked() {
   local now
   now="$(api keys)"
   echo "It says: $now" >&2
   jq -e '.[] | select(.name == "tmdb") | .locked and .state != "missing"' <<<"$now" >/dev/null
 }
-key_is_locked || fail "The key is not encrypted"
-inside "test ! -e '$library/keys.json'" || fail "The readable file with the key is still there"
-if inside "grep -rlF '$secret' /home/player /run/user/1000 /var/log 2>/dev/null"; then fail "The key can be read there"; fi
-# How systemd marks what needs the chip, the system's own key and this account.
-[[ "$(inside "base64 -d '$library/locked/keys.cred' | head -c 16 | od -An -tx1 | tr -d ' \n'")" == ef4ac13679a9480ea7db68897f9f165d ]] ||
-  fail "The security chip is not part of it"
-[[ "$(inside "runuser -u player -- systemd-creds decrypt --user --name=media-center.keys '$library/locked/keys.cred' -")" == *"$secret"* ]] ||
-  fail "It can't be opened again"
-if inside "runuser -u nobody -- systemd-creds decrypt --user --no-ask-password --name=media-center.keys - -" \
-  < <(inside "cat '$library/locked/keys.cred'") >/dev/null 2>&1; then
-  fail "Another account can open it"
-fi
+locked_key() {
+  say "A key is encrypted, and the security chip is part of it"
+  local secret="sample-$RANDOM$RANDOM$RANDOM" mark opened
+  # Where it was before Media Center encrypted keys.
+  inside "runuser -u player -- tee '$library/keys.json' >/dev/null" <<<"{\"tmdb\": \"$secret\"}"
+  key_is_locked || fail "The key is not encrypted"
+  inside "test ! -e '$library/keys.json'" || fail "The readable file with the key is still there"
+  if inside "grep -rlF '$secret' /home/player /run/user/1000 /var/log 2>/dev/null"; then fail "The key can be read there"; fi
+  opened="$(inside "runuser -u player -- systemd-creds decrypt --user --name=media-center.keys '$library/locked/keys.cred' -")"
+  [[ "$opened" == *"$secret"* ]] || fail "It can't be opened again"
+  if inside "cat '$library/locked/keys.cred' >/tmp/copy; chmod 644 /tmp/copy
+    runuser -u nobody -- systemd-creds decrypt --user --no-ask-password --name=media-center.keys /tmp/copy -" >/dev/null 2>&1; then
+    fail "Another account can open it"
+  fi
+  # How systemd marks what needs the chip, the system's own key and this account.
+  mark="$(inside "base64 -d '$library/locked/keys.cred' | head -c 16 | od -An -tx1 | tr -d ' \n'")"
+  [[ "$mark" == ef4ac13679a9480ea7db68897f9f165d ]] || {
+    inside 'systemd-creds --version | head -1; systemd-creds has-tpm2; ls -lZ /dev/tpm*; ls /sys/class/tpmrm
+      journalctl -b --no-pager | grep -i "tpm\|systemd-creds" | tail -30
+      ls /{etc,run,usr/lib}/systemd/tpm2-pcr-public-key.pem; rpm -q tpm2-tss
+      echo sample | SYSTEMD_LOG_LEVEL=debug systemd-creds encrypt --uid=player --name=sample - - 2>&1 | tail -30' || true
+    fail "The security chip is not part of it, but $mark"
+  }
+}
+goes_on_without locked_key
 
 home_button() {
   say "The Home button leaves a game, and goes back to it"
