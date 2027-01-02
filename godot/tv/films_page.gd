@@ -4,7 +4,6 @@ extends SettingsPage
 
 const PLAYERS: Dictionary[String, String] = {
 	"system": "This computer's own player",
-	"powerDvd": "PowerDVD",
 	"vlc": "VLC",
 	"own": "The player from player.json",
 }
@@ -25,7 +24,7 @@ func _choose_player(now: Dictionary) -> void:
 	var names: Array[String] = []
 	for player: String in players:
 		names.append(PLAYERS[player])
-	var text: String = "PowerDVD and VLC show up here once they are installed. For another player, "
+	var text: String = "VLC shows up here once it is installed. For another player, "
 	text += "name its program in player.json in the library folder."
 	var choice: int = await _pick("Open films in", text, names, players.find(now["player"]))
 	if choice >= 0:

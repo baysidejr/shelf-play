@@ -208,7 +208,7 @@ func _choose_for_this_computer() -> void:
 	await _choose_in_settings("Open films in")
 	await _sheet("Open films in")
 	await _picture("film-player")
-	# PowerDVD and VLC stand between the two where they are installed.
+	# VLC stands between the two where it is installed.
 	var players: Array[String] = _live.sheet.rows
 	_expect(players[0] == "This computer's own player" and players[-1] == "The player from player.json",
 		"the players that are here: %s" % [players])

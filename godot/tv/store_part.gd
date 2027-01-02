@@ -4,8 +4,6 @@ extends Control
 ## while it has the focus.
 
 const NAMES: Dictionary[String, String] = {"gog": "GOG", "steam": "Steam"}
-const SYSTEMS: Dictionary[String, String] = {
-	"windows": "Windows", "macos": "macOS", "linux": "Linux"}
 const PILL: float = 44.0
 
 var style: MediaThemeStyle

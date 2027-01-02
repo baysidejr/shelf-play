@@ -11,7 +11,6 @@ signal failed(reason: String)
 ## The built-in theme until somebody chooses another.
 const FIRST_THEME: String = "stadia"
 ## Long enough to read what is starting.
-const NOTICE_SECONDS: float = 1.5
 ## Somebody who stays this long at an event of a timeline has read it.
 const READING_SECONDS: float = 2.0
 const DESTINATIONS: Dictionary[String, String] = {
@@ -297,19 +296,9 @@ func _on_changed(topics: Array[String]) -> void:
 		await discs.follow()
 
 
-## Leaves the screen to a launch, and comes back when it is over. Windows keeps a new window behind the
-## one in front, unless that one leaves.
-func make_way_for(launch_id: String) -> void:
+## Notes which launch has the screen now, and comes back when it is over.
+func follow_launch(launch_id: String) -> void:
 	_playing = launch_id
-	await get_tree().create_timer(NOTICE_SECONDS).timeout
-	if not _playing.is_empty():
-		make_way()
-
-
-## Lets another window come to the front.
-func make_way() -> void:
-	if OS.get_name() == "Windows":
-		get_window().mode = Window.MODE_MINIMIZED
 
 
 ## Comes back when the game is over. A store client rarely says so, and then the remote's Home
@@ -575,7 +564,7 @@ func launch(body: Dictionary) -> void:
 				noticed.emit("%s may have started. Look for its window." % title)
 			_:
 				noticed.emit("Starting %s" % title)
-				await make_way_for(answer["id"])
+				follow_launch(answer["id"])
 		return
 	match answer.get("code", ""):
 		"SOURCE_CHOICE":
@@ -643,8 +632,6 @@ func _offer(body: Dictionary, choices: Array, other_release: bool) -> void:
 
 static func _why_not(title: String, code: String) -> String:
 	match code:
-		"NEEDS_ADMINISTRATOR":
-			return "%s wants to run as administrator. Turn that off for it in Windows." % title
 		"NOT_SUPPORTED":
 			return "%s does not say how it starts. Start it from its store." % title
 		"NO_PLAYER":

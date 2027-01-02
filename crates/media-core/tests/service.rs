@@ -147,7 +147,6 @@ fn no_drives() -> Options {
 impl Drop for Tv {
     fn drop(&mut self) {
         self.service.abort();
-        // Windows can hold the database a little longer. A new run uses another directory.
         let _ = fs::remove_dir_all(&self.data);
     }
 }
@@ -497,7 +496,6 @@ async fn the_service_reports_what_works_here() {
     .await;
     let (status, report) = tv.get("/capabilities").await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(report["system"], std::env::consts::OS);
     let all = report["capabilities"].as_array().unwrap();
     let status = |id: &str| &all.iter().find(|one| one["id"] == id).unwrap()["status"];
     assert_eq!(status("library.browse"), "available");

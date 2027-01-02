@@ -1,4 +1,4 @@
-//! Games for Windows on Linux. Proton runs them, and umu gets Proton and starts it in the same way as Steam
+//! Games for Windows. Proton runs them, and umu gets Proton and starts it in the same way as Steam
 //! does: <https://github.com/Open-Wine-Components/umu-launcher>.
 
 use std::ffi::OsString;
@@ -12,16 +12,12 @@ use local_games::Payload;
 /// Whether the system can't start this program by itself.
 pub fn is_needed(program: &Path) -> bool {
     let ending = program.extension().unwrap_or_default();
-    cfg!(not(windows))
-        && ["exe", "bat", "cmd"]
-            .iter()
-            .any(|one| ending.eq_ignore_ascii_case(one))
+    ["exe", "bat", "cmd"]
+        .iter()
+        .any(|one| ending.eq_ignore_ascii_case(one))
 }
 
 pub fn umu() -> Option<PathBuf> {
-    if !cfg!(target_os = "linux") {
-        return None;
-    }
     let folders = std::env::var_os("PATH")?;
     std::env::split_paths(&folders)
         .map(|folder| folder.join("umu-run"))
@@ -74,12 +70,9 @@ pub fn wrap(umu: PathBuf, program: Program, data: &Path, name: &str) -> Result<P
     let mut arguments = vec![program.path.into_os_string()];
     match program.arguments {
         Arguments::List(list) => arguments.extend(list),
-        #[cfg(not(windows))]
         Arguments::Line(line) => {
             arguments.extend(desktop::split(&line).into_iter().map(Into::into));
         }
-        #[cfg(windows)]
-        Arguments::Line(line) => arguments.push(line.into()),
     }
     Ok(Program {
         path: umu,
@@ -96,7 +89,7 @@ pub fn wrap(umu: PathBuf, program: Program, data: &Path, name: &str) -> Result<P
     })
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;

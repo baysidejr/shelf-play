@@ -37,8 +37,7 @@ pub struct Now {
 }
 
 /// What was found on this computer.
-struct Found<'a> {
-    system: &'a str,
+struct Found {
     roots: Result<Vec<Root>, String>,
     /// False when the owner chose a player that is not there.
     player: bool,
@@ -56,7 +55,6 @@ struct Found<'a> {
 
 pub fn report(data: &Path, now: Now) -> CapabilityReport {
     let found = Found {
-        system: std::env::consts::OS,
         roots: read_roots(data).map_err(|error| error.to_string()),
         player: player(data).is_ok(),
         home: home::is_set_up(data),
@@ -70,7 +68,7 @@ pub fn report(data: &Path, now: Now) -> CapabilityReport {
         covers: now.covers,
         store_window: now.store_window,
         gogdl: now.gogdl,
-        windows_games: cfg!(windows) || umu().is_some(),
+        windows_games: umu().is_some(),
     };
     describe(&found, |root| root.path.is_dir())
 }
@@ -103,7 +101,7 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
         let label = format!("Start {store} games");
         // The GOG folders that are recognized hold games for Windows.
         let (status, reason) = if !steam && !found.windows_games {
-            let reason = "GOG games are made for Windows. On Linux, umu-launcher starts them.";
+            let reason = "GOG games are made for Windows. Install umu-launcher, which starts them.";
             (Unsupported, reason.into())
         } else {
             (status, reason)
@@ -111,10 +109,7 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
         add(&format!("play.{id}"), &label, status, &reason);
     }
     let status = if found.gogdl { Available } else { Unsupported };
-    let reason = match found.system {
-        "linux" => "The program gogdl is missing. The Media Center system brings it along.",
-        _ => "GOG Galaxy installs them on this system.",
-    };
+    let reason = "The program gogdl is missing. The Media Center system brings it along.";
     add("install.gog", "Install GOG games", status, reason);
     let (status, reason) = folders(found, &Contents::Movies, "movie", &is_there);
     add("find.movies", "Find movies", status, &reason);
@@ -147,17 +142,8 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
     let button = if found.button { Available } else { NeedsSetup };
     let reason = "Let the remote's software run the Home command.";
     add("home.button", "Home button of the remote", button, reason);
-    let reason = "Drives can't be told apart on this system yet.";
-    let cartridges = match found.system {
-        "windows" | "linux" => Available,
-        _ => Unsupported,
-    };
-    add("cartridge.read", "Read cartridges", cartridges, reason);
+    add("cartridge.read", "Read cartridges", Available, "");
     let (status, reason) = match found.discs {
-        _ if found.system == "macos" => (
-            Unsupported,
-            "Disc drives can't be found on this system yet.",
-        ),
         Discs { drive: false, .. } => (Unavailable, "No disc drive is connected."),
         Discs { player: false, .. } => (
             NeedsSetup,
@@ -167,10 +153,6 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
     };
     add("play.disc", "Play discs", status, reason);
     let (status, reason) = match found.discs {
-        _ if found.system == "macos" => (
-            Unsupported,
-            "Disc drives can't be found on this system yet.",
-        ),
         Discs { makemkv: false, .. } => (NeedsSetup, "Install MakeMKV."),
         Discs { drive: false, .. } => (Unavailable, "No disc drive is connected."),
         _ if folders(found, &Contents::Movies, "movie", &is_there).0 != Available => (
@@ -185,10 +167,7 @@ fn describe(found: &Found, is_there: impl Fn(&Root) -> bool) -> CapabilityReport
         false => (NeedsSetup, "Zaparoo is not running on this computer."),
     };
     add("start.tag", "Start titles with tags", status, reason);
-    CapabilityReport {
-        system: found.system.into(),
-        capabilities,
-    }
+    CapabilityReport { capabilities }
 }
 
 /// Whether the folders for one kind of contents can be read. `name` is what the owner calls it.
@@ -243,15 +222,14 @@ mod tests {
 
     /// AC-27.
     #[test]
-    fn every_system_says_why_something_does_not_work() {
-        for system in ["windows", "linux", "macos"] {
+    fn every_computer_says_why_something_does_not_work() {
+        for is_ours in [true, false] {
             for (missing, other) in [("gog", "steam"), ("steam", "gog")] {
                 let kept = match other {
                     "steam" => Contents::Steam,
                     _ => Contents::Gog,
                 };
                 let found = Found {
-                    system,
                     roots: Ok(vec![root(other, kept)]),
                     player: true,
                     home: true,
@@ -260,11 +238,10 @@ mod tests {
                     reader: true,
                     covers: (Status::Available, ""),
                     store_window: true,
-                    gogdl: system == "linux",
-                    windows_games: system == "windows",
+                    gogdl: is_ours,
+                    windows_games: is_ours,
                 };
                 let report = describe(&found, |_| true);
-                assert_eq!(report.system, system);
                 assert_eq!(status(&report, "library.browse"), Status::Available);
                 assert_eq!(status(&report, "history.read"), Status::Available);
                 let found = status(&report, &format!("find.{missing}"));
@@ -281,7 +258,6 @@ mod tests {
     #[test]
     fn a_missing_drive_and_a_broken_list_are_told_apart() {
         let mut found = Found {
-            system: "windows",
             roots: Ok(vec![root("games", Contents::Gog)]),
             player: false,
             home: false,

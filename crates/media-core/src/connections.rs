@@ -315,7 +315,7 @@ fn addresses(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

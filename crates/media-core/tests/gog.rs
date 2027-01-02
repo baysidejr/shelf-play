@@ -1,5 +1,4 @@
 //! A GOG account with games, from the sign-in to a game on the disk. The window and gogdl are stand-ins.
-#![cfg(unix)]
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;

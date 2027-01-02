@@ -11,7 +11,6 @@ use setup::{Result, Setup, SetupError, System, Version};
 const USAGE: &str = "Usage: media-center-setup [--programs <folder>] [--data <folder>] [<what>]
 
 Without <what>, this installs the build in its own folder, or upgrades to it.
-  --install          Do that without waiting for a key at the end
   --back             Go back to the version before, with the library from then if it has to
   --at-sign-in       Start the background service with the computer, for tags and the green button
   --not-at-sign-in   Don't
@@ -47,7 +46,6 @@ fn read(mut arguments: impl Iterator<Item = OsString>) -> Option<Asked> {
         match argument.to_str()? {
             "--programs" => asked.programs = Some(arguments.next()?.into()),
             "--data" => asked.data = Some(arguments.next()?.into()),
-            "--install" => asked.what = What::Install,
             "--back" => asked.what = What::Back,
             "--at-sign-in" => asked.what = What::AtSignIn(true),
             "--not-at-sign-in" => asked.what = What::AtSignIn(false),
@@ -64,8 +62,6 @@ fn read(mut arguments: impl Iterator<Item = OsString>) -> Option<Asked> {
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    // Somebody who opened this from a folder would not see what it says before the window closes.
-    let is_opened_by_hand = std::env::args_os().len() == 1;
     let result = match read(std::env::args_os().skip(1)) {
         Some(asked) => work(asked).await,
         None => {
@@ -73,7 +69,7 @@ async fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let code = match result {
+    match result {
         Ok(text) => {
             println!("{text}");
             ExitCode::SUCCESS
@@ -82,12 +78,7 @@ async fn main() -> ExitCode {
             eprintln!("{error}");
             ExitCode::FAILURE
         }
-    };
-    if cfg!(windows) && is_opened_by_hand {
-        println!("Press Enter to close this window.");
-        let _ = std::io::stdin().read_line(&mut String::new());
     }
-    code
 }
 
 async fn work(asked: Asked) -> Result<String> {
@@ -148,9 +139,6 @@ async fn work(asked: Asked) -> Result<String> {
 }
 
 fn usual_programs() -> Option<PathBuf> {
-    let folder = |name: &str| std::env::var_os(name).map(PathBuf::from);
-    if cfg!(windows) {
-        return Some(folder("LOCALAPPDATA")?.join("Programs/Media Center"));
-    }
-    Some(folder("HOME")?.join(".local/opt/media-center"))
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    Some(home.join(".local/opt/media-center"))
 }
