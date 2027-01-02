@@ -17,6 +17,8 @@ func rows() -> Array[SettingsRow]:
 		var now: Dictionary = looks["appearance"] if looks["appearance"] != null else {}
 		result.append(SettingsRow.new("Theme", _choose_theme.bind(themes, ids),
 			"What Media Center looks like. It changes right away", _host.theme_title()))
+		result.append(SettingsRow.new("Theme editor", _host.open_editor,
+			"Make a theme of your own. You need a keyboard and a mouse"))
 		var mode: String = now.get("mode", "fixed")
 		result.append(SettingsRow.new("Change the theme by itself", _choose_mode.bind(ids, mode),
 			"Takes turns between all themes", MODES[mode]))

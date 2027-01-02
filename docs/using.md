@@ -279,8 +279,17 @@ them the next time that the theme appears.
 
 ### More themes
 
-Put a `.mctheme` or `.mchistory` file in the `inbox` folder of the library, and choose it in Settings. To make your
-own, open Theme Studio and follow [Build the Home screen](build-home.md).
+Put a `.mctheme` or `.mchistory` file in the `inbox` folder of the library, and choose it in Settings.
+
+To make your own, connect a keyboard and a mouse, and choose **Theme editor** on the page **Look** of Settings. A click
+works there like OK, and the right button like Back.
+
+- **New** starts with a copy of a theme that comes with the app, or with a blank page.
+- Click something on the page to change it. [Build the Home screen](build-home.md) shows how the parts work.
+- **Try it** uses the theme with the arrow keys or a controller. **Stop** ends that, and so does the View button of a
+  controller.
+- **Use on this TV** makes it the theme of this TV at once. The tab **Stories** does the same for a game's history.
+- **Back to Media Center** leaves, as do Escape and B on a controller. Everything is saved as you go.
 
 ## The green button
 

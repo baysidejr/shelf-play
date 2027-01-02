@@ -112,7 +112,14 @@ func press(input: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if host.sheet != null or event is InputEventMouse:
+	if host.sheet != null or host.editor != null:
+		return
+	if event is InputEventMouseButton:
+		var click: InputEventMouseButton = event
+		if click.pressed and click.button_index == MOUSE_BUTTON_RIGHT:
+			press("back")
+		return
+	if event is InputEventMouse:
 		return
 	if event is InputEventKey and keys.visible and keys.type(event as InputEventKey):
 		get_viewport().set_input_as_handled()
@@ -201,6 +208,8 @@ func _turn() -> void:
 
 
 func _use(row: SettingsRow) -> void:
+	if is_busy:
+		return
 	is_busy = true
 	await row.act.call()
 	is_busy = false

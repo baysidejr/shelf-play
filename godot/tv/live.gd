@@ -40,6 +40,7 @@ var packages: PackageRows = PackageRows.new(self)
 var timelines: TimelinesPage = TimelinesPage.new(self)
 var store: StoreScreen
 var settings: SettingsScreen
+var editor: EditorScreen
 ## The theme on the screen.
 var theme_id: String = FIRST_THEME
 var text_scale: float = 1.0
@@ -93,7 +94,9 @@ func _process(delta: float) -> void:
 ## This sees every key first, whatever is in front.
 func _input(event: InputEvent) -> void:
 	wake()
-	_listen(MediaRemoteInput.read(event))
+	# Somebody types there.
+	if editor == null or sheet != null:
+		_listen(MediaRemoteInput.read(event))
 
 
 ## Plays the sound of a key after it did its work.
@@ -177,6 +180,8 @@ func open(data: String) -> void:
 func press(input: String) -> void:
 	if sheet != null:
 		sheet.press(input)
+	elif editor != null:
+		editor.press(input)
 	elif settings != null:
 		settings.press(input)
 	elif store != null:
@@ -187,7 +192,8 @@ func press(input: String) -> void:
 
 ## A direction that somebody holds.
 func repeat(direction: String) -> void:
-	_listen(direction)
+	if editor == null or sheet != null:
+		_listen(direction)
 	press(direction)
 
 
@@ -225,7 +231,8 @@ func show_theme(place: Dictionary = {}) -> void:
 		_view.return_to(place)
 	if settings != null:
 		settings.restyle(_view.look())
-		settings.take_focus()
+		if editor == null:
+			settings.take_focus()
 	if not theme.is_empty():
 		# One for the layout, and one to draw it.
 		await get_tree().process_frame
@@ -444,7 +451,9 @@ func show_sheet(new: Sheet) -> int:
 	_view.get_parent().add_child(sheet)
 	var choice: int = await sheet.closed
 	sheet = null
-	if settings != null:
+	if editor != null:
+		editor.take_focus()
+	elif settings != null:
 		settings.take_focus()
 	elif store != null:
 		store.take_focus()
@@ -466,6 +475,25 @@ func _close_store() -> void:
 	store.queue_free()
 	store = null
 	_view.take_focus()
+
+
+## Returns once the editor is closed.
+func open_editor() -> void:
+	if editor != null:
+		return
+	editor = EditorScreen.new(self)
+	# Settings stays open below it, and the notices above it.
+	var below: Control = settings if settings != null else _view
+	below.add_sibling(editor)
+	_view.set_process_input(false)
+	var shows_result: bool = await editor.closed
+	_view.set_process_input(true)
+	editor.queue_free()
+	editor = null
+	if shows_result and settings != null:
+		_close_settings()
+	elif settings == null:
+		_view.take_focus()
 
 
 func open_settings(page: String = "") -> void:
